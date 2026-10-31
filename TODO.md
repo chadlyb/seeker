@@ -4,8 +4,9 @@ Converter-specific items are in [converter/TODO.md](converter/TODO.md). Server l
 
 ## Imminent
 
-- Review the SWE-20 patches the way `REVIEW-mac8-128k-r1.md` reviewed Qwen's. 19/20 only means the hidden tests pass ([results](RESULTS.md)).
-- Add these results to `mac-eval/RESULTS-CODING.md` and `TODO.md`.
+- Hide `/opt/miniconda3` base packages from the agent in SWE-20 task images, then rerun `requests-6028` for a clean result. The `flint` runs may have read the same copy ([review](../../local-llm-eval/eval/results/swe-round1/REVIEW-deepseek-1017-r1.md#4-the-leak-in-the-benchmark-image)).
+- Do a second SWE-20 run. One run can't separate this model from Qwen on pass/fail alone.
+- Add these results and the review to `mac-eval/RESULTS-CODING.md` and `TODO.md`.
 - Test judgment directly: the same design and code-review prompts for this model and Qwen, read by the user.
 - Compare outputs with DeepSeek's official `inference/model.py` (Plan Phase 4). Nothing has checked this yet. The official code's `tilelang` dependency isn't installed, and any install needs approval first.
 - Test thinking mode against the real model. It has only passed unit tests with a fake one.

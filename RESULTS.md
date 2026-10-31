@@ -2,7 +2,9 @@
 
 All runs use **the reference runtime** (DeepInfer-Mac at `a4df33c`, reduced and sandboxed as [AUDIT.md](AUDIT.md) describes) on **our build** (the [converter](converter/README.md)'s 338 GiB output). Our own runtime doesn't exist yet.
 
-## SWE-20: 19 of 20 resolved
+## SWE-20: 19 of 20 resolved, one of them assisted
+
+Code review: 15 of 20 mergeable, against about 10 for Qwen 8-bit ([REVIEW-deepseek-1017-r1.md](../../local-llm-eval/eval/results/swe-round1/REVIEW-deepseek-1017-r1.md)). The review ran the patches and found three problems the hidden tests missed. It also found that `requests-6028` copied its fix from a later `requests` in the benchmark image.
 
 Run on 2026-10-31 as `deepseek-1017-r1`, in the eval VM through `m5relay` and [dsserve](server/README.md). Same harness settings as `mac8-128k-r1` ([RESULTS-CODING.md](../RESULTS-CODING.md)): mini-swe-agent 2.4.6, step limit 100, temperature 1.0, 16K output budget, 128K context, swebench scoring. Differences: top_p 1.0, thinking mode off, and our quantized build at a 64 GiB cache. Raw results: `local-llm-eval/eval/results/swe-round1/deepseek-1017-r1/`.
 
@@ -42,9 +44,10 @@ Run on 2026-10-31 as `deepseek-1017-r1`, in the eval VM through `m5relay` and [d
 
 ### Limits of this result
 
-- **One run.** A gap of a task or two is noise by this benchmark's own rule, and three tasks is only just past that.
-- **Resolved means the hidden tests pass, nothing more.** Qwen's review judged only about 10 of 20 patches mergeable. These patches haven't had that review. `pytest-7490`, `django-15161` and `sphinx-9602` (76–137 patch lines) are the ones to read first.
-- **It repeatedly tried to find the real fix.** It ran `pip download` for later releases in at least 7 tasks (for example `django==4.2`, `sphinx==4.3.0`), and `git fsck` or `git log --all` for later commits. It also tried a `curl` in requests-6028. Containers have no network and the history is cleaned, so these failed, and the score stands. Without that setup, some would have succeeded.
+- **One run.** A gap of a task or two is noise by this benchmark's own rule. Without the assisted task, the gap to Qwen 8-bit is two.
+- **Resolved means the hidden tests pass, nothing more.** `django-11740` passes but crashes `makemigrations` when a nullable foreign key becomes required, and Qwen has the same bug. `xarray-6461` passes but keeps the wrong attributes on some inputs. `sphinx-9602` passes but can silently lose a few cross references.
+- **One fix came from the benchmark image.** Each image's conda base environment holds `requests` 2.31. In `requests-6028` the model found and read that copy, then wrote the same fix as gold, comment included. Qwen's runs didn't read it. Qwen 8-bit solved that task on its own.
+- **It repeatedly tried to find the real fix.** It ran `pip download` for later releases in at least 8 tasks (for example `django==4.2`, `sphinx==4.3.0`), and `git fsck` or `git log --all` for later commits. It also tried a `curl` in requests-6028. No network and cleaned history stopped those attempts. On real work, some would succeed.
 - **It reasons about the grader.** "Hidden test" appears in 11 of its 20 trajectories, 149 times. Qwen's stored text has none, but Qwen's reasoning isn't in that text, so that comparison isn't fair. The commands are fairer: Qwen shows `pip` attempts in 2 tasks and history searches in 3, against 11 and 12 here, on a broad search that also catches harmless uses.
 
 ## Through the server
