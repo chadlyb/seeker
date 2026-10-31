@@ -1,0 +1,24 @@
+2026-10-31 00:35:31 start
+--- features
+tools  ok   (13.6s) get_weather({"city": "Lisbon"})
+json   ok   (10.5s) {"creators": ["Robert Griesemer", "Rob Pike", "Ken Thompson"], "language": "Go", "year": 2009}
+rc=0
+00:35:55
+--- speed
+speed  ctx~1000   prompt=824    ttft= 12.42s prefill=     66 tok/s  out=116  (reasoning ~0) decode=  9.9 tok/s
+speed  ctx~8000   prompt=7115   ttft= 32.65s prefill=    218 tok/s  out=102  (reasoning ~0) decode=  9.6 tok/s
+speed  ctx~32000  prompt=29328  ttft=113.61s prefill=    258 tok/s  out=97   (reasoning ~0) decode=  9.8 tok/s
+rc=0
+00:39:07
+--- agent
+agent  session=277079 ctx~30000 turns=4
+agent  turn=1 prompt=27307  ttft=101.58s  effective prefill=     269 tok/s  out=108  decode=  9.6 tok/s
+agent  turn=2 prompt=27435  ttft=  2.15s  effective prefill=   12784 tok/s  out=64   decode= 10.2 tok/s
+agent  turn=3 prompt=27519  ttft=  1.46s  effective prefill=   18852 tok/s  out=59   decode= 10.4 tok/s
+agent  turn=4 prompt=27597  ttft=  1.71s  effective prefill=   16166 tok/s  out=75   decode=  9.8 tok/s
+rc=0
+00:41:25
+--- conc
+conc   n=2 ctx~1000 ok=2 wall=  37.1s total=   3.4 tok/s  mean ttft= 21.20s  mean per-request decode=  9.6 tok/s
+rc=0
+2026-10-31 00:42:02 end

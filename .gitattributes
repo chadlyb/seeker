@@ -1,0 +1,4 @@
+# These run on the Mac or under Git Bash, so they need LF endings.
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf

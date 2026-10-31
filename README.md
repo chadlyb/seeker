@@ -1,0 +1,80 @@
+# DeepSeek V4.1 Flash on a 128 GB Mac, by SSD expert streaming
+
+The goal: run **DeepSeek V4.1 Flash** on **a Mac with 128 GB of unified memory** at a useful speed. The model is too big to sit in memory. The approach: keep only the small dense part resident, and stream the routed experts from the internal SSD on demand.
+
+A recent paper and its code show this working on a 24 GB MacBook Air. The plan is to **re-implement** the method for the Mac, with that code as a reference. The handoff plan is in [PLAN.md](PLAN.md).
+
+## What's in this folder
+
+| Path | What it is |
+|---|---|
+| [PLAN.md](PLAN.md) | The handoff plan: phases, decisions, rules, and what done looks like |
+| [AUDIT.md](AUDIT.md) | Audit of the reference runtime, and the sandboxed smoke test: our build generates sensible text at 7–9 tok/s on short prompts |
+| [smoke/](smoke/smoke.py) | The test drivers, sandbox script and logs |
+| [server/](server/README.md) | `dsserve`: a sandboxed OpenAI-compatible server on `127.0.0.1`, built on the reference runtime |
+| [RESULTS.md](RESULTS.md) | Measured speed and memory: about 2 minutes to first token at 32K tokens, 2-second follow-ups, 8–11 tok/s decode |
+| [converter/](converter/README.md) | Our local converter (Plan Phase 2). No network calls. The full 338 GiB build is on the Mac at `~/models/dsv41-mac` |
+| `paper/2610.36564v1.pdf`, `paper/2610.36564v1.html` | The paper, downloaded 2026-10-29 |
+| `reference/DeepInfer-Mac-a4df33c552591f4562e9d584f4faff641697b58a.tar.gz` | The reference code at commit `a4df33c`, as GitHub's archive tarball |
+| `reference/src/DeepInfer-Mac-a4df33c…/` | The same tarball, extracted for reading. **Nothing in it has been run or installed.** |
+| `SHA256SUMS` | Hashes of the three downloads |
+
+## The paper
+
+**"DeepInfer-Mac: Running a 750B-Class MoE on a 24 GB Laptop"**, Haorui Li, arXiv **2610.36564v1** (2026-10-27).
+- Abstract and HTML: https://arxiv.org/abs/2610.36564v1, https://arxiv.org/html/2610.36564v1
+- PDF: https://arxiv.org/pdf/2610.36564v1
+
+What it claims (from the paper's text and tables, as read on 2026-10-29):
+- **Hardware:** MacBook Air M4, 10-core GPU, 24 GB, 1 TB SSD.
+- **Model:** DeepSeek V4.1 Flash. 748.5B text weights in 40 layers. Each layer has 384 routed experts, picks 6 of them per token, and adds a shared expert. A 196B-parameter **Engram** table is addressed by n-gram hashes of the tokens.
+- **Conversion:** a mixed low-bit build of **337.6 GiB** on SSD: routed experts 208.3 GiB, Engram 114.4 GiB. Experts use 2/3/4-bit affine quantization, group size 64, chosen per layer: mostly 3-bit, some layers 2-bit, layer 39 at 4-bit. The dense FP8 weights become MXFP8.
+- **Memory:** **7.6 GiB resident** (attention, routers, shared experts, output head), plus a 4.5 GiB LRU expert cache. Peak footprint 12.9–16.7 GiB.
+- **Speed on the Air:** decode **0.21–0.72 tok/s** end to end; 0.77–1.11 tok/s in a matched-schedule test, where next-layer expert speculation added ~21% throughput for ~5% more data read. About 2.0–2.1 GiB of expert reads per token. Time to first token 26–65 s for short prompts, 145 s at 1K tokens, 309 s at 3.8K.
+- **Quality evidence:** thin. 78 regression tests pass, and a token-agreement check (87.2%) compares different model revisions. There is no same-revision benchmark.
+
+## The reference code
+
+**DeepInfer-Mac**: https://github.com/haoruilee/DeepInfer-Mac. Apache-2.0. One author. 4 stars. Created 2026-10-20, last push 2026-10-25. Pinned here at commit `a4df33c552591f4562e9d584f4faff641697b58a`.
+
+- **Stack:** Python 3.11+ on MLX (Apple Silicon only, no CUDA). About 3,800 lines in `deepinfer_mac/`. Runtime dependencies (`pyproject.toml`): `mlx>=0.30`, `numpy`, `safetensors`, `tokenizers`, `requests`, `xgrammar`, `deepseek-recipe`, `fastapi`, `uvicorn`. Tests also need `torch>=2.8`.
+- **What it ports:** a port of DeepSeek's official reference model (`inference/model.py` in the model repo) and of model-side features from DeepSeek's DeepInfer (https://github.com/deepseek-ai/DeepInfer). Chat rendering uses https://github.com/deepseek-ai/deepseek-recipe.
+- **Where things are:**
+
+| File | Lines | Role |
+|---|---|---|
+| `deepinfer_mac/model/model.py` | 968 | The model: window + compressed sparse attention with a two-level indexer, cross-layer KV sharing, Hyper-Connections, the 384-expert MoE |
+| `deepinfer_mac/model/engram.py` | 237 | Engram n-gram lookup |
+| `deepinfer_mac/model/ops.py` | 218 | Ops, including a custom Metal kernel for the indexer reduction |
+| `deepinfer_mac/store.py` | 284 | The expert store: page-aligned records, `preadv` with `F_NOCACHE` into preallocated slabs, the LRU cache |
+| `deepinfer_mac/engine.py` | 412 | The decode loop, sampling, prefix reuse, chat rendering |
+| `deepinfer_mac/dspark.py` | 253 | DSpark speculative decoding |
+| `deepinfer_mac/convert/remote.py`, `convert/hf.py` | 340, 166 | The converter: range-reads the FP8 safetensors shards over HTTP and writes the build |
+| `deepinfer_mac/format.py`, `quant.py`, `weights.py` | 92, 128, 80 | On-disk layout and quantization |
+| `deepinfer_mac/server.py` | 215 | OpenAI / Anthropic / Responses-compatible HTTP server |
+| `docs/architecture.md` | | A clear one-page overview, with a decode-step diagram |
+| `scripts/`, `paper/logs/` | | Benchmarks, parity checks (`real_check.py`), scoring (`score_api.py`), raw logs |
+
+- **Audit notes (read only, 2026-10-29). Read these before running any of it:**
+  - **The converter downloads from ModelScope first**, a China-hosted mirror, and Hugging Face second (`ENDPOINTS` in `convert/hf.py`).
+  - **For ModelScope hosts it bypasses the system proxy.** It resolves DNS through `223.5.5.5`, a public resolver, and binds sockets to the physical network interface (`IP_BOUND_IF`). The comment says this avoids metered proxies in China. It isn't hidden or malicious-looking, but it changes how traffic leaves the machine.
+  - **Downloads aren't pinned or verified.** It reads `resolve/main` (or `master`), with no revision pin, and it never checks a sha256.
+  - **It always downloads.** The converter has no local-source option. It reads repo `deepseek-ai/DeepSeek-V4.1-Flash-1017` over HTTP.
+  - **Other subprocess calls** are `route -n get default` and `dig` (converter), and `ps` and `route` (`doctor.py`). No `eval`, `exec` or pickle loading was found.
+
+## Our context
+
+- **The Mac:** Apple M5 Max, 128 GB, macOS 27.2, 1 TB internal SSD. Setup: the Mac setup notes in the separate `system-setup` project. Model evaluation: `mac-eval\README.md`.
+- **Memory:** the GPU wired-memory limit is raised to 112 GB at every boot (`iogpu.wired_limit_mb=114688`).
+- **Why not Unsloth's 1-bit GGUF:** its smallest build (UD-IQ1_S, 233 GB) needs about **122 GB resident**, which is over that limit (https://unsloth.ai/docs/models/deepseek-v4.1-flash). The streaming approach needs ~8 GB resident, plus a cache as big as we choose.
+- **The weights we already have:** `\\nas\test\ai-models\DeepSeek-V4.1-Flash-1017` (mapped as `N:` on the PC; the NAS is 192.168.0.3). It holds 48 FP8 safetensors shards, ~475 GiB, plus `inference/` (the official `model.py`, `kernel.py`, `convert.py`, `engram.py`, `generate.py`) and `encoding/`.
+  - This is the **-1017 release**, a minor update to V4.1 Flash with different weights. Shard 43's sha256 (`4ae12b94…`) matches `deepseek-ai/DeepSeek-V4.1-Flash-1017` at `1bae0e1088993b9b82de08f59de5be5a34e42170` (2026-10-17). The `old/` copy matches the original repo instead (`d762b688…`).
+  - `N:\ai-models\notes.md` is wrong on this: it calls the weights the same and maps this folder to the original repo at `314113f8a7da`.
+  - **Only that one shard has been hash-checked.** The rest match by size.
+- **Why the Mac should beat the paper:** with ~95 GB of the 112 GB budget left for the expert cache, about half of the 208 GiB of experts stay in memory, against ~2% on the Air.
+  - A review agent's rough estimate: **2–6 tok/s** decode. That's its arithmetic, not a measurement.
+  - It assumes ~5 GB/s of sustained SSD reads, a figure that hasn't been measured.
+
+## Working on this repo
+
+Code runs on the Mac, which has no working git. So this PC holds the repo, and [deploy.sh](deploy.sh) copies the code across. `./deploy.sh --check` compares the two. [reference/](reference/) and [paper/](paper/) are untracked third-party downloads, pinned by `SHA256SUMS`. See [NOTICE](NOTICE) for credits, [TODO.md](TODO.md) for open work and [GLOSSARY.md](GLOSSARY.md) for terms.

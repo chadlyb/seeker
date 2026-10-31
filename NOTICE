@@ -1,0 +1,9 @@
+converter/dsconvert.py is a re-implementation based on DeepInfer-Mac by Haorui Li
+(https://github.com/haoruilee/DeepInfer-Mac, commit a4df33c552591f4562e9d584f4faff641697b58a),
+licensed under the Apache License, Version 2.0. Its on-disk layout, expert bit scheme, clipping
+search and codecs follow that project's format.py, quant.py and convert/remote.py.
+
+deploy.sh copies part of DeepInfer-Mac, unmodified, to the Mac from an untracked local copy. That
+code keeps its own license. server/dsserve.py and smoke/ call it but contain none of it.
+
+DeepSeek's encoding.py (MIT) is used at run time from the model folder. It is not in this repo.

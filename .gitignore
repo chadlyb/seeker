@@ -1,0 +1,6 @@
+# Third-party downloads, pinned by SHA256SUMS
+reference/
+paper/
+
+__pycache__/
+*.pyc

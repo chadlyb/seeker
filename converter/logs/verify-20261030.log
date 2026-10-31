@@ -1,0 +1,35 @@
+tasks: 2748, done: 2748
+routed experts: backbone 208.3 GiB, with MTP 212.8 GiB
+engram: 114.4 GiB
+source shards: 48, 475.3 GiB, staged: 0
+DONE
+       0
+338G	/Users/rewt/models/dsv41-mac
+/dev/disk3s1s1   926Gi    13Gi   279Gi     5%    487k  2.9G    0%   /
+vm.swapusage: total = 1024.00M  used = 1.44M  free = 1022.56M  (encrypted)
+manifest 2748 unique 2748
+experts total GiB 212.8 problems 0
+engram 1 GiB 57.2 contiguous True complete True
+engram 14 GiB 57.2 contiguous True complete True
+dense files 44 tmp left 0
+dense+vision arrays 1618 with non-finite 0 embed.bf16 bytes ok True
+expert samples 1968
+('backbone', (2, 2, 3), 'w1') n 672 cos mean 0.9337 min 0.9317 
+('backbone', (2, 2, 3), 'w2') n 672 cos mean 0.9830 min 0.9811 
+('backbone', (2, 2, 3), 'w3') n 672 cos mean 0.9338 min 0.9309 
+('backbone', (3, 3, 3), 'w1') n 1200 cos mean 0.9830 min 0.9825 
+('backbone', (3, 3, 3), 'w2') n 1200 cos mean 0.9829 min 0.9802 
+('backbone', (3, 3, 3), 'w3') n 1200 cos mean 0.9830 min 0.9823 
+('backbone', (4, 4, 4), 'w1') n 48 cos mean 0.9955 min 0.9955 
+('backbone', (4, 4, 4), 'w2') n 48 cos mean 0.9954 min 0.9949 
+('backbone', (4, 4, 4), 'w3') n 48 cos mean 0.9955 min 0.9955 
+('mtp', (2, 2, 3), 'w1') n 48 cos mean 0.9315 min 0.9310 
+('mtp', (2, 2, 3), 'w2') n 48 cos mean 0.9845 min 0.9780 
+('mtp', (2, 2, 3), 'w3') n 48 cos mean 0.9317 min 0.9311 
+engram 1 chunks 367 cos mean 0.9968 min 0.9968
+engram 14 chunks 367 cos mean 0.9968 min 0.9968
+engram nan codes in sampled batches 0
+random expert records 172 bad 0
+[verify] 2748 regions, 0 mismatched
+verify_rc=0
+$P -I dsconvert.py verify --out $D  102.83s user 16.16s system 99% cpu 1:59.19 total

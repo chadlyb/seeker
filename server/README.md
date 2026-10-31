@@ -1,0 +1,76 @@
+# dsserve: a local server for DeepSeek V4.1 Flash
+
+`dsserve` serves `/v1/chat/completions` on `127.0.0.1` of the Mac. It uses the Python standard library, plus the audited reference runtime and DeepSeek's own `encoding.py`. It runs inside the macOS sandbox from [../AUDIT.md](../AUDIT.md), with one local port open.
+
+Measured results are in [../RESULTS.md](../RESULTS.md).
+
+## Start and stop
+
+[deploy.sh](../deploy.sh) copies the code to the Mac's `~/deepinfer-smoke/`, beside the reduced runtime. On the Mac:
+
+```bash
+~/deepinfer-smoke/run-server.sh --cache-gb 64
+```
+
+It holds about 72 GiB while running. To stop it:
+
+```bash
+pkill -f dsserve.py
+```
+
+To reach it from the PC, open a tunnel:
+
+```bash
+ssh -N -L 127.0.0.1:8041:127.0.0.1:8041 mac
+```
+
+The API is then at `http://localhost:8041/v1`, with the model name `deepseek-v4.1-flash-1017`. The name in a request is ignored.
+
+## What it supports
+
+- **Chat:** streaming and non-streaming, with `temperature`, `top_p`, `seed`, `stop` and `max_tokens`.
+- **Tools:** DeepSeek's DSML format, translated to and from OpenAI's. `tool_choice: "none"` turns tools off; other `tool_choice` values are ignored.
+- **JSON:** `response_format` with `json_schema` or `json_object`, enforced by `xgrammar`.
+- **Thinking:** send `"thinking": {"type": "enabled"}`, and optionally `reasoning_effort`. Off by default. It has passed unit tests only, not a real run.
+- **Usage:** `usage.prompt_tokens_details.cached_tokens` reports reused prompt tokens.
+- **Keep-alive:** a byte every 10 seconds during long prefills, so clients don't time out. Streams send an SSE comment, and other requests send JSON-safe spaces.
+
+`GET /health` and `GET /v1/models` also work.
+
+## Limits to know about
+
+- **One conversation stays cached.** The runtime keeps one live prefix. A second conversation, such as a subagent, replaces it, and the first pays the full prefill when it returns. A 30K context costs about 2 minutes each time.
+- **Prompt edits are costly.** Reuse covers only a matching prefix, so an edit near the start of a prompt re-reads everything after it.
+- **Requests run one at a time.** Others wait in a queue.
+- **A running prefill can't be cancelled.** If a client leaves, the server stops at the first token.
+- **Text only.** Images get a 400. That also keeps the reference's URL-fetching code out of reach.
+- **Special tokens in text:**
+  - `<｜deepseek_image｜>` in a message gets a 400, from `encoding.py`. An agent reading DeepSeek's own source could hit this.
+  - Other special tokens in text, such as `<｜User｜>`, are tokenized as real control tokens. Untrusted text could use them to fake conversation structure.
+- **Malformed tool calls come back as plain text**, so a client sees the raw DSML rather than an error.
+- **128K prompt limit by default** (`--max-prompt-tokens`). Nothing above 32K has been tested.
+- **No authentication.** It relies on binding to `127.0.0.1`. Any process on the Mac can call it.
+
+## Containment
+
+| Check | Result |
+|---|---|
+| Listening address, from `lsof` | `127.0.0.1:8041` only |
+| Connection from the LAN | Refused |
+| Sandbox: outbound internet, NAS, llmster's port, DNS | Blocked |
+| Sandbox: binding any other port | Blocked |
+| Sandbox: writing outside the temp folders and the token map | Blocked |
+| Host header other than `localhost` or `127.0.0.1` | 403 |
+| Content type other than JSON | 415 |
+
+The sandbox would allow binding port 8041 on all interfaces. So `HOST` in `dsserve.py` is what keeps it on loopback, not the sandbox.
+
+The log holds counts and timings only, never prompts or replies.
+
+## Tests
+
+The tests use a fake model and need only DeepSeek's `encoding.py`:
+
+```bash
+python -I -B test_dsserve.py ~/models/dsv41-mac
+```
