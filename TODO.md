@@ -4,7 +4,9 @@ Converter-specific items are in [converter/TODO.md](converter/TODO.md). Server l
 
 ## Imminent
 
-- Measure quality on real work: a few `mac-eval` probes and a handful of coding tasks through [dsserve](server/README.md).
+- Review the SWE-20 patches the way `REVIEW-mac8-128k-r1.md` reviewed Qwen's. 19/20 only means the hidden tests pass ([results](RESULTS.md)).
+- Add these results to `mac-eval/RESULTS-CODING.md` and `TODO.md`.
+- Test judgment directly: the same design and code-review prompts for this model and Qwen, read by the user.
 - Compare outputs with DeepSeek's official `inference/model.py` (Plan Phase 4). Nothing has checked this yet. The official code's `tilelang` dependency isn't installed, and any install needs approval first.
 - Test thinking mode against the real model. It has only passed unit tests with a fake one.
 

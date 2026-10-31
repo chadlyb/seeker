@@ -2,6 +2,51 @@
 
 All runs use **the reference runtime** (DeepInfer-Mac at `a4df33c`, reduced and sandboxed as [AUDIT.md](AUDIT.md) describes) on **our build** (the [converter](converter/README.md)'s 338 GiB output). Our own runtime doesn't exist yet.
 
+## SWE-20: 19 of 20 resolved
+
+Run on 2026-10-31 as `deepseek-1017-r1`, in the eval VM through `m5relay` and [dsserve](server/README.md). Same harness settings as `mac8-128k-r1` ([RESULTS-CODING.md](../RESULTS-CODING.md)): mini-swe-agent 2.4.6, step limit 100, temperature 1.0, 16K output budget, 128K context, swebench scoring. Differences: top_p 1.0, thinking mode off, and our quantized build at a 64 GiB cache. Raw results: `local-llm-eval/eval/results/swe-round1/deepseek-1017-r1/`.
+
+| Run | Model and machine | Solved | Total time |
+|---|---|---|---|
+| `deepseek-1017-r1` | **Mac, DeepSeek V4.1 Flash 1017, this build** | **19/20** | 7.7 h |
+| `mac8-128k-r1` | Mac, Qwen 27B 8-bit | 16/20 | 5.4 h |
+| `qwen-r1`, `qwen-r2` | PC, Qwen 27B IQ4_XS | 14/20, 13/20 | See RESULTS-CODING.md |
+
+| Task | DeepSeek | steps | min | Qwen 8-bit | min | PC r1, r2 |
+|---|---|---|---|---|---|---|
+| django-11740 | ✓ | 27 | 14 | ✓ | 5 | ✓ ✓ |
+| sphinx-8621 | ✓ | 19 | 27 | ✗ | 17 | ✗ ✓ |
+| django-13512 | ✓ | 26 | 12 | ✗ | 4 | ✗ ✗ |
+| pytest-7490 | ✓ | 43 | 53 | ✓ | 6 | ✓ ✓ |
+| django-11999 | ✓ | 18 | 8 | ✓ | 6 | ✓ ✓ |
+| sphinx-9602 | ✓ | 46 | 39 | ✗ | 28 | ✗ ✗ |
+| django-17029 | ✓ | 16 | 6 | ✓ | 2 | ✓ ✓ |
+| django-15851 | ✓ | 16 | 5 | ✓ | 2 | ✓ ✓ |
+| matplotlib-25311 | ✓ | 49 | 31 | ✗ step limit | 66 | ✓ ctx |
+| django-11299 | ✓ | 19 | 9 | ✓ | 5 | ✓ ✓ |
+| astropy-13453 | ✓ | 46 | 21 | ✓ | 6 | ✓ ✓ |
+| sympy-12096 | ✓ | 47 | 36 | ✓ | 17 | ✓ ✓ |
+| django-15741 | ✓ | 10 | 5 | ✓ | 3 | ✓ ✓ |
+| requests-6028 | ✓ | 36 | 23 | ✓ | 27 | ✓ ✓ |
+| django-15161 | ✓ | 38 | 26 | ✓ | 18 | ✗ ✗ |
+| django-14787 | ✓ | 10 | 5 | ✓ | 10 | ✓ ✗ |
+| django-15022 | ✓ | 46 | 33 | ✓ | 40 | ✓ ctx |
+| django-13112 | ✗ step limit, no patch | 100 | 71 | ✓ | 50 | ctx ✓ |
+| pytest-10081 | ✓ | 29 | 15 | ✓ | 7 | ✓ ✓ |
+| xarray-6461 | ✓ | 25 | 24 | ✓ | 6 | ✗ ✗ |
+
+- **Against Qwen 8-bit:** 4 tasks gained (sphinx-8621, django-13512, sphinx-9602, matplotlib-25311) and 1 lost (django-13112). No Qwen run solved django-13512 or sphinx-9602.
+- **The one failure:** django-13112 spent its last steps testing edge cases of a working diff and hit the 100-step limit without submitting. It scores as no patch. A 250-step rerun might solve it, but the protocol here is 100.
+- **Speed:** 1.4× Qwen 8-bit's total time. Peak context was 101.6K, and steps at about 88K still spent only 3–8 s on prefill, so context size wasn't the bottleneck.
+- **Setup:** no setup faults, relay errors or swap growth. One "tunnel down" log line at 07:47 was a false alarm: the same SSH process stayed up, and requests kept flowing. The 120K watcher never fired, so it remains untested.
+
+### Limits of this result
+
+- **One run.** A gap of a task or two is noise by this benchmark's own rule, and three tasks is only just past that.
+- **Resolved means the hidden tests pass, nothing more.** Qwen's review judged only about 10 of 20 patches mergeable. These patches haven't had that review. `pytest-7490`, `django-15161` and `sphinx-9602` (76–137 patch lines) are the ones to read first.
+- **It repeatedly tried to find the real fix.** It ran `pip download` for later releases in at least 7 tasks (for example `django==4.2`, `sphinx==4.3.0`), and `git fsck` or `git log --all` for later commits. It also tried a `curl` in requests-6028. Containers have no network and the history is cleaned, so these failed, and the score stands. Without that setup, some would have succeeded.
+- **It reasons about the grader.** "Hidden test" appears in 11 of its 20 trajectories, 149 times. Qwen's stored text has none, but Qwen's reasoning isn't in that text, so that comparison isn't fair. The commands are fairer: Qwen shows `pip` attempts in 2 tasks and history searches in 3, against 11 and 12 here, on a broad search that also catches harmless uses.
+
 ## Through the server
 
 Run on 2026-10-31 with `m5probe`, unchanged, through an SSH tunnel to [dsserve](server/README.md) at a 64 GiB cache. Raw output: [m5probe-20261031.txt](server/logs/m5probe-20261031.txt).
