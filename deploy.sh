@@ -20,7 +20,10 @@ runtime_files=(
     deepinfer_mac/model/ops.py deepinfer_mac/model/vision.py deepinfer_mac/dspark.py
 )
 converter_files=(dsconvert.py test_dsconvert.py check_build.py)
-smoke_files=(smoke.py long_prompt.py profile_decode.py dspark_speed.py batch_vs_single.py score_official.py engram_fp8.py run-smoke.sh)
+smoke_files=(smoke.py long_prompt.py profile_decode.py dspark_speed.py batch_vs_single.py score_official.py engram_fp8.py bench_qmm.py apply_fp4_runtime.py check_fp4_record.py run-smoke.sh)
+# apply_fp4_runtime.py changes these on the Mac, so --check can't compare them with the reference.
+patched_files=(deepinfer_mac/format.py deepinfer_mac/store.py deepinfer_mac/model/model.py)
+mac_py=${DEPLOY_PY:-'~/vllm-metal/venv/bin/python'}
 server_files=(dsserve.py test_dsserve.py run-server.sh)
 corpus_files=(
     inference/model.py encoding/encoding.py inference/kernel.py README.md inference/convert.py
@@ -58,7 +61,14 @@ if [ "${1:-}" = --check ]; then
     check "$tool_dir" "$repo/converter" "${converter_files[@]}" || rc=1
     check "$run_dir" "$repo/smoke" "${smoke_files[@]}" || rc=1
     check "$run_dir" "$repo/server" "${server_files[@]}" || rc=1
-    check "$run_dir" "$runtime_src" "${runtime_files[@]}" || rc=1
+    unpatched=()
+    for f in "${runtime_files[@]}"; do
+        case " ${patched_files[*]} " in
+        *" $f "*) ;;
+        *) unpatched+=("$f") ;;
+        esac
+    done
+    check "$run_dir" "$runtime_src" "${unpatched[@]}" || rc=1
     ssh -n "${ssh_opts[@]}" "${DS_HOST:-mac}" "echo deployed from: \$(cat $run_dir/DEPLOYED 2>/dev/null)"
     exit "$rc"
 fi
@@ -70,6 +80,7 @@ tar -C "$runtime_src" -cf - "${runtime_files[@]}" |
     ssh "${ssh_opts[@]}" "${DS_HOST:-mac}" "mkdir -p $run_dir && tar -C $run_dir -xf -"
 tar -C "$repo/smoke" -cf - "${smoke_files[@]}" | ssh "${ssh_opts[@]}" "${DS_HOST:-mac}" "tar -C $run_dir -xf -"
 tar -C "$repo/server" -cf - "${server_files[@]}" | ssh "${ssh_opts[@]}" "${DS_HOST:-mac}" "tar -C $run_dir -xf -"
+ssh -n "${ssh_opts[@]}" "${DS_HOST:-mac}" "$mac_py -I -B $run_dir/apply_fp4_runtime.py $run_dir $run_dir"
 (cd "$nas" && cat "${corpus_files[@]}") | ssh "${ssh_opts[@]}" "${DS_HOST:-mac}" "cat > $run_dir/corpus.txt"
 ssh -n "${ssh_opts[@]}" "${DS_HOST:-mac}" "chmod +x $run_dir/run-smoke.sh $run_dir/run-server.sh; rm -f $run_dir/run.sh; echo $id > $run_dir/DEPLOYED"
 echo "deployed $id"

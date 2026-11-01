@@ -8,7 +8,7 @@ DeepSeek V4.1 Flash is a 750B-class mixture-of-experts model, too large to hold 
 
 With the paper's quantization scheme and a 64 GiB expert cache, the model decoded at about 10 tok/s and passed the hidden tests on 19 of 20 sampled SWE-bench tasks. One of those passes copied its fix from a package left in the benchmark image.
 
-We then scored builds against fresh answers from a hosted copy of the same weights. At a 90 GiB cache, moving nearly all experts to 4-bit raised top-token agreement from 92.2% to 95.9% on short prompts, and from 87.5% to 95.0% on prompts of 8K–32K tokens. Decode fell from 11.3 to 9.3 tok/s at temperature 1. Profiling suggests that more bits barely changed compute, at about 64–65 ms per token with everything in memory. Nearly all of the extra time came from reading more experts. Keeping the Engram tables at their original 8 bits made no measurable difference on the build we tested. The upgraded build has not yet run the coding benchmark.
+We then scored builds against fresh answers from a hosted copy of the same weights. At a 90 GiB cache, keeping every expert in DeepSeek's original FP4 format raised top-token agreement from 92.2% to 97.6% on short prompts, and from 87.5% to 96.4% on prompts of 8K–32K tokens. This format is lossless, and it beat affine 4-bit on both quality and size. Decode fell from 11.3 to 9.7 tok/s at temperature 1. Compute barely changed, at about 64–65 ms per token with everything in memory, so nearly all of the extra time came from reading more experts. Keeping the Engram tables at their original 8 bits made no measurable difference on the build we tested, which predates these upgrades. The final build has not yet run the coding benchmark.
 
 ## 1. Background
 
@@ -43,7 +43,7 @@ The paper's scheme and cache fit a 24 GB Air, which holds about 2% of its expert
 
 ### Our own code and the reference's
 
-We wrote the converter and the server, and ran a reduced copy of the reference's runtime. We read that copy line by line, except for its unused vision file, and it runs inside a macOS sandbox. We don't run the reference's converter, which downloads from a mirror, bypasses the system proxy and verifies nothing. Our converter reads local files only. It has a Python-level block on network calls, and it doesn't run in the sandbox.
+We wrote the converter and the server, and ran a reduced copy of the reference's runtime. We read that copy line by line, except for its unused vision file, and it runs inside a macOS sandbox. To read FP4 records we changed three of its files, through `smoke/apply_fp4_runtime.py`, which makes exact text replacements. We don't run the reference's converter, which downloads from a mirror, bypasses the system proxy and verifies nothing. Our converter reads local files only. It has a Python-level block on network calls, and it doesn't run in the sandbox.
 
 The sandbox denies all network access and file writes, except for temp folders and one cache file:
 
@@ -99,18 +99,20 @@ Three Claude subagents reviewed the patches independently. They knew the outcome
 
 These figures are greedy, unless stated otherwise.
 
-| Measure | Paper's scheme, 64 GiB | Final 4-bit build, 90 GiB |
+| Measure | Paper's scheme, 64 GiB | Final FP4 build, 90 GiB |
 |---|---:|---:|
-| Decode | 10.7 tok/s, 93 ms per token | 9.7 tok/s, 103 ms per token |
-| All in memory | 15.5 tok/s, 64 ms per token | 15.3 tok/s, 65 ms per token |
-| Time attributed to reads | about 29 ms | about 38 ms |
+| Decode | 10.7 tok/s, 93 ms per token | 9.9 tok/s, 101 ms per token |
+| All in memory | 15.5 tok/s, 64 ms per token | 15.5 tok/s, 65 ms per token |
+| Time attributed to reads | about 29 ms | about 36 ms |
 | Misses per token, of 240 lookups | 17 | 20 |
 | Expert reads during decode | about 4 GB/s | about 5 GB/s |
-| GPU utilization, all in memory | 70–79% | 73–78% |
+| GPU utilization, all in memory | 70–79% | 74–79% |
 
-**Compute is the larger cost, at about two-thirds of each token on both builds.** A perfect cache would add about 45% on the paper's scheme and about 58% on the final build. The time attributed to reads is the gap between the two passes. The time the runtime measures as blocked on reads is smaller, at 21 ms and 28 ms, since reads overlap other work.
+**Compute is the larger cost, at about two-thirds of each token on both builds.** A perfect cache would add about 45% on the paper's scheme and about 56% on the final build. The time attributed to reads is the gap between the two passes. The time the runtime measures as blocked on reads is smaller, at 21 ms and 26 ms, since reads overlap other work.
 
-**More bits didn't noticeably slow compute.** The all-in-memory time stayed at about 64–65 ms. So, at a fixed cache, the 4-bit build's speed cost comes almost entirely from holding fewer experts and reading more bytes. At a 90 GiB cache and temperature 1, moving from the paper's scheme to 4-bit raises blocked read time from 14 to 31 ms per token, out of an extra 20 ms in total. This rests on one run per build.
+**More bits didn't noticeably slow compute.** The all-in-memory time stayed at about 64–65 ms. So, at a fixed cache, the speed cost of more bits comes almost entirely from holding fewer experts and reading more bytes. At a 90 GiB cache and temperature 1, blocked read time is 14 ms per token on the paper's scheme, 31 ms on affine 4-bit and 27 ms on FP4. This rests on one run per build.
+
+**The expert math itself is cheap.** In a separate benchmark on random weights (`smoke/bench_qmm.py`), one decode layer's expert multiplies took 0.33 ms in FP4 and 0.34 ms in affine 4-bit, against 0.28 ms in affine 2-bit. Across 40 layers, that's about 13 ms of the 65 ms. It leaves out activation handling and syncs, so it's a lower bound. Most compute must lie elsewhere, such as attention and the shared experts, though we haven't timed those.
 
 **Bandwidth is not the SSD limit.** Whole expert records read at 14 GB/s, or 12 GB/s with one thread, at 1.2 ms per record. Decode uses about a third of that. A layer can't finish until its misses land, so what counts is each miss's latency, at about 1.2–2 ms.
 
@@ -165,10 +167,14 @@ All at a 90 GiB cache, against the Fireworks 1017 answers. "Short" is the 100 pr
 | Paper's scheme, 8-bit Engram | 0.331 | 91.6% | 0.488 | 87.5% | | 208 GiB |
 | 3-bit floor | 0.285 | 93.9% | 0.403 | 91.8% | 10.7 tok/s | 223 GiB |
 | 4-bit in layers 0–19 | 0.266 | 95.0% | 0.382 | 92.9% | 10.0 tok/s | 255 GiB |
-| **4-bit in all layers** | **0.255** | **95.9%** | **0.374** | **95.0%** | **9.3 tok/s** | **285 GiB** |
+| 4-bit in all layers | 0.255 | 95.9% | 0.374 | 95.1% | 9.3 tok/s | 285 GiB |
+| FP4 in layers 0–31, 4-bit in the rest | 0.246 | 97.6% | 0.337 | 96.5% | 9.7 tok/s | 272 GiB |
+| **FP4 in all layers** | **0.242** | **97.6%** | **0.332** | **96.4%** | **9.7 tok/s** | **269 GiB** |
 | The answers' own NLL | 0.216 | | 0.313 | | | |
 
-The 3-bit floor moves layers 4–7, 9–13 and 15–19 from 2-bit gate and up projections to 3-bit, and leaves the other layers unchanged. The 4-bit builds leave the three unused MTP layers at 2/2/3-bit. Later builds keep Engram at 4-bit.
+The 3-bit floor moves layers 4–7, 9–13 and 15–19 from 2-bit gate and up projections to 3-bit, and leaves the other layers unchanged. "4-bit" means affine 4-bit, re-encoded from the source with a clipping search. FP4 keeps the checkpoint's own bytes, in MLX's `mxfp4` layout, so those weights are exact. All the 4-bit and FP4 builds leave the three unused MTP layers at 2/2/3-bit. Later builds keep Engram at 4-bit.
+
+FP4 is also smaller than affine 4-bit, at 18.8 MB against 19.9 MB per expert. Both spend 4 bits per weight, but FP4 needs 1 byte of scale per 32 weights, while affine needs 2 bytes of scale and 2 of offset per 64.
 
 Paired per-case NLL changes:
 
@@ -178,25 +184,35 @@ Paired per-case NLL changes:
 | 3-bit floor, against the paper's scheme | -0.032 ± 0.009 | -0.086 ± 0.021 |
 | 4-bit in layers 0–19, against the 3-bit floor | -0.023 ± 0.007 | -0.020 ± 0.012 |
 | 4-bit in all layers, against layers 0–19 | -0.014 ± 0.005 | -0.009 ± 0.018 |
+| FP4 in layers 0–31, against 4-bit in all layers | -0.008 ± 0.004 | -0.037 ± 0.020 |
+| FP4 in all layers, against 4-bit in all layers | -0.012 ± 0.004 | -0.043 ± 0.020 |
+| FP4 in all layers, against the paper's scheme | -0.081 ± 0.010 | -0.157 ± 0.035 |
 
 ### Findings
 
-- **The 2-bit layers cost the most.** Moving 14 layers to 3-bit was the largest single gain, for 15 GiB of disk and about 6% of speed.
-- **Engram needed no extra precision on this build.** Its 4-bit rows match the originals at cosine 0.9968. Keeping 8 bits costs about 75 GiB and showed no measurable change. We tested this only on the paper's scheme, and the long-prompt error is about as large as some later gains.
-- **The last step is the least certain.** Long-prompt agreement rose 2 points, but its NLL change is within error.
+- **The 2-bit layers cost the most per gigabyte.** Moving 14 layers to 3-bit was a large gain, for 15 GiB of disk and about 6% of speed.
+- **Exact weights beat nearly exact ones.** Affine 4-bit sits at cosine about 0.9955 against the source, yet moving to FP4 raised short-prompt agreement by 1.7 points, and lowered long-prompt NLL by about 0.04. We expected less, so high weight similarity isn't a safe stand-in for quality.
+- **FP4 cost nothing.** It's smaller than affine 4-bit, it lost no speed (9.7 against 9.3 tok/s, one run each), and its cache hit rate rose from 0.812 to 0.832.
+- **Engram needed no extra precision on the early build.** Its 4-bit rows match the originals at cosine 0.9968. Keeping 8 bits costs about 75 GiB and showed no measurable change. We tested this only on the paper's scheme, where expert loss could hide a small effect, so it's worth retesting.
+- **Affine 4-bit in layers 20–38 was the least certain step.** Long-prompt agreement rose 2 points, but its NLL change is within error.
 - **Bigger caches stop paying.** A 98 GiB cache added 2–5% to decode and made an 8K prompt's first token 22–26% slower, in one run on each of two builds, at about 51 s against about 42 s. We don't know why. Its peak of 109.6 GiB also sits close to the 112 GiB limit.
 
 ### The final build
 
 | Measure | Value |
 |---|---|
-| Scheme | Affine 4-bit, group 64, in all 40 backbone layers. Engram 4-bit, group 32 |
-| Disk | 414 GiB |
+| Experts | Original FP4, lossless, in all 40 backbone layers |
+| Engram | Affine 4-bit, group 32, lossy (cosine 0.9968) |
+| Output head | Affine 8-bit, lossy (cosine 0.99998) |
+| Other weights in use | Lossless: MXFP8 or as shipped |
+| Disk | 398 GiB |
 | Cache | 90 GiB |
 | Peak MLX memory | 101.6 GiB |
-| Decode | 9.3 tok/s at temperature 1, 9.7 tok/s at temperature 0 |
+| Decode | 9.7 tok/s at temperature 1, 10.0 tok/s at temperature 0 |
 | First token, 8K prompt | 42–43 s |
 | Time per 32K test case, with 64 tokens fed | about 100 s |
+
+We also started the server on this build. It answered a simple question correctly and made a correct tool call. That was a short check, and it hasn't run a long session.
 
 ### Context length costs little memory
 
@@ -204,10 +220,11 @@ These are estimates from the runtime's code. It stores 1,280 bytes per compresse
 
 - **New text has to be read.** The final build read a cold 8K prompt at about 190 tok/s. At that rate, a 128K prompt would take about 11 minutes. Appending to a conversation is far cheaper, because the matching prefix is reused.
 - **Only one conversation stays cached.** Editing early text, switching conversations or compacting history forces a reread.
-- **Untested sizes.** On the paper's scheme at 64 GiB, decode stayed flat up to about 100K. Quality has been scored only up to 32K. Within our long set, the final build's scores don't fall from 8K to 32K (94.3%, 95.3% and 95.8% agreement), though that rests on 3 cases each.
+- **Untested sizes.** On the paper's scheme at 64 GiB, decode stayed flat up to about 100K. Quality has been scored only up to 32K. Within our long set, the final build's scores don't fall from 8K to 32K (96.4%, 95.3% and 97.4% agreement), though that rests on 3 cases each.
 
 ## 6. Limits of this work
 
+- **Our runtime copy is patched.** FP4 support is our own change to the reference's code. Its multiply matched the source weights on a real expert, at cosine 0.999998, and scores improved, but no one else has reviewed it.
 - **The final build has not run a coding benchmark or a long agent session.** The 19/20 result and all server testing belong to the paper's scheme at 64 GiB. Better agreement with the provider doesn't prove better code.
 - **No check against DeepSeek's official code.** Agreement with a hosted provider is our only outside check on correctness. It can't separate a runtime bug from quantization loss or from bounded replay, which we left on for every score.
 - **One provider, one sample.** We can't inspect Fireworks' setup, and its logprobs vary a little between identical requests. In 12 short cases our tokenization of the answer text differs from the provider's, so agreement skips them.
@@ -224,7 +241,7 @@ You need the repository that holds this paper, an Apple Silicon Mac with about 1
 
 - Set the GPU limit, which needs your own admin access: `sudo sysctl iogpu.wired_limit_mb=114688`.
 - Make a Python 3.12 environment with `mlx==0.32.2`, `numpy`, `tokenizers` and `xgrammar`. The scripts look for it at `~/vllm-metal/venv/bin/python`. To use another path, set `DSCONVERT_PY`, `DSSMOKE_PY` and `DSSERVE_PY`.
-- Keep at least 540 GiB free: about 510 GiB at peak by our estimate, and the converter stops below 20 GiB.
+- Keep at least 530 GiB free: about 500 GiB at peak by our estimate, and the converter stops below 20 GiB.
 - Unload anything else that uses the GPU.
 
 **2. Get the sources, pinned.**
@@ -232,7 +249,7 @@ You need the repository that holds this paper, an Apple Silicon Mac with about 1
 - Weights: the revision in section 2, 48 FP8 shards of about 475 GiB. Check their hashes first, which we didn't fully do.
 - Reference runtime: extract the commit in section 2 to `reference/src/DeepInfer-Mac-a4df33c552591f4562e9d584f4faff641697b58a/`. Read `AUDIT.md`. Don't run its converter.
 
-**3. Deploy the code.** This copies the runtime, scripts and test text to `~/dsconvert` and `~/deepinfer-smoke`:
+**3. Deploy the code.** This copies the runtime, scripts and test text to `~/dsconvert` and `~/deepinfer-smoke`, and applies the FP4 patch to that runtime. Set `DEPLOY_PY` if your Python is elsewhere:
 
 ```bash
 DEPLOY_NAS=/path/to/DeepSeek-V4.1-Flash-1017 bash deploy.sh
@@ -243,10 +260,10 @@ DEPLOY_NAS=/path/to/DeepSeek-V4.1-Flash-1017 bash deploy.sh
 ```bash
 export DSCONVERT_SRC=/path/to/DeepSeek-V4.1-Flash-1017
 bash converter/stage.sh init
-DSCONVERT_ARGS="--layer-bits 0-38=4,4,4" bash converter/stage.sh run
+DSCONVERT_ARGS="--layer-bits 0-39=fp4" bash converter/stage.sh run
 ```
 
-Our 338 GiB build took about 90 minutes at about 115 MiB/s, and this one should take somewhat longer. We assembled the final build from layer groups, so this exact one-step command hasn't run in full. Then verify the result on the Mac, using your environment's Python:
+Our 338 GiB build took about 90 minutes at about 115 MiB/s, and we'd expect this one to take about the same. We assembled the final build from layer groups, so this exact one-step command hasn't run in full. Then verify the result on the Mac, using your environment's Python:
 
 ```bash
 python -I ~/dsconvert/dsconvert.py verify --out ~/models/dsv41-mac
@@ -287,23 +304,24 @@ Check that the provider serves your exact weights, and compare scores only withi
 
 ### Results to expect
 
-If your setup matches, expect scores close to our final row: about 0.255 and 95.9% on the short prompts, and about 0.374 and 95.0% on the long prompts. Exact values will vary, because your provider answers will be a new sample. Decode should land near 9–10 tok/s.
+If your setup matches, expect scores close to our final row: about 0.242 and 97.6% on the short prompts, and about 0.332 and 96.4% on the long prompts. Exact values will vary, because your provider answers will be a new sample. Decode should land near 10 tok/s.
 
 ## 8. Recommendations
 
 1. **Match test answers to the exact weights you run.** Otherwise results mix quantization loss with differences between releases.
-2. **Spend spare bits on the experts first.** Start with the 2-bit layers, which gave the most quality per gigabyte on our tests.
-3. **Don't assume Engram needs its original precision.** It showed no gain on the paper's scheme, so test it before spending 75 GiB.
+2. **If the disk allows it, keep experts in their original FP4.** It's exact, smaller than affine 4-bit, and no slower. If it doesn't fit, leave the 2-bit layers until last to cut, since they lost the most.
+3. **Don't assume Engram needs its original precision.** It showed no gain on the paper's scheme. Retest it on your final build before spending 75 GiB.
 4. **Profile before tuning reads.** On a fast SSD, compute took about two-thirds of each token. The read cost still grows with bits, so it's the next target once the build is chosen.
 5. **Start at about 90 GiB of cache on a 128 GB machine.** At 98 GiB, first-token time got worse. We haven't tested 90 GiB in a long serving session.
 6. **Review patches, and audit benchmark images.** Our best pass count included one fix copied from the image, and several passes hid real defects.
 
 ## 9. Open questions
 
-- Does the 4-bit build do better on real coding tasks?
+- Does the FP4 build do better on real coding tasks?
+- With experts exact, what's left of the gap? The lossy parts in use are Engram and the output head, and neither has been tested on this build.
 - Does a different runtime compute this model faster at comparable quality? ds4 is the obvious test.
 - Can smarter read scheduling win back the speed that more bits cost? One ds4 fork reports large gains from this.
-- Would the original FP4 experts close the remaining gap? They would be lossless, and at about 18.8 MB they're slightly smaller than our 19.9 MB records, but the runtime can't read them yet.
+- Where do the other 50 ms of each token's compute go?
 - How much quality does bounded replay cost on long prompts?
 - Why do batched and single-token forwards differ, and which is closer to the official code?
 - How does quality hold up from 32K to the 1M limit?

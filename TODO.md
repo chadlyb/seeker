@@ -7,11 +7,11 @@ Converter-specific items are in [converter/TODO.md](converter/TODO.md). Server l
 - Hide `/opt/miniconda3` base packages from the agent in SWE-20 task images, then rerun `requests-6028` for a clean result. The `flint` runs may have read the same copy ([review](../../local-llm-eval/eval/results/swe-round1/REVIEW-deepseek-1017-r1.md#4-the-leak-in-the-benchmark-image)).
 - Try the server at a 90 GiB cache in a real agent session, then make it the default if it holds ([performance](PERFORMANCE.md)).
 - Decide on a ds4 Q2 trial: it needs Command Line Tools and more disk. Its quality looks about equal to ours ([QUALITY.md](QUALITY.md)).
-- Run SWE-20 on the 4-bit build when the user is ready for an overnight run. It hasn't run on any upgraded build.
+- Run SWE-20 on the FP4 build when the user is ready for an overnight run. It hasn't run on any upgraded build.
 - Before sharing this repo with [PAPER.md](PAPER.md): commit today's work, and remove private details such as NAS addresses and user paths from `README.md`, `PLAN.md` and the raw logs.
-- Test whether read scheduling can win back speed. Reads take about 38 ms per token on the final build.
+- Test whether read scheduling can win back speed. Reads take about 36 ms per token on the final build.
 - Test quality above 32K tokens, using ds4's 64K and 96K prompts with fresh Fireworks answers.
-- The original FP4 records would be lossless, and at about 18.8 MB they're smaller than affine 4-bit (about 19.9 MB), but the runtime reads only affine experts today.
+- Test the two lossy parts left on the FP4 build: the output head at its original BF16, and Engram at its original 8 bits. Neither has been tested since the experts became exact.
 - Add `--layer-bits` and the chosen scheme to `converter/README.md`.
 - Score ds4's Q2 against the same 1017 answers if we run the trial. Its published scores use older answers.
 - Find out why batched and single-token forwards differ ([details](PERFORMANCE.md#batches-dont-match-single-tokens)). It isn't urgent: neither is clearly closer to the API.

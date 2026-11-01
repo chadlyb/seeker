@@ -1,0 +1,34 @@
+{"event": "setup", "mlx": "0.32.2", "python": "3.12.12", "code": "/Users/rewt/deepinfer-smoke", "model": "/Users/rewt/models/dsv41-mac", "corpus": "corpus.txt", "prompt_tokens": 8000, "tokens": 300, "warmup": 100, "replay": 20, "cache_gb": 90.0, "spec_k": 3, "io_threads": 8, "skip_miss": 0.0, "bench_io": false, "cprofile": true, "page_cache": false, "io_split": 1, "slab_GiB": 90.0}
+{"event": "prefill", "tokens": 8019, "s": 42.1, "GB_read": 327.6, "ssd_wait_s": 13.9}
+{"event": "phase", "label": "decode", "tokens": 200, "tok_s": 9.93, "ms_median": 97.9, "ms_mean": 100.7, "ssd_wait_ms": 26.4, "misses": 19.6, "hits": 218.5, "spec_hits": 1.9, "GB_token": 0.492, "spec_GB_token": 0.187, "read_GB_s": 4.88, "gpu_util": 60.1, "cpu_cores": 0.72}
+{"event": "phase", "label": "catch-up", "tokens": 280, "tok_s": 9.89, "ms_median": 95.1, "ms_mean": 101.1, "ssd_wait_ms": 35.9, "misses": 23.9, "hits": 216.1, "spec_hits": 0.0, "GB_token": 0.449, "spec_GB_token": 0.0, "read_GB_s": 4.44, "gpu_util": 59.1, "cpu_cores": 0.66}
+{"event": "phase", "label": "replay-load", "tokens": 20, "tok_s": 9.81, "ms_median": 92.2, "ms_mean": 102.0, "ssd_wait_ms": 36.0, "misses": 24.1, "hits": 215.9, "spec_hits": 0.0, "GB_token": 0.452, "spec_GB_token": 0.0, "read_GB_s": 4.43, "gpu_util": 60.0, "cpu_cores": 0.65}
+{"event": "phase", "label": "replay-compute", "tokens": 20, "tok_s": 14.57, "ms_median": 67.7, "ms_mean": 68.6, "ssd_wait_ms": 5.2, "misses": 3.0, "hits": 237.0, "spec_hits": 0.0, "GB_token": 0.056, "spec_GB_token": 0.0, "read_GB_s": 0.82, "gpu_util": 74.0, "cpu_cores": 0.8}
+{"event": "phase", "label": "replay-cprofile", "tokens": 20, "tok_s": 15.49, "ms_median": 64.1, "ms_mean": 64.5, "ssd_wait_ms": 0.0, "misses": 0.0, "hits": 240.0, "spec_hits": 0.0, "GB_token": 0.0, "spec_GB_token": 0.0, "read_GB_s": 0.0, "gpu_util": 79.0, "cpu_cores": 0.84}
+         136882 function calls (136881 primitive calls) in 1.291 seconds
+
+   Ordered by: internal time
+   List reduced from 242 to 18 due to restriction <18>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+     2421    0.982    0.000    0.982    0.000 {built-in method numpy.array}
+      160    0.158    0.001    0.159    0.001 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/model.py:431(_index_block)
+      800    0.040    0.000    0.211    0.000 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/model.py:489(__call__)
+     1600    0.016    0.000    0.016    0.000 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/model.py:801(hc_mixes)
+      800    0.014    0.000    0.037    0.000 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/model.py:672(_experts_into)
+      800    0.009    0.000    1.026    0.001 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/model.py:711(__call__)
+      800    0.006    0.000    0.011    0.000 /Users/rewt/vllm-metal/venv/lib/python3.12/site-packages/numpy/lib/_arraysetops_impl.py:908(_in1d)
+      800    0.005    0.000    0.009    0.000 /Users/rewt/deepinfer-smoke/deepinfer_mac/store.py:238(get_slots)
+        1    0.004    0.004    0.004    0.004 {built-in method _posixsubprocess.fork_exec}
+     1600    0.004    0.000    0.004    0.000 /Users/rewt/deepinfer-smoke/deepinfer_mac/store.py:180(prefetch)
+      800    0.003    0.000    0.049    0.000 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/model.py:645(_slab_moe)
+     1600    0.003    0.000    0.003    0.000 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/model.py:810(hc_post)
+     1720    0.003    0.000    0.003    0.000 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/ops.py:78(rms_norm)
+      800    0.002    0.000    1.262    0.002 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/model.py:824(__call__)
+     2400    0.002    0.000    0.002    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+     1060    0.002    0.000    0.002    0.000 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/ops.py:114(cos_sin)
+      840    0.002    0.000    0.004    0.000 /Users/rewt/vllm-metal/venv/lib/python3.12/site-packages/numpy/lib/_arraysetops_impl.py:348(_unique1d)
+      260    0.002    0.000    0.002    0.000 /Users/rewt/deepinfer-smoke/deepinfer_mac/model/ops.py:119(apply)
+
+
+{"event": "end", "mlx_peak_GiB": 101.6, "hit_rate": 0.86}

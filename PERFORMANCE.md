@@ -8,7 +8,7 @@ Compute is the main limit, and reads are the smaller part. At the 64 GiB cache t
 
 So a perfect cache would reach about 15.5 tok/s, not more. That caps every SSD fix at about +45%.
 
-These figures use the paper's scheme. The final 4-bit build at a 90 GiB cache decodes at 9.7 tok/s, or 103 ms per token, and takes 65 ms with everything in memory ([log](smoke/logs/profile-final-c90.log)). So more bits barely changed compute, and reads now take about 38 ms per token. The ceiling stays near 15.3 tok/s, or about +58%.
+These figures use the paper's scheme. The final FP4 build at a 90 GiB cache decodes at 9.9 tok/s, or 101 ms per token, and takes 65 ms with everything in memory ([log](smoke/logs/profile-fp4full-c90.log)). So more bits barely changed compute, and reads now take about 36 ms per token. The ceiling stays near 15.5 tok/s, or about +56%. Affine 4-bit was slightly slower, at 103 ms ([log](smoke/logs/profile-final-c90.log)).
 
 ## Method
 
@@ -114,6 +114,23 @@ I fed the same 60 decoded tokens both ways ([log](smoke/logs/batch-vs-single.log
 | Batches of 6 | 96.7% | 0.0095 | 0.158 |
 
 Single-token decoding repeats exactly, so this isn't noise between runs. The cause is unknown. ds4's docs say the same of their own paths: "Scalar, batched and tensor-parallel execution are not numerically identical." Against official API output, neither path is clearly closer ([QUALITY.md](QUALITY.md#which-is-closer-single-tokens-or-batches)).
+
+## FP4 against affine: the math alone
+
+[bench_qmm.py](smoke/bench_qmm.py) times MLX's quantized multiply on random weights, with no model involved. One call does what one layer's routed experts do: gate, up, the activation, then down, over a slab of 64 slots. It uses fresh random slots each time, with each mode interleaved across 12 rounds of 40 samples. [Log](smoke/logs/bench-qmm.log).
+
+| Format | MB per expert | 1 row | 6 rows (a decode layer) | 48 rows |
+|---|---:|---:|---:|---:|
+| Affine 2-bit | 11.06 | 0.168 ms | 0.277 ms | 1.113 ms |
+| Affine 3-bit | 15.48 | 0.171 ms | 0.306 ms | 1.296 ms |
+| Affine 4-bit | 19.91 | 0.173 ms | 0.338 ms | 1.499 ms |
+| **FP4 (`mxfp4`)** | **18.80** | **0.173 ms** | **0.331 ms** | **1.456 ms** |
+
+- **FP4's kernels carry no speed penalty.** They're about 2% faster than affine 4-bit at 6 rows, and the same at 1 row.
+- **Expert math is a small part of compute.** At 0.33 ms per layer across 40 layers, it comes to about 13 ms of the 65 ms per token. This suggests that most compute lies elsewhere, such as attention and shared weights, though we haven't timed those.
+- **Bits cost little here.** Going from 2-bit to 4-bit adds about 2.4 ms per token across 40 layers, which fits the all-in-memory time barely changing.
+
+**Limits:** this leaves out the runtime's activation fake-quantization, its compiled graphs and its per-layer syncs. The slab is small and random weights aren't real ones, though the math shouldn't depend on their values. FP4's speed gain in a real run would come mainly from its records being about 5.6% smaller, and that isn't measured.
 
 ## What this doesn't show
 

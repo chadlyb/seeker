@@ -6,7 +6,7 @@ Measured on 2026-10-31 with [score_official.py](smoke/score_official.py), at a 9
 
 Against fresh answers from a hosted copy of the 1017 weights, the paper's scheme reaches 92.2% top-token agreement and NLL 0.326 on short prompts, and 87.5% and 0.488 on long ones. The answers' own NLL is 0.216 and 0.313. Moving the 14 layers with 2-bit gate and up projections to 3-bit raises that to 93.9% and 0.285, and 91.8% and 0.403. That costs about 15 GiB of disk and about 6% of decode speed. Going further, 4-bit in layers 0–19 reaches 95.0% and 0.266, and 92.9% and 0.382. In total, that costs about 12% of decode speed, against the paper's scheme. 4-bit in all layers reaches 95.9% and 0.255, and 95.0% and 0.374, at about 18% less speed. Original 8-bit Engram tables add nothing measurable.
 
-The main build now uses 4-bit in all layers ([scores](#4-bit-in-all-layers)). The MTP layers stay at 2/2/3-bit, and nothing here uses them.
+**The main build now uses the original FP4 weights in all 40 layers**, reaching 97.6% and 0.242, and 96.4% and 0.332. That's more accurate than affine 4-bit, and no slower ([details](#original-fp4-in-layers-031)). The MTP layers stay at 2/2/3-bit, and nothing here uses them.
 
 An earlier test used September answers from older weights. It scored us lower, and it can't be compared with these 1017 scores. ds4's published Q2 and Q4 scores come from that older test, so we have no fair comparison with ds4's builds yet.
 
@@ -84,6 +84,45 @@ Against 4-bit in layers 0–19, the paired per-case NLL change is -0.014 ± 0.00
 **Repeatability:** after moving these layers into the main build, all 2,748 regions matched their hashes, and Long 9 scored NLL 0.3744 and 548/576, against 0.3738 and 547/576 before. The six 8K and 16K cases repeated exactly, but the three 32K cases didn't. The cause is unknown. So treat differences this small as noise.
 
 A 98 GiB cache isn't worth it: it adds 2–5% to decode, and first token gets about 20% slower on both builds. Its peak memory is 109.6 GiB, against a GPU limit of about 112 GiB, so little room remains for long contexts.
+
+### Original FP4 in layers 0–31
+
+This test keeps the checkpoint's own FP4 bytes in layers 0–31, so those weights are lossless, and leaves layers 32–39 at affine 4-bit. The test build is `~/models/dsv41-fp4`, which links to the main build for everything else. It needs a patched runtime copy, made by [apply_fp4_runtime.py](smoke/apply_fp4_runtime.py) and kept in `~/deepinfer-fp4`. [check_fp4_record.py](smoke/check_fp4_record.py) confirmed its multiply on a real expert, at cosine 0.999998. All 1,536 regions matched their hashes, and every sampled expert decoded with zero difference from the source. Logs: `smoke/logs/score-fw1017-*-fp4.log`, `smoke/logs/dspark-plain-*-fp4.log`, `smoke/logs/profile-fp4-c90.log`.
+
+| Measure, 90 GiB cache | 4-bit affine | **FP4 in layers 0–31** | The answers' own |
+|---|---:|---:|---:|
+| General 100: NLL | 0.255 | **0.246** | 0.216 |
+| General 100: agreement | 95.9% (2700/2816) | **97.6%** (2748/2816) | |
+| Long 9: NLL | 0.374 | **0.337** | 0.313 |
+| Long 9: agreement | 95.1% (548/576) | **96.5%** (556/576) | |
+| Decode, temperature 0 | 9.7 tok/s | **9.8 tok/s** | |
+| Decode, temperature 1 | 9.3 tok/s | **9.7 tok/s** | |
+| First token, 8K prompt | 42–43 s | **41–42 s** | |
+| Hit rate, temperature 1 | 0.812 | **0.830** | |
+| Peak MLX memory | 101.6 GiB | **101.6 GiB** | |
+
+The paired per-case NLL change is -0.008 ± 0.004 on General 100 (63 better, 34 worse) and -0.037 ± 0.020 on Long 9 (7 better, 2 worse). Each speed figure comes from one run, and these speed gains are small enough to be partly noise.
+
+So the lossless format gained quality and lost no speed, even though its weights differ from affine 4-bit only by a cosine of about 0.9955.
+
+### Original FP4 in all layers: the main build
+
+We then moved those layers into the main build and converted layers 32–39 too. All 2,748 regions match their hashes, and all 1,920 sampled FP4 experts decode with zero difference from the source. Logs: `smoke/logs/score-fw1017-*-fp4full.log`, `smoke/logs/dspark-plain-*-fp4full.log`, `smoke/logs/profile-fp4full-c90.log`, `smoke/logs/verify-fp4-final.log`, `smoke/logs/server-fp4-test.log`.
+
+| Measure, 90 GiB cache | 4-bit affine | FP4, layers 0–31 | **FP4, all layers** | The answers' own |
+|---|---:|---:|---:|---:|
+| General 100: NLL | 0.255 | 0.246 | **0.242** | 0.216 |
+| General 100: agreement | 95.9% | 97.6% | **97.6%** (2747/2816) | |
+| Long 9: NLL | 0.374 | 0.337 | **0.332** | 0.313 |
+| Long 9: agreement | 95.1% | 96.5% | **96.4%** (555/576) | |
+| Decode, temperature 0 | 9.7 tok/s | 9.8 tok/s | **10.0 tok/s** | |
+| Decode, temperature 1 | 9.3 tok/s | 9.7 tok/s | **9.7 tok/s** | |
+| First token, 8K prompt | 42–43 s | 41–42 s | **42–43 s** | |
+| Disk, whole build | 414 GiB | | **398 GiB** | |
+
+Against affine 4-bit, the paired per-case NLL change is -0.012 ± 0.004 on General 100 (70 better, 26 worse) and -0.043 ± 0.020 on Long 9 (7 better, 2 worse). Against the paper's scheme, it's -0.081 ± 0.010 (81 better, 16 worse) and -0.157 ± 0.035 (8 better, 1 worse).
+
+The server started on this build, answered a simple question correctly (17 × 23 = 391) and made a correct tool call. It hasn't run a long session.
 
 ### Results notes
 

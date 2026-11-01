@@ -1,0 +1,10 @@
+{"event": "case", "case": "case_000", "prompt": 8197, "target": 64, "aligned": true, "single_nll": 0.1214, "single_top1": "64/64", "s": 44.5}
+{"event": "case", "case": "case_001", "prompt": 8197, "target": 64, "aligned": true, "single_nll": 0.5097, "single_top1": "61/64", "s": 40.5}
+{"event": "case", "case": "case_002", "prompt": 8196, "target": 64, "aligned": true, "single_nll": 0.4568, "single_top1": "62/64", "s": 40.2}
+{"event": "case", "case": "case_003", "prompt": 16389, "target": 64, "aligned": true, "single_nll": 0.2282, "single_top1": "62/64", "s": 62.7}
+{"event": "case", "case": "case_004", "prompt": 16389, "target": 64, "aligned": true, "single_nll": 0.324, "single_top1": "61/64", "s": 60.8}
+{"event": "case", "case": "case_005", "prompt": 16388, "target": 64, "aligned": true, "single_nll": 0.4201, "single_top1": "59/64", "s": 61.1}
+{"event": "case", "case": "case_006", "prompt": 32772, "target": 64, "aligned": true, "single_nll": 0.4274, "single_top1": "63/64", "s": 112.9}
+{"event": "case", "case": "case_007", "prompt": 32773, "target": 64, "aligned": true, "single_nll": 0.2701, "single_top1": "61/64", "s": 110.7}
+{"event": "case", "case": "case_008", "prompt": 32773, "target": 64, "aligned": true, "single_nll": 0.2768, "single_top1": "63/64", "s": 112.9}
+{"event": "summary", "mode": "single", "cases": 9, "skipped": 0, "tokens": 576, "avg_nll": 0.337169, "api_avg_nll": 0.313175, "top1": "556/576", "top1_pct": 96.53, "mean_abs_logprob_gap": 0.0931}

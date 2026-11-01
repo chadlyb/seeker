@@ -55,6 +55,24 @@ class Layout(unittest.TestCase):
         self.assertEqual(D.expert_layout_for(5, layer_bits=bits), D.ExpertLayout(4, 4, 4))
         self.assertEqual(D.expert_layout_for(6, layer_bits=bits), D.ExpertLayout(2, 2, 3))
         self.assertEqual(D.expert_layout_for(0, is_mtp=True, layer_bits=bits), D.ExpertLayout(2, 2, 3))
+        fp4 = D.expert_layout_for(1, layer_bits=D.parse_layer_bits("1=fp4"))
+        self.assertEqual(fp4.mode, "mxfp4")
+        self.assertEqual(fp4.nbytes, 3 * (2304 * 5120 // 2 + 2304 * 5120 // 32))
+        self.assertNotIn("mode", D.ExpertLayout(3, 3, 3).to_json())
+
+    def test_fp4_record_keeps_source_bytes_and_decodes_exactly(self):
+        layout = D.ExpertLayout(4, 4, 4, 64, 32, "mxfp4")
+        rng = np.random.default_rng(1)
+        w = {}
+        for k, (o, i) in {"w1": (32, 64), "w3": (32, 64), "w2": (64, 32)}.items():
+            w[k + ".weight"] = rng.integers(0, 256, (o, i // 2), dtype=np.uint8)
+            w[k + ".scale"] = rng.integers(100, 140, (o, i // 32), dtype=np.uint8)
+        blob, stats = D.convert_expert(w, layout, want_stats=True)
+        self.assertEqual(len(blob), layout.stride)
+        for k in ("w1", "w3", "w2"):
+            self.assertEqual(stats[k]["max_abs_diff"], 0.0)
+            _, _, _, off, n = next(p for p in layout.parts() if p[0] == k + ".q")
+            self.assertEqual(blob[off:off + n], w[k + ".weight"].tobytes())
 
 
 class Codecs(unittest.TestCase):

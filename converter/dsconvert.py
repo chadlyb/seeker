@@ -76,6 +76,7 @@ class ExpertLayout:
     bits_w2: int
     dim: int = DIM
     inter: int = INTER
+    mode: str = "affine"
 
     def parts(self):
         """(name, shape, dtype, offset, nbytes) for each array inside a record."""
@@ -85,6 +86,12 @@ class ExpertLayout:
             ("w3", (self.inter, self.dim), self.bits_w3),
             ("w2", (self.dim, self.inter), self.bits_w2),
         ):
+            if self.mode == "mxfp4":  # the source's own bytes: 8 e2m1 codes per word, one e8m0 per 32
+                out.append((f"{w}.q", (o, i // 8), "uint32", off, o * i // 2))
+                off += o * i // 2
+                out.append((f"{w}.s", (o, i // 32), "uint8", off, o * i // 32))
+                off += o * i // 32
+                continue
             qb, sb = o * i * bits // 8, o * (i // GROUP) * 2
             out.append((f"{w}.q", (o, i * bits // 32), "uint32", off, qb))
             off += qb
@@ -104,7 +111,10 @@ class ExpertLayout:
         return -(-self.nbytes // ALIGN) * ALIGN
 
     def to_json(self):
-        return {**asdict(self), "stride": self.stride, "nbytes": self.nbytes}
+        fields = asdict(self)
+        if self.mode == "affine":  # keeps earlier builds' layout.json valid
+            del fields["mode"]
+        return {**fields, "stride": self.stride, "nbytes": self.nbytes}
 
 
 def expert_layout_for(layer, n_layers=40, is_mtp=False, layer_bits=None):
@@ -121,11 +131,11 @@ def expert_layout_for(layer, n_layers=40, is_mtp=False, layer_bits=None):
 
 
 def parse_layer_bits(spec):
-    """'4-7,9=3,3,3;0-3=4,4,4' -> {layer: (w1, w3, w2)}. A later group wins."""
+    """'4-7,9=3,3,3;0-3=fp4' -> {layer: ExpertLayout arguments}. A later group wins."""
     out = {}
     for group in filter(None, spec.split(";")):
         layers, bits = group.split("=")
-        bits = tuple(int(b) for b in bits.split(","))
+        bits = (4, 4, 4, DIM, INTER, "mxfp4") if bits == "fp4" else tuple(int(b) for b in bits.split(","))
         for part in layers.split(","):
             a, _, b = part.partition("-")
             for layer in range(int(a), int(b or a) + 1):
@@ -271,8 +281,29 @@ def convert_dense(arrays, metas, strip):
     return out
 
 
+def convert_expert_fp4(w, layout, want_stats=False):
+    """The source's FP4 bytes, unchanged, as one mxfp4 record. Stats check MLX reads them exactly."""
+    buf = bytearray(layout.stride)
+    stats = {}
+    for k in ("w1", "w3", "w2"):
+        check_scale(w[k + ".scale"], k)
+        codes, scale = np.ascontiguousarray(w[k + ".weight"]), np.ascontiguousarray(w[k + ".scale"])
+        if want_stats:
+            words = mx.array(codes.view(np.uint32).reshape(codes.shape[0], -1))
+            back = mx.dequantize(words, mx.array(scale), None, group_size=32, bits=4, mode="mxfp4").astype(mx.float32)
+            stats[k] = {"max_abs_diff": float(mx.max(mx.abs(back - dequant_fp4(codes, scale))))}
+        for name, raw in ((k + ".q", codes.tobytes()), (k + ".s", scale.tobytes())):
+            _, _, _, off, nbytes = next(p for p in layout.parts() if p[0] == name)
+            if len(raw) != nbytes:
+                raise ValueError(f"{name}: got {len(raw)} bytes, want {nbytes}")
+            buf[off:off + nbytes] = raw
+    return bytes(buf), stats
+
+
 def convert_expert(w, layout, want_stats=False):
     """{w1.weight, w1.scale, ...} -> one record's bytes, plus error stats when asked."""
+    if layout.mode == "mxfp4":
+        return convert_expert_fp4(w, layout, want_stats)
     buf = bytearray(layout.stride)
     bits = {"w1": layout.bits_w1, "w3": layout.bits_w3, "w2": layout.bits_w2}
     parts, stats = {}, {}

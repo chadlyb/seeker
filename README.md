@@ -16,7 +16,7 @@ A recent paper and its code show this working on a 24 GB MacBook Air. The plan i
 | [RESULTS.md](RESULTS.md) | Measured speed and memory: about 2 minutes to first token at 32K tokens, 2-second follow-ups, 8–11 tok/s decode |
 | [PERFORMANCE.md](PERFORMANCE.md) | Where decode time goes, the backend in use, and the options for going faster |
 | [QUALITY.md](QUALITY.md) | Our build scored against official API output, and compared with ds4's Q2 and Q4 builds |
-| [converter/](converter/README.md) | Our local converter (Plan Phase 2). No network calls. The current 414 GiB build, with 4-bit experts, is on the Mac at `~/models/dsv41-mac` |
+| [converter/](converter/README.md) | Our local converter (Plan Phase 2). No network calls. The current 398 GiB build, with lossless FP4 experts, is on the Mac at `~/models/dsv41-mac` |
 | `paper/2610.36564v1.pdf`, `paper/2610.36564v1.html` | The paper, downloaded 2026-10-29 |
 | `reference/DeepInfer-Mac-a4df33c552591f4562e9d584f4faff641697b58a.tar.gz` | The reference code at commit `a4df33c`, as GitHub's archive tarball |
 | `reference/src/DeepInfer-Mac-a4df33c…/` | The same tarball, extracted for reading. **Nothing in it has been run or installed.** |

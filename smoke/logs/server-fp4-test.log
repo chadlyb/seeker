@@ -1,0 +1,5 @@
+{"event": "listening", "url": "http://127.0.0.1:8041/v1"}
+{"event": "loaded", "load_s": 2.0, "cache_gb": 90.0}
+{"event": "request", "time": "22:50:47", "finish": "stop", "prompt_tokens": 18, "reused_tokens": 0, "prefill_s": 3.92, "prefill_tok_s": 4.6, "output_tokens": 2, "decode_s": 0.16, "decode_tok_s": 12.46, "expert_hit_rate": 0.495, "expert_GB_read": 35.18}
+{"event": "request", "time": "22:51:02", "finish": "stop", "prompt_tokens": 268, "reused_tokens": 0, "prefill_s": 9.7, "prefill_tok_s": 27.6, "output_tokens": 49, "decode_s": 5.74, "decode_tok_s": 8.54, "expert_hit_rate": 0.685, "expert_GB_read": 151.98}
+./run-server.sh: line 25: 10468 Terminated: 15          sandbox-exec -f "$profile" "$py" -I -B "$here/dsserve.py" --code "$here" --model "$model" --port "$port" "$@"
