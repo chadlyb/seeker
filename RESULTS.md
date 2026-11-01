@@ -1,6 +1,6 @@
 # Results: DeepSeek V4.1 Flash on a 128 GB Mac
 
-All runs use **the reference runtime** (DeepInfer-Mac at `a4df33c`, reduced and sandboxed as [AUDIT.md](AUDIT.md) describes) on **our build** (the [converter](converter/README.md)'s 338 GiB output). Our own runtime doesn't exist yet.
+All runs use **the reference runtime** (DeepInfer-Mac at `a4df33c`, reduced and sandboxed as [AUDIT.md](AUDIT.md) describes) on **the paper's quantization scheme** (the [converter](converter/README.md)'s 338 GiB output). The Mac's main build has since moved to 4-bit experts, so these results predate it ([QUALITY.md](QUALITY.md)). Our own runtime doesn't exist yet.
 
 ## SWE-20: 19 of 20 resolved, one of them assisted
 

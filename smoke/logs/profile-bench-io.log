@@ -1,0 +1,8 @@
+{"event": "setup", "mlx": "0.32.2", "python": "3.12.12", "code": "/Users/rewt/deepinfer-smoke", "model": "/Users/rewt/models/dsv41-mac", "corpus": "None", "prompt_tokens": 8000, "tokens": 300, "warmup": 100, "replay": 100, "cache_gb": 64.0, "spec_k": 3, "io_threads": 8, "skip_miss": 0.0, "bench_io": true, "page_cache": false, "io_split": 1, "slab_GiB": 9.5}
+{"event": "bench_io", "threads": 1, "GB_s": 12.08, "record_MB": 13.8, "lat_ms_p50": 1.2, "lat_ms_p99": 1.6}
+{"event": "bench_io", "threads": 2, "GB_s": 14.09, "record_MB": 13.9, "lat_ms_p50": 2.0, "lat_ms_p99": 3.3}
+{"event": "bench_io", "threads": 4, "GB_s": 14.18, "record_MB": 13.9, "lat_ms_p50": 4.1, "lat_ms_p99": 7.4}
+{"event": "bench_io", "threads": 8, "GB_s": 14.02, "record_MB": 13.9, "lat_ms_p50": 8.1, "lat_ms_p99": 15.5}
+{"event": "bench_io", "threads": 12, "GB_s": 13.99, "record_MB": 13.9, "lat_ms_p50": 12.1, "lat_ms_p99": 23.5}
+{"event": "bench_io", "threads": 16, "GB_s": 13.99, "record_MB": 13.9, "lat_ms_p50": 16.2, "lat_ms_p99": 31.7}
+{"event": "bench_io", "threads": 24, "GB_s": 13.55, "record_MB": 13.8, "lat_ms_p50": 25.3, "lat_ms_p99": 39.0}

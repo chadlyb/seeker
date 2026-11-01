@@ -17,10 +17,10 @@ run_dir='~/deepinfer-smoke'
 runtime_files=(
     deepinfer_mac/__init__.py deepinfer_mac/engine.py deepinfer_mac/store.py deepinfer_mac/weights.py
     deepinfer_mac/format.py deepinfer_mac/model/engram.py deepinfer_mac/model/model.py
-    deepinfer_mac/model/ops.py deepinfer_mac/model/vision.py
+    deepinfer_mac/model/ops.py deepinfer_mac/model/vision.py deepinfer_mac/dspark.py
 )
 converter_files=(dsconvert.py test_dsconvert.py check_build.py)
-smoke_files=(smoke.py long_prompt.py run-smoke.sh)
+smoke_files=(smoke.py long_prompt.py profile_decode.py dspark_speed.py batch_vs_single.py score_official.py engram_fp8.py run-smoke.sh)
 server_files=(dsserve.py test_dsserve.py run-server.sh)
 corpus_files=(
     inference/model.py encoding/encoding.py inference/kernel.py README.md inference/convert.py

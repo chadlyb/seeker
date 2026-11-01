@@ -9,10 +9,10 @@ Measured results are in [../RESULTS.md](../RESULTS.md).
 [deploy.sh](../deploy.sh) copies the code to the Mac's `~/deepinfer-smoke/`, beside the reduced runtime. On the Mac:
 
 ```bash
-~/deepinfer-smoke/run-server.sh --cache-gb 64
+~/deepinfer-smoke/run-server.sh --cache-gb 90
 ```
 
-It holds about 72 GiB while running. To stop it:
+The 90 GiB cache suits the current build, and peaked at about 102 GiB of MLX memory in tests. It hasn't yet run a long serving session. To stop it:
 
 ```bash
 pkill -f dsserve.py

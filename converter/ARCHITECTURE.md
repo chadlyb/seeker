@@ -44,6 +44,8 @@ A record holds `w1 | w3 | w2`. Each projection is `q (uint32) | scales (bf16) | 
 | 39 | 4, 4, 4 | larger |
 | MTP | 2, 2, 3 | smaller |
 
+This table is the converter's default, the paper's scheme. `--layer-bits` overrides it per layer: `--layer-bits 0-38=4,4,4` builds what the Mac's main build uses now, where a 4-bit record's stride is 19.91 MB. Those layers scored better against the model's real output ([QUALITY.md](../QUALITY.md)).
+
 ### Engram row
 
 A row is `128 bytes of 4-bit q | 16 bytes bf16 scales | 16 bytes bf16 biases`, with group size 32.

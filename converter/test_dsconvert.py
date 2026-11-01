@@ -49,6 +49,12 @@ class Layout(unittest.TestCase):
         self.assertEqual(D.expert_layout_for(14), D.ExpertLayout(3, 3, 3))
         self.assertEqual(D.expert_layout_for(5), D.ExpertLayout(2, 2, 3))
         self.assertEqual(D.expert_layout_for(0, is_mtp=True), D.ExpertLayout(2, 2, 3))
+        bits = D.parse_layer_bits("4-5,9=3,3,3;5=4,4,4")
+        self.assertEqual(bits, {4: (3, 3, 3), 5: (4, 4, 4), 9: (3, 3, 3)})
+        self.assertEqual(D.expert_layout_for(4, layer_bits=bits), D.ExpertLayout(3, 3, 3))
+        self.assertEqual(D.expert_layout_for(5, layer_bits=bits), D.ExpertLayout(4, 4, 4))
+        self.assertEqual(D.expert_layout_for(6, layer_bits=bits), D.ExpertLayout(2, 2, 3))
+        self.assertEqual(D.expert_layout_for(0, is_mtp=True, layer_bits=bits), D.ExpertLayout(2, 2, 3))
 
 
 class Codecs(unittest.TestCase):

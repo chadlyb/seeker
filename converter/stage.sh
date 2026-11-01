@@ -23,7 +23,7 @@ header_bytes=$((4 << 20))
 
 log() { echo "$(date '+%F %T') $*"; }
 mac() { ssh "${ssh_opts[@]}" "${DS_HOST:-mac}" "$@"; }
-dsconvert() { mac "$py -I $tool/dsconvert.py $1 --stage $stage --out $out"; }
+dsconvert() { mac "$py -I $tool/dsconvert.py $1 --stage $stage --out $out ${DSCONVERT_ARGS:-}"; }
 
 init() {
     log "copy converter and small files"

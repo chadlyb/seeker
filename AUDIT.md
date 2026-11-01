@@ -11,7 +11,8 @@ Audited on 2026-10-30 by reading commit `a4df33c552591f4562e9d584f4faff641697b58
 | Depth | Files |
 |---|---|
 | Line by line | `__main__.py`, `engine.py`, `store.py`, `weights.py`, `format.py`, `quant.py`, `model/model.py`, `model/ops.py`, `model/engram.py`, `convert/hf.py`, `convert/remote.py` |
-| Pattern search only | `server.py`, `dspark.py`, `doctor.py`, `model/vision.py` |
+| Pattern search only | `server.py`, `doctor.py`, `model/vision.py` |
+| Line by line, later | `dspark.py`: see [DSpark audit](#dspark-audit) |
 | Not read | `tests/`, `scripts/`, `examples/`, `paper/` |
 
 The pattern search covered the package's imports, network, process and file calls, dynamic code loading, and encoded data. It found no `eval`, `exec`, pickle or encoded payloads, and no import hooks, `setup.py`, `conftest.py` or bundled binaries. The search for invisible Unicode characters failed, so that check is incomplete. `mx.compile` appears often, but it compiles MLX graphs, not Python source.
@@ -101,4 +102,15 @@ These runs are very short, so treat the speeds as first impressions. [RESULTS.md
 ## Other risks
 
 - **Young project:** one author and a few days of history. Expect bugs, as [PLAN.md](PLAN.md) already says.
-- **Not for later use as is:** `serve` and `dspark` were only searched, not read, and neither `deepseek-recipe` nor the server would be sandboxed in normal use. Audit them before running them.
+- **Not for later use as is:** `serve` was only searched, not read, and neither `deepseek-recipe` nor that server would be sandboxed in normal use. Audit it before running it.
+
+## DSpark audit
+
+Read line by line on 2026-10-31, at the same commit. Hash of `dspark.py`: `cd9799ea25d4154c`, the first 16 digits of its SHA-256.
+
+- **Safety:** it imports only `time`, `numpy`, `mlx` and the runtime's own modules. It makes no network, file or process calls, and has no dynamic code loading or non-ASCII text. It runs in the same sandbox, and it's now in the deployed copy.
+- **Blacklist gap:** `accept()` uses `_probs`, which skips the engine's token blacklist. So a corrected or bonus token could rarely be a blacklisted special token.
+- **Sampling order:** `_probs` applies top-k before top-p, and the engine does the reverse. Top-p 1.0 and top-k 0 make this moot in our runs.
+- **Not exact on our build:** greedy output differs from plain decoding, because batched and single-token forwards differ. See [PERFORMANCE.md](PERFORMANCE.md#batches-dont-match-single-tokens).
+
+`dsserve` doesn't enable DSpark, because it's slower here.

@@ -107,15 +107,30 @@ class ExpertLayout:
         return {**asdict(self), "stride": self.stride, "nbytes": self.nbytes}
 
 
-def expert_layout_for(layer, n_layers=40, is_mtp=False):
-    """The paper's mixed 2/3/4-bit scheme. w2 stays at 3 bits or more."""
+def expert_layout_for(layer, n_layers=40, is_mtp=False, layer_bits=None):
+    """The paper's mixed 2/3/4-bit scheme by default. layer_bits overrides it: {layer: (w1, w3, w2)}."""
     if is_mtp:
         return ExpertLayout(2, 2, 3)
+    if layer_bits and layer in layer_bits:
+        return ExpertLayout(*layer_bits[layer])
     if layer == n_layers - 1:
         return ExpertLayout(4, 4, 4)
     if layer < 4 or layer in HIGH_LAYERS:
         return ExpertLayout(3, 3, 3)
     return ExpertLayout(2, 2, 3)
+
+
+def parse_layer_bits(spec):
+    """'4-7,9=3,3,3;0-3=4,4,4' -> {layer: (w1, w3, w2)}. A later group wins."""
+    out = {}
+    for group in filter(None, spec.split(";")):
+        layers, bits = group.split("=")
+        bits = tuple(int(b) for b in bits.split(","))
+        for part in layers.split(","):
+            a, _, b = part.partition("-")
+            for layer in range(int(a), int(b or a) + 1):
+                out[layer] = bits
+    return out
 
 
 # ------------------------------------------------------------------------------ codecs
@@ -401,7 +416,7 @@ def _natural(s):
 
 
 class Converter:
-    def __init__(self, stage, out):
+    def __init__(self, stage, out, layer_bits=None):
         self.src = Source(stage)
         self.out = Path(out)
         self.tasks = build_tasks(self.src.index, self.src.config)
@@ -411,7 +426,7 @@ class Converter:
             with open(self.manifest) as f:
                 self.done = {json.loads(line)["task"] for line in f}
         cfg = self.src.config
-        self.expert_layouts = {f"L{i:02d}": expert_layout_for(i) for i in range(cfg["n_layers"])}
+        self.expert_layouts = {f"L{i:02d}": expert_layout_for(i, layer_bits=layer_bits) for i in range(cfg["n_layers"])}
         self.expert_layouts |= {f"M{i}": expert_layout_for(i, is_mtp=True) for i in range(cfg["n_mtp_layers"])}
 
     def layout(self):
@@ -558,9 +573,9 @@ class Converter:
             return None
         return [s for s in todo[0][3] if not self.src.staged(s)]
 
-    def prune(self):
+    def prune(self, only=None):
         """Delete staged shards that no pending task needs. Touches only stage/shards/model-*."""
-        needed = {s for t in self.pending() for s in t[3]}
+        needed = {s for t in self.pending(only) for s in t[3]}
         for p in sorted(self.src.shards_dir.iterdir()) if self.src.shards_dir.exists() else []:
             if SHARD_RE.match(p.name) and p.name not in needed:
                 print(f"[prune] {p.name} ({p.stat().st_size >> 20} MiB)", flush=True)
@@ -608,12 +623,13 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--only", help="full-match regex over task ids, e.g. 'globals|L-0|XL-0-0'")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--layer-bits", default="", help="override the scheme, e.g. '4-7,9=3,3,3;0-3=4,4,4'")
     a = ap.parse_args()
     if a.command == "verify":
         sys.exit(0 if verify(a.out) else 1)
     if a.stage is None:
         ap.error("--stage is required for this command")
-    c = Converter(a.stage, a.out)
+    c = Converter(a.stage, a.out, parse_layer_bits(a.layer_bits))
     if a.command == "plan":
         c.plan()
     elif a.command == "next":
@@ -622,7 +638,7 @@ def main():
     elif a.command == "convert":
         c.convert(a.only, a.limit)
     elif a.command == "prune":
-        c.prune()
+        c.prune(a.only)
 
 
 if __name__ == "__main__":
