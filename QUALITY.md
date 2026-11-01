@@ -124,6 +124,25 @@ Against affine 4-bit, the paired per-case NLL change is -0.012 ± 0.004 on Gener
 
 The server started on this build, answered a simple question correctly (17 × 23 = 391) and made a correct tool call. It hasn't run a long session.
 
+### The last two lossy parts, on the FP4 build
+
+With the experts exact, we retested the only lossy parts still in use: the output head at its original BF16, and Engram at its original 8 bits. Logs: `smoke/logs/score-fw1017-*-fp4-head.log`, `-eg8.log`, `-both.log`.
+
+| Build | General 100: NLL | General 100: agreement | Long 9: NLL | Long 9: agreement |
+|---|---:|---:|---:|---:|
+| **Main: 8-bit head, 4-bit Engram** | **0.242** | **97.6%** | **0.332** | **96.4%** |
+| Original head | 0.241 | 97.7% | 0.336 | 96.2% |
+| Original 8-bit Engram | 0.239 | 97.4% | 0.340 | 96.4% |
+| Both | 0.238 | 97.5% | 0.343 | 96.4% |
+
+| Paired per-case NLL change, against the main build | General 100 | Long 9 |
+|---|---:|---:|
+| Original head | -0.001 ± 0.001 (59 better, 36 worse) | +0.004 ± 0.004 (3 better, 6 worse) |
+| Original 8-bit Engram | +0.001 ± 0.005 (50 better, 47 worse) | +0.009 ± 0.006 (2 better, 7 worse) |
+| Both | +0.001 ± 0.005 (51 better, 46 worse) | +0.012 ± 0.006 (1 better, 8 worse) |
+
+Neither shows a gain. The long-prompt results lean slightly worse, even though these weights are closer to the checkpoint. That's on only 9 cases, and we don't know why. It may be noise, or something about how this test or the provider behaves at this level. So this test may not be able to resolve changes this small. We kept the main build as it is: the two upgrades would cost about 75 GiB of disk and 2 GiB of RAM for nothing we can measure.
+
 ### Results notes
 
 - **8-bit Engram:** the paired per-case NLL change is +0.004 ± 0.004 on General 100 and 0.000 ± 0.020 on Long 9. That's no measurable effect. It covers both sets, so it replaces the older test below.

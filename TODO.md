@@ -11,7 +11,6 @@ Converter-specific items are in [converter/TODO.md](converter/TODO.md). Server l
 - Before sharing this repo with [PAPER.md](PAPER.md): commit today's work, and remove private details such as NAS addresses and user paths from `README.md`, `PLAN.md` and the raw logs.
 - Test whether read scheduling can win back speed. Reads take about 36 ms per token on the final build.
 - Test quality above 32K tokens, using ds4's 64K and 96K prompts with fresh Fireworks answers.
-- Test the two lossy parts left on the FP4 build: the output head at its original BF16, and Engram at its original 8 bits. Neither has been tested since the experts became exact.
 - Add `--layer-bits` and the chosen scheme to `converter/README.md`.
 - Score ds4's Q2 against the same 1017 answers if we run the trial. Its published scores use older answers.
 - Find out why batched and single-token forwards differ ([details](PERFORMANCE.md#batches-dont-match-single-tokens)). It isn't urgent: neither is clearly closer to the API.

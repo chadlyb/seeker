@@ -8,7 +8,7 @@ DeepSeek V4.1 Flash is a 750B-class mixture-of-experts model, too large to hold 
 
 With the paper's quantization scheme and a 64 GiB expert cache, the model decoded at about 10 tok/s and passed the hidden tests on 19 of 20 sampled SWE-bench tasks. One of those passes copied its fix from a package left in the benchmark image.
 
-We then scored builds against fresh answers from a hosted copy of the same weights. At a 90 GiB cache, keeping every expert in DeepSeek's original FP4 format raised top-token agreement from 92.2% to 97.6% on short prompts, and from 87.5% to 96.4% on prompts of 8K–32K tokens. This format is lossless, and it beat affine 4-bit on both quality and size. Decode fell from 11.3 to 9.7 tok/s at temperature 1. Compute barely changed, at about 64–65 ms per token with everything in memory, so nearly all of the extra time came from reading more experts. Keeping the Engram tables at their original 8 bits made no measurable difference on the build we tested, which predates these upgrades. The final build has not yet run the coding benchmark.
+We then scored builds against fresh answers from a hosted copy of the same weights. At a 90 GiB cache, keeping every expert in DeepSeek's original FP4 format raised top-token agreement from 92.2% to 97.6% on short prompts, and from 87.5% to 96.4% on prompts of 8K–32K tokens. This format is lossless, and it beat affine 4-bit on both quality and size. Decode fell from 11.3 to 9.7 tok/s at temperature 1. Compute barely changed, at about 64–65 ms per token with everything in memory, so nearly all of the extra time came from reading more experts. The two lossy parts left, the Engram tables and the output head, showed no gain at their original precision, so we kept them. The final build has not yet run the coding benchmark.
 
 ## 1. Background
 
@@ -187,13 +187,16 @@ Paired per-case NLL changes:
 | FP4 in layers 0–31, against 4-bit in all layers | -0.008 ± 0.004 | -0.037 ± 0.020 |
 | FP4 in all layers, against 4-bit in all layers | -0.012 ± 0.004 | -0.043 ± 0.020 |
 | FP4 in all layers, against the paper's scheme | -0.081 ± 0.010 | -0.157 ± 0.035 |
+| Original output head, on the FP4 build | -0.001 ± 0.001 | +0.004 ± 0.004 |
+| Original 8-bit Engram, on the FP4 build | +0.001 ± 0.005 | +0.009 ± 0.006 |
+| Both, on the FP4 build | +0.001 ± 0.005 | +0.012 ± 0.006 |
 
 ### Findings
 
 - **The 2-bit layers cost the most per gigabyte.** Moving 14 layers to 3-bit was a large gain, for 15 GiB of disk and about 6% of speed.
 - **Exact weights beat nearly exact ones.** Affine 4-bit sits at cosine about 0.9955 against the source, yet moving to FP4 raised short-prompt agreement by 1.7 points, and lowered long-prompt NLL by about 0.04. We expected less, so high weight similarity isn't a safe stand-in for quality.
 - **FP4 cost nothing.** It's smaller than affine 4-bit, it lost no speed (9.7 against 9.3 tok/s, one run each), and its cache hit rate rose from 0.812 to 0.832.
-- **Engram needed no extra precision on the early build.** Its 4-bit rows match the originals at cosine 0.9968. Keeping 8 bits costs about 75 GiB and showed no measurable change. We tested this only on the paper's scheme, where expert loss could hide a small effect, so it's worth retesting.
+- **Engram and the output head needed no extra precision.** Engram's 4-bit rows match the originals at cosine 0.9968, and the head's 8-bit weights at 0.99998. Restoring either one, on both the paper's scheme and the FP4 build, showed no gain. It would cost about 75 GiB of disk for Engram and about 2 GiB of RAM for the head. On long prompts, restoring them leaned slightly worse, with both together at +0.012 ± 0.006 and 8 of 9 cases worse. We don't know why. So at this level, this test may no longer resolve small changes.
 - **Affine 4-bit in layers 20–38 was the least certain step.** Long-prompt agreement rose 2 points, but its NLL change is within error.
 - **Bigger caches stop paying.** A 98 GiB cache added 2–5% to decode and made an 8K prompt's first token 22–26% slower, in one run on each of two builds, at about 51 s against about 42 s. We don't know why. Its peak of 109.6 GiB also sits close to the 112 GiB limit.
 
@@ -310,7 +313,7 @@ If your setup matches, expect scores close to our final row: about 0.242 and 97.
 
 1. **Match test answers to the exact weights you run.** Otherwise results mix quantization loss with differences between releases.
 2. **If the disk allows it, keep experts in their original FP4.** It's exact, smaller than affine 4-bit, and no slower. If it doesn't fit, leave the 2-bit layers until last to cut, since they lost the most.
-3. **Don't assume Engram needs its original precision.** It showed no gain on the paper's scheme. Retest it on your final build before spending 75 GiB.
+3. **Keep Engram at 4-bit and the output head at 8-bit.** Restoring their original precision showed no gain on either build we tested.
 4. **Profile before tuning reads.** On a fast SSD, compute took about two-thirds of each token. The read cost still grows with bits, so it's the next target once the build is chosen.
 5. **Start at about 90 GiB of cache on a 128 GB machine.** At 98 GiB, first-token time got worse. We haven't tested 90 GiB in a long serving session.
 6. **Review patches, and audit benchmark images.** Our best pass count included one fix copied from the image, and several passes hid real defects.
@@ -318,7 +321,8 @@ If your setup matches, expect scores close to our final row: about 0.242 and 97.
 ## 9. Open questions
 
 - Does the FP4 build do better on real coding tasks?
-- With experts exact, what's left of the gap? The lossy parts in use are Engram and the output head, and neither has been tested on this build.
+- What's left of the gap? It isn't the remaining quantization, as far as we can measure. Candidates are bounded replay, runtime differences and variation in the provider's answers.
+- Why does restoring exact Engram and head weights lean slightly worse on long prompts?
 - Does a different runtime compute this model faster at comparable quality? ds4 is the obvious test.
 - Can smarter read scheduling win back the speed that more bits cost? One ds4 fork reports large gains from this.
 - Where do the other 50 ms of each token's compute go?

@@ -29,9 +29,11 @@ def main():
     ap.add_argument("--max-cases", type=int, default=0)
     ap.add_argument("--no-bounded-replay", action="store_true")
     ap.add_argument("--engram-fp8", nargs="+", help="checkpoint shards to read the original 8-bit Engram rows from")
+    ap.add_argument("--head-bf16", help="the checkpoint shard to read the original output head from")
     a = ap.parse_args()
     sys.path[:0] = [str(a.code), str(a.model)]
 
+    import mlx.core as mx
     import numpy as np
     from deepinfer_mac.engine import LLM
     from encoding import encode_messages
@@ -42,6 +44,15 @@ def main():
 
         engram_fp8.install(a.engram_fp8)
     llm = LLM(a.model, expert_cache_gb=a.cache_gb, bounded_replay=False if a.no_bounded_replay else None)
+    if a.head_bf16:
+        # The original output head, in place of the build's affine 8-bit copy.
+        head = llm.model.head
+        original = mx.load(a.head_bf16)["head.weight"].astype(mx.float32)
+        approx = mx.dequantize(head.w, head.scales, head.biases, group_size=head.group, bits=head.bits).astype(mx.float32)
+        cos = (original * approx).sum() / (mx.linalg.norm(original.reshape(-1)) * mx.linalg.norm(approx.reshape(-1)))
+        print(json.dumps({"event": "head", "shape": original.shape, "cosine_to_8bit": round(float(cos), 7)}), flush=True)
+        head.w, head.scales, head.biases = original, None, None
+        mx.eval(head.w)
     tok = llm.tokenizer
 
     def encode(text):
