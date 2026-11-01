@@ -1,0 +1,7 @@
+# Online Softmax nell'Attenzione (spiegazione semplice)
+
+## Il problema di base
+
+Nell'attenzione standard calcoliamo:
+
+```

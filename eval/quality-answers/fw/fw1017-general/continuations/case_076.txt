@@ -1,0 +1,3 @@
+# Testare un parser CLI con casi limite
+
+Ecco un approccio strutturato per testare un parser da riga di comando, con particolare

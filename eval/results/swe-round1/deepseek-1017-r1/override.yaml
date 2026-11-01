@@ -1,0 +1,21 @@
+agent:
+  step_limit: 100
+  cost_limit: 0
+environment:
+  # no network inside task containers; never pull (images are pre-pulled by approved digest)
+  run_args: ["--rm", "--network", "none", "--pull", "never"]
+  container_timeout: "4h"
+run:
+  # remove git refs that could expose the upstream fix (tags, reflog, dangling objects)
+  env_startup_command: "cd /testbed && (git tag -l | xargs -r git tag -d >/dev/null); git reflog expire --expire=now --all; git gc --prune=now --quiet; true"
+model:
+  model_name: "openai/deepseek-flash-mac"
+  cost_tracking: "ignore_errors"
+  litellm_model_registry: "/home/agent/eval/runs/swe/deepseek-1017-r1/registry.json"
+  model_kwargs:
+    api_base: "http://192.168.0.169:8080/v1"
+    temperature: 1.0
+    max_tokens: 16384
+    # A 32K-token reply can take ~13 min; the VM->host idle timeout is 3600 s since 2026-10-26 (see RESULTS-CODING.md)
+    timeout: 1800
+    drop_params: true

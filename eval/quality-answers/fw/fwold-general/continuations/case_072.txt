@@ -1,0 +1,3 @@
+# Consistenza eventuale (Eventual Consistency) nei database distribuiti
+
+La **consistenza eventuale** è un modello di consistenza deb

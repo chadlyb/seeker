@@ -1,0 +1,3 @@
+# Why Prefill Can Be Faster Than Single-Token Decode
+
+It's counterintuitive: prefill processes *many* tokens at once, yet it

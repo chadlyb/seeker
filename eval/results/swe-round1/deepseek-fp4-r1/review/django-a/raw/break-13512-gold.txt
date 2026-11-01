@@ -1,0 +1,13 @@
+### django-13512 mode=gold hidden=0 py=Python 3.6.13 :: Anaconda, Inc. head=4ddf423b40
+ M django/contrib/admin/utils.py
+ M django/forms/fields.py
+--- script t13512.py
+readonly admin display : {"a": "你好"}
+readonly admin str     : "中国"
+edit form prepare_value: {"a": "你好"}
+rendered bound field   : <textarea name="j" cols="40" rows="10" required id="id_j">
+{&quot;a&quot;: &quot;你好&quot;}
+has_changed same value : False
+display custom encoder : {"u": "00000000-0000-0000-0000-000000000000", "z": "é"}
+lone surrogate         : '{"a": "\ud83d"}'
+lone surrogate utf-8   : EXC UnicodeEncodeError

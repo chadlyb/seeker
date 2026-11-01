@@ -1,0 +1,5 @@
+# Perché RMSNorm richiede somma dei quadrati e riscalamento
+
+## La formula di RMSNorm
+
+$$y_i = \frac{x_i

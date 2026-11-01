@@ -1,0 +1,1 @@
+A TCP server must preserve a partially written reply when a client reads slowly because TCP is a byte-stream protocol with flow control and no message boundaries: if the server discards or overwrites unsent bytes after a `send()` returns only partially (or blocks), the client will receive a corrupted or truncated stream, since the

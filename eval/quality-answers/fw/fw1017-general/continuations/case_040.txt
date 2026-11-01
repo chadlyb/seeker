@@ -1,0 +1,3 @@
+# First Five Measurements for Long-Context Slowdown
+
+1. **Time-to-first-token (TTFT) vs. time-per-output-token (TP

@@ -1,0 +1,4 @@
+xarray/tests/test_dataset.py
+xarray/tests/test_dataarray.py
+  /opt/miniconda3/envs/testbed/lib/python3.10/site-packages/numpy/ma/core.py:7939: DeprecationWarning: elementwise comparison failed; this will raise an error in the future.
+2664 passed, 34 skipped, 7 xfailed, 7 xpassed, 18 warnings in 34.98s

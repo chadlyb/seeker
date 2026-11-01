@@ -1,0 +1,7 @@
+# Latency vs. Throughput
+
+These two terms are often confused, but they measure fundamentally different things. Here's the distinction:
+
+## Latency
+
+**

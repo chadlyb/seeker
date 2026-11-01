@@ -1,0 +1,17 @@
+diff --git a/src/_pytest/skipping.py b/src/_pytest/skipping.py
+index 335e10996..cb5c9ff3e 100755
+--- a/src/_pytest/skipping.py
++++ b/src/_pytest/skipping.py
+@@ -256,6 +256,12 @@ def pytest_runtest_call(item: Item) -> Generator[None, None, None]:
+ 
+     yield
+ 
++    if xfailed is None:
++        # The test might have added an xfail marker dynamically during its
++        # execution (e.g. via request.node.add_marker), so re-evaluate the
++        # marks now so that pytest_runtest_makereport uses the updated result.
++        item._store[xfailed_key] = evaluate_xfail_marks(item)
++
+ 
+ @hookimpl(hookwrapper=True)
+ def pytest_runtest_makereport(item: Item, call: CallInfo[None]):

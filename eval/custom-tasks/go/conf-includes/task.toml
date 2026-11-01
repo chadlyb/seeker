@@ -1,0 +1,38 @@
+schema_version = "1.1"
+artifacts = []
+
+[task]
+name = "custom-go/conf-includes"
+description = "Extend an existing config-file parser with variable interpolation, file includes with cycle detection and path-prefixed errors, while preserving every documented existing behaviour (regression tests included)."
+keywords = ["go", "refactoring", "parsing", "config", "extend-existing-code"]
+[[task.authors]]
+name = "Claude (Fable)"
+
+[metadata]
+author_name = "Claude (Fable)"
+difficulty = "medium"
+category = "refactor-extend"
+tags = ["go", "parsing", "filesystem", "backward-compatibility"]
+expert_time_estimate_min = 45.0
+junior_time_estimate_min = 150.0
+
+[verifier]
+timeout_sec = 600.0
+
+[agent]
+timeout_sec = 1800.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+allow_internet = false
+mcp_servers = []
+
+[verifier.env]
+
+[environment.env]
+
+[solution.env]

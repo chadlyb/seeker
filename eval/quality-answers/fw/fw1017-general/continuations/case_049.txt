@@ -1,0 +1,4 @@
+Evaluating 50 prompts is more informative than a single favorite prompt for several key reasons:
+
+## 1. **Reduces Overfitting to One Case**
+A

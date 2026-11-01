@@ -1,0 +1,5 @@
+Here's a tiny Python function that returns the median of three numbers:
+
+```python
+def median(a, b, c):
+    return sorted([a, b

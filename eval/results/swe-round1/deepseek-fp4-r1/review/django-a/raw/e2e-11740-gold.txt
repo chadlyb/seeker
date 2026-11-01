@@ -1,0 +1,87 @@
+### django-11740 gold
+
+=== S1 the issue: alpha.Book.author UUID -> FK(zeta.Author). Fresh DB: makemigrations v1, v2, then migrate.
+    - Create model Book
+Migrations for 'zeta':
+  zeta/migrations/0001_initial.py
+    - Create model Author
+Migrations for 'alpha':
+  alpha/migrations/0002_auto_20261101_0553.py
+    - Alter field author on book
+alpha/migrations/0002_auto_20261101_0553.py:
+    dependencies = [
+        ('zeta', '0001_initial'),
+        ('alpha', '0001_initial'),
+    ]
+--- migrate alpha only (no zeta yet)
+Running migrations:
+  Applying zeta.0001_initial... OK
+  Applying alpha.0001_initial... OK
+  Applying alpha.0002_auto_20261101_0553... OK
+
+=== S2 same target: FK(zeta.Author) -> FK(zeta.Author, to_field='slug'), with slug added in the same run.
+    - Create model Author
+Migrations for 'alpha':
+  alpha/migrations/0001_initial.py
+    - Create model Book
+  Apply all migrations: alpha, zeta
+Running migrations:
+  Applying zeta.0001_initial... OK
+  Applying alpha.0001_initial... OK
+    - Add field slug to author
+Migrations for 'alpha':
+  alpha/migrations/0002_auto_20261101_0553.py
+    - Alter field author on book
+alpha/migrations/0002_auto_20261101_0553.py:
+    dependencies = [
+        ('zeta', '0002_author_slug'),
+        ('alpha', '0001_initial'),
+    ]
+zeta/migrations/0002_author_slug.py:
+    dependencies = [
+        ('zeta', '0001_initial'),
+    ]
+--- migrate (both apps pending)
+Operations to perform:
+  Apply all migrations: alpha, zeta
+Running migrations:
+  Applying zeta.0002_author_slug... OK
+  Applying alpha.0002_auto_20261101_0553... OK
+--- sqlmigrate-free check of a fresh DB:
+Operations to perform:
+  Apply all migrations: alpha, zeta
+Running migrations:
+  Applying zeta.0001_initial... OK
+  Applying zeta.0002_author_slug... OK
+  Applying alpha.0001_initial... OK
+  Applying alpha.0002_auto_20261101_0553... OK
+
+=== S3 same target: through model moves to a new model in the other app.
+  alpha/migrations/0001_initial.py
+    - Create model Book
+    - Create model OldT
+    - Add field authors to book
+  Apply all migrations: alpha, zeta
+Running migrations:
+  Applying zeta.0001_initial... OK
+  Applying alpha.0001_initial... OK
+    - Create model NewT
+Migrations for 'alpha':
+  alpha/migrations/0002_auto_20261101_0553.py
+    - Alter field authors on book
+alpha/migrations/0002_auto_20261101_0553.py:
+    dependencies = [
+        ('zeta', '0002_newt'),
+        ('alpha', '0001_initial'),
+    ]
+zeta/migrations/0002_newt.py:
+    dependencies = [
+        ('alpha', '0001_initial'),
+        ('zeta', '0001_initial'),
+    ]
+--- migrate
+Operations to perform:
+  Apply all migrations: alpha, zeta
+Running migrations:
+  Applying zeta.0002_newt... OK
+  Applying alpha.0002_auto_20261101_0553... OK

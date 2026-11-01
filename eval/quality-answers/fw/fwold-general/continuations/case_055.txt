@@ -1,0 +1,5 @@
+# Perché un grande buffer Metal può essere peggiore di viste sovrapposte
+
+## Il contesto
+
+In Metal (e in grafica GPU

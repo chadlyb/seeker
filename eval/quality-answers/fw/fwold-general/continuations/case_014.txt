@@ -1,0 +1,5 @@
+# Perché la KV cache su disco aiuta nelle sessioni agentiche
+
+## Cos'è la KV cache (breve ripasso)
+
+Durante la gener

@@ -1,0 +1,24 @@
+issue scalar x,y -> {'attrs': {}}
+x DA, y scalar -> {'attrs': {'who': 'x'}}
+x scalar, y DA -> {'attrs': {}}
+all DA -> {'attrs': {'who': 'x'}}
+np cond,DA,DA -> {'attrs': {'who': 'x'}}
+np cond,DA,scalar -> {'attrs': {'who': 'x'}}
+np cond,scalar,DA -> {'attrs': {}}
+DA cond, Variable x, DA y -> {'attrs': {'who': 'y'}}
+DA cond, np x, DA y -> {'attrs': {}}
+Variable cond, Variable x, y scalar -> {'attrs': {'who': 'vx'}}
+Variable cond, DA x, DA y -> {'attrs': {'who': 'y'}}
+DA cond, ds x, ds y -> {'attrs': {'who': 'dsy'}, 'a.attrs': {'who': 'x.a'}}
+DA cond, ds x, scalar -> {'attrs': {}, 'a.attrs': {'who': 'x.a'}}
+np cond, ds x, ds y -> {'attrs': {'who': 'dsx'}, 'a.attrs': {'who': 'x.a'}}
+ds cond, ds x, ds y -> {'attrs': {'who': 'dsx'}, 'a.attrs': {'who': 'x.a'}}
+ds cond, DA x, ds y -> {'attrs': {'who': 'dsy'}, 'a.attrs': {'who': 'x'}}
+DA cond, scalar, ds y -> {'attrs': {}, 'a.attrs': {}}
+coords all -> {'who': 'x'} {'t': {'who': 'x.t'}, 'only_x': {}}
+coords scalar y -> {'who': 'x'} {'t': {'who': 'x.t'}, 'only_x': {}}
+coords scalar x -> {} {'t': {}}
+global option {}
+default no keep {}
+DA.where method {'who': 'x'}
+result attrs alias x.attrs? False

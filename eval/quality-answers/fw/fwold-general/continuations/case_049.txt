@@ -1,0 +1,3 @@
+# Why 50 Prompts Beat 1 Favorite Prompt
+
+Evaluating a model on 50 prompts is more informative than on a single favorite prompt for several reinforcing

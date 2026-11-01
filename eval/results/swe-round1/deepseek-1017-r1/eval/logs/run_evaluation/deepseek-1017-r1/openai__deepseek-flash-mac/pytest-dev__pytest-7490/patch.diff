@@ -1,0 +1,76 @@
+diff --git a/src/_pytest/skipping.py b/src/_pytest/skipping.py
+index 335e10996..112ced2eb 100755
+--- a/src/_pytest/skipping.py
++++ b/src/_pytest/skipping.py
+@@ -16,6 +16,7 @@ from _pytest.config.argparsing import Parser
+ from _pytest.mark.structures import Mark
+ from _pytest.nodes import Item
+ from _pytest.outcomes import fail
++from _pytest.outcomes import Failed
+ from _pytest.outcomes import skip
+ from _pytest.outcomes import xfail
+ from _pytest.reports import BaseReport
+@@ -226,6 +227,9 @@ def evaluate_xfail_marks(item: Item) -> Optional[Xfail]:
+ skipped_by_mark_key = StoreKey[bool]()
+ # Saves the xfail mark evaluation. Can be refreshed during call if None.
+ xfailed_key = StoreKey[Optional[Xfail]]()
++# Set when evaluating xfail marks raised an error (e.g. an invalid
++# condition). Used to avoid evaluating (and reporting) it again later.
++xfail_evaluation_error_key = StoreKey[bool]()
+ unexpectedsuccess_key = StoreKey[str]()
+ 
+ 
+@@ -239,7 +243,11 @@ def pytest_runtest_setup(item: Item) -> None:
+         skip(skipped.reason)
+ 
+     if not item.config.option.runxfail:
+-        item._store[xfailed_key] = xfailed = evaluate_xfail_marks(item)
++        try:
++            item._store[xfailed_key] = xfailed = evaluate_xfail_marks(item)
++        except Failed:
++            item._store[xfail_evaluation_error_key] = True
++            raise
+         if xfailed and not xfailed.run:
+             xfail("[NOTRUN] " + xfailed.reason)
+ 
+@@ -248,7 +256,11 @@ def pytest_runtest_setup(item: Item) -> None:
+ def pytest_runtest_call(item: Item) -> Generator[None, None, None]:
+     xfailed = item._store.get(xfailed_key, None)
+     if xfailed is None:
+-        item._store[xfailed_key] = xfailed = evaluate_xfail_marks(item)
++        try:
++            item._store[xfailed_key] = xfailed = evaluate_xfail_marks(item)
++        except Failed:
++            item._store[xfail_evaluation_error_key] = True
++            raise
+ 
+     if not item.config.option.runxfail:
+         if xfailed and not xfailed.run:
+@@ -262,6 +274,27 @@ def pytest_runtest_makereport(item: Item, call: CallInfo[None]):
+     outcome = yield
+     rep = outcome.get_result()
+     xfailed = item._store.get(xfailed_key, None)
++    if (
++        xfailed is None
++        and not item.config.option.runxfail
++        and not item._store.get(xfail_evaluation_error_key, False)
++    ):
++        # xfail marks may have been added dynamically after they were first
++        # evaluated, for example via request.node.add_marker during the test
++        # itself. Re-evaluate here so that such markers are honored.
++        try:
++            xfailed = evaluate_xfail_marks(item)
++        except Failed as exc:
++            # An invalid xfail mark was added dynamically. Don't let the error
++            # escape from this hookwrapper; report it as the outcome instead,
++            # unless the report already represents a failure.
++            item._store[xfail_evaluation_error_key] = True
++            if not rep.failed:
++                rep.outcome = "failed"
++                rep.longrepr = exc.msg
++            xfailed = None
++        else:
++            item._store[xfailed_key] = xfailed
+     # unittest special case, see setting of unexpectedsuccess_key
+     if unexpectedsuccess_key in item._store and rep.when == "call":
+         reason = item._store[unexpectedsuccess_key]

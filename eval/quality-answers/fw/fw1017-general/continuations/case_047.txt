@@ -1,0 +1,3 @@
+# Raw KV Rows vs. Compressed KV Rows
+
+In storage engines (particularly TiKV, which uses RocksDB with this distinction), KV data is

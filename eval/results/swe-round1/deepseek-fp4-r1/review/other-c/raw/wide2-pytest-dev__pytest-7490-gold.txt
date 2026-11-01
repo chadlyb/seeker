@@ -1,0 +1,22 @@
+........................................................................ [ 16%]
+........................................................................ [ 32%]
+........................sssssss...............................s......... [ 48%]
+.............x.......................................................... [ 65%]
+.....................x.................................................. [ 81%]
+......s...........F.......................................sss.....s...FF [ 97%]
+........sss                                                              [100%]
+=============================== warnings summary ===============================
+testing/test_terminal.py::test_terminal_summary_warnings_are_displayed
+testing/test_terminal.py::test_terminal_summary_warnings_header_once
+testing/test_terminal.py::test_terminal_no_summary_warnings_header_once
+  /testbed/src/_pytest/compat.py:340: PytestDeprecationWarning: The TerminalReporter.writer attribute is deprecated, use TerminalReporter._tw instead at your own risk.
+  See https://docs.pytest.org/en/stable/deprecations.html#terminalreporter-writer for more information.
+    return getattr(object, name, default)
+
+-- Docs: https://docs.pytest.org/en/stable/warnings.html
+=========================== short test summary info ============================
+FAILED testing/test_terminal.py::test_color_yes - Failed: fnmatch: '\x1b[[]1m...
+FAILED testing/test_terminal.py::TestCodeHighlight::test_code_highlight_simple
+FAILED testing/test_terminal.py::TestCodeHighlight::test_code_highlight_continuation
+ERROR testing/test_junitxml.py
+3 failed, 422 passed, 16 skipped, 2 xfailed, 3 warnings, 1 error in 8.37s

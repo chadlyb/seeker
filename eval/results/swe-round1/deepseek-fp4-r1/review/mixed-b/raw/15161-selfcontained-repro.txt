@@ -1,0 +1,8 @@
+ERROR: test_pickle_boolean_expression_in_Q__queryset (queryset_pickle.tests.PickleabilityTestCase)
+ERROR: test_pickle_exists_kwargs_queryset_not_evaluated (queryset_pickle.tests.PickleabilityTestCase)
+ERROR: test_pickle_exists_queryset_not_evaluated (queryset_pickle.tests.PickleabilityTestCase)
+ERROR: test_pickle_exists_queryset_still_usable (queryset_pickle.tests.PickleabilityTestCase)
+ERROR: test_pickle_subquery_queryset_not_evaluated (queryset_pickle.tests.PickleabilityTestCase)
+FAILED (errors=5)
+Ran 39 tests in 0.040s
+ValueError: This queryset contains a reference to an outer query and may only be used in a subquery.

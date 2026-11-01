@@ -1,0 +1,3 @@
+# Eventual Consistency in Distributed Databases
+
+**Eventual consistency** is a consistency model where, if no new updates are made to a replicated data item, all

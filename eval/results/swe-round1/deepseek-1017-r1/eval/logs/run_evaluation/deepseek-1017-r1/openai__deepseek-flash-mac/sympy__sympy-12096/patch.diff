@@ -1,0 +1,20 @@
+diff --git a/sympy/core/function.py b/sympy/core/function.py
+index 1b8005e1d..9f4fa08a5 100644
+--- a/sympy/core/function.py
++++ b/sympy/core/function.py
+@@ -506,8 +506,14 @@ def _eval_evalf(self, prec):
+                 fname = MPMATH_TRANSLATIONS[fname]
+             func = getattr(mpmath, fname)
+         except (AttributeError, KeyError):
++            # Try to use the function's implementation, evaluating it
++            # recursively so that composed implemented functions are
++            # evaluated numerically too.
+             try:
+-                return Float(self._imp_(*self.args), prec)
++                v = self._imp_(*self.args)
++                if not isinstance(v, Basic):
++                    v = sympify(v)
++                return v.evalf(prec) if v.is_number else None
+             except (AttributeError, TypeError, ValueError):
+                 return
+ 

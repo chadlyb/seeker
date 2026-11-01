@@ -1,0 +1,1 @@
+These two are often conflated but they're doing different things, and "temperature zero" isn't quite the same as top-p with a very low threshold.

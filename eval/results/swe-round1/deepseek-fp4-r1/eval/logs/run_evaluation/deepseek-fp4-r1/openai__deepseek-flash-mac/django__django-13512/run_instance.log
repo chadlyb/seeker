@@ -1,0 +1,46 @@
+2026-11-01 11:39:10,098 - INFO - Creating container for django__django-13512...
+2026-11-01 11:39:10,122 - INFO - Container for django__django-13512 created: f155c2847deccb76053d3f939893040971b91bf94078e6c2f58fcb2ad75bfc6b
+2026-11-01 11:39:10,210 - INFO - Container for django__django-13512 started: f155c2847deccb76053d3f939893040971b91bf94078e6c2f58fcb2ad75bfc6b
+2026-11-01 11:39:10,210 - INFO - Intermediate patch for django__django-13512 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/django__django-13512/patch.diff, now applying to container...
+2026-11-01 11:39:10,263 - INFO - >>>>> Applied Patch:
+Checking patch django/forms/fields.py...
+Applied patch django/forms/fields.py cleanly.
+
+2026-11-01 11:39:10,879 - INFO - Git diff before:
+diff --git a/django/forms/fields.py b/django/forms/fields.py
+index 9de2c60b35..8235aaac01 100644
+--- a/django/forms/fields.py
++++ b/django/forms/fields.py
+@@ -1258,7 +1258,7 @@ class JSONField(CharField):
+     def prepare_value(self, value):
+         if isinstance(value, InvalidJSONInput):
+             return value
+-        return json.dumps(value, cls=self.encoder)
++        return json.dumps(value, cls=self.encoder, ensure_ascii=False)
+ 
+     def has_changed(self, initial, data):
+         if super().has_changed(initial, data):
+2026-11-01 11:39:10,879 - INFO - Eval script for django__django-13512 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/django__django-13512/eval.sh; copying to container...
+2026-11-01 11:39:13,830 - INFO - Test runtime: 2.92 seconds
+2026-11-01 11:39:13,830 - INFO - Test output for django__django-13512 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/django__django-13512/test_output.txt
+2026-11-01 11:39:13,861 - INFO - Git diff after:
+diff --git a/django/forms/fields.py b/django/forms/fields.py
+index 9de2c60b35..8235aaac01 100644
+--- a/django/forms/fields.py
++++ b/django/forms/fields.py
+@@ -1258,7 +1258,7 @@ class JSONField(CharField):
+     def prepare_value(self, value):
+         if isinstance(value, InvalidJSONInput):
+             return value
+-        return json.dumps(value, cls=self.encoder)
++        return json.dumps(value, cls=self.encoder, ensure_ascii=False)
+ 
+     def has_changed(self, initial, data):
+         if super().has_changed(initial, data):
+2026-11-01 11:39:13,861 - INFO - Grading answer for django__django-13512...
+2026-11-01 11:39:13,861 - INFO - report: {'django__django-13512': {'patch_is_None': False, 'patch_exists': True, 'patch_successfully_applied': True, 'resolved': False, 'infra_failure': False, 'tests_status': {'FAIL_TO_PASS': {'success': ['test_prepare_value (forms_tests.field_tests.test_jsonfield.JSONFieldTest)'], 'failure': ['test_json_display_for_field (admin_utils.tests.UtilsTests)', 'test_label_for_field (admin_utils.tests.UtilsTests)']}, 'PASS_TO_PASS': {'success': ['test_cyclic (admin_utils.tests.NestedObjectsTests)', 'test_non_added_parent (admin_utils.tests.NestedObjectsTests)', 'test_on_delete_do_nothing (admin_utils.tests.NestedObjectsTests)', 'test_queries (admin_utils.tests.NestedObjectsTests)', 'test_relation_on_abstract (admin_utils.tests.NestedObjectsTests)', 'test_siblings (admin_utils.tests.NestedObjectsTests)', 'test_unrelated_roots (admin_utils.tests.NestedObjectsTests)', 'test_converted_value (forms_tests.field_tests.test_jsonfield.JSONFieldTest)', 'test_custom_encoder_decoder (forms_tests.field_tests.test_jsonfield.JSONFieldTest)', 'The widget can be overridden with an attribute.', 'test_custom_widget_kwarg (forms_tests.field_tests.test_jsonfield.JSONFieldTest)', 'test_formfield_disabled (forms_tests.field_tests.test_jsonfield.JSONFieldTest)', 'test_has_changed (forms_tests.field_tests.test_jsonfield.JSONFieldTest)', 'test_invalid (forms_tests.field_tests.test_jsonfield.JSONFieldTest)', 'test_redisplay_wrong_input (forms_tests.field_tests.test_jsonfield.JSONFieldTest)', 'test_valid (forms_tests.field_tests.test_jsonfield.JSONFieldTest)', 'test_valid_empty (forms_tests.field_tests.test_jsonfield.JSONFieldTest)', 'test_widget (forms_tests.field_tests.test_jsonfield.JSONFieldTest)', 'test_flatten (admin_utils.tests.UtilsTests)', 'test_flatten_fieldsets (admin_utils.tests.UtilsTests)', 'test_help_text_for_field (admin_utils.tests.UtilsTests)', 'test_label_for_field_form_argument (admin_utils.tests.UtilsTests)', 'test_label_for_property (admin_utils.tests.UtilsTests)', 'test_list_display_for_value (admin_utils.tests.UtilsTests)', 'test_list_display_for_value_boolean (admin_utils.tests.UtilsTests)', 'test_null_display_for_field (admin_utils.tests.UtilsTests)', 'test_number_formats_display_for_field (admin_utils.tests.UtilsTests)', 'test_number_formats_with_thousand_separator_display_for_field (admin_utils.tests.UtilsTests)', 'test_quote (admin_utils.tests.UtilsTests)', 'test_related_name (admin_utils.tests.UtilsTests)', 'test_safestring_in_field_label (admin_utils.tests.UtilsTests)', 'test_values_from_lookup_field (admin_utils.tests.UtilsTests)'], 'failure': []}, 'FAIL_TO_FAIL': {'success': [], 'failure': []}, 'PASS_TO_FAIL': {'success': [], 'failure': []}}}}
+Result for django__django-13512: resolved: False
+2026-11-01 11:39:13,861 - INFO - Attempting to stop container sweb.eval.django__django-13512.deepseek-fp4-r1...
+2026-11-01 11:39:28,978 - INFO - Container sweb.eval.django__django-13512.deepseek-fp4-r1 stopped successfully.
+2026-11-01 11:39:28,978 - INFO - Attempting to remove container sweb.eval.django__django-13512.deepseek-fp4-r1...
+2026-11-01 11:39:29,003 - INFO - Container sweb.eval.django__django-13512.deepseek-fp4-r1 removed successfully.

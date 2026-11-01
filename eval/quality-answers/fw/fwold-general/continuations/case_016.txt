@@ -1,0 +1,3 @@
+# Top-p vs Temperatura zero: pro e contro
+
+Prima una precisazione utile: **temperatura zero** e **top-p** non sono

@@ -1,0 +1,8 @@
+### django-13512 mode=gold hidden=1 py=Python 3.6.13 :: Anaconda, Inc. head=4ddf423b40
+ M django/contrib/admin/utils.py
+ M django/forms/fields.py
+ M tests/admin_utils/tests.py
+ M tests/forms_tests/field_tests/test_jsonfield.py
+System check identified no issues (3 silenced).
+Ran 1112 tests in 6.130s
+OK (skipped=44)

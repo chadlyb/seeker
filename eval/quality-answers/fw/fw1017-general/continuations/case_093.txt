@@ -1,0 +1,3 @@
+# Why a Page Cache Makes a Second File Read Faster
+
+The **page cache** is the operating system's in-memory cache of disk data, organized in

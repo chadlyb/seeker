@@ -1,0 +1,1 @@
+Special tags need careful handling in a tokenizer because they are **not ordinary text**—they carry structural or semantic meaning that the model relies on. Treating

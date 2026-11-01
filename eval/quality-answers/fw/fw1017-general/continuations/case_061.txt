@@ -1,0 +1,3 @@
+# Why Sorted Arrays Make Membership Tests Faster
+
+A **membership test** asks: "Is element `x` in this collection?" The answer depends entirely

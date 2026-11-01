@@ -1,0 +1,3 @@
+# Three Invariants for a Tokenizer Special-Token Table
+
+Here are three invariants that should hold for any special-token table used by a token

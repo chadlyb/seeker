@@ -1,0 +1,1 @@
+La decodifica speculativa mantiene l'output esatto perché **non cambia il risultato finale del modello target**: cambia solo il modo

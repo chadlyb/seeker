@@ -1,0 +1,5 @@
+# Schema JSON minimo per una tool call
+
+Ecco uno schema essenziale per rappresentare una chiamata a tool con nome e argomenti:
+
+```

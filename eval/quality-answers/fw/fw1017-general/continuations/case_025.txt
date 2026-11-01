@@ -1,0 +1,5 @@
+# Ring Buffers: Wrapping and Preventing Data Loss
+
+## How a ring buffer wraps
+
+A ring buffer (circular buffer) is a fixed-size array

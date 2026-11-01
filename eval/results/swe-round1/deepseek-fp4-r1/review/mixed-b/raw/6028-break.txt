@@ -1,0 +1,73 @@
+/testbed/requests/__init__.py /opt/miniconda3/envs/testbed/lib/python3.9/site-packages/urllib3/__init__.py
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/requests/__init__.py
+Version: 2.27.0
+Location: /opt/miniconda3/envs/testbed/lib/python3.9/site-packages
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pip/_vendor/requests/utils.py
+=== psf__requests-6028 base
+'user:pass@proxy.example:8080' => 'user:///pass@proxy.example:8080' auth ('', '')
+'user@proxy.example:8080' => 'http://proxy.example:8080' auth ('', '')
+'user:@proxy.example:8080' => 'user:///@proxy.example:8080' auth ('', '')
+'http://user:pass@h:1' => 'http://h:1' auth ('', '')
+'//user:pass@h:1' => 'http://h:1' auth ('', '')
+'u%40x:p%3Ass@h:1/path?q=1' => 'http://h:1/path?q=1' auth ('', '')
+'user:pass@[::1]:8080' => 'user:///pass@[::1]:8080' auth ('', '')
+'[::1]:8080' => 'http://[::1]:8080' auth ('', '')
+'h:1' => 'h:///1' auth ('', '')
+'h' => 'http://h' auth ('', '')
+'example.com/path' => 'http://example.com/path' auth ('', '')
+'user:p@ss@h:1' => 'user:///p@ss@h:1' auth ('', '')
+'u:p@h' => 'u:///p@h' auth ('', '')
+'' => 'http://' auth ('', '')
+'/path' => 'http:///path' auth ('', '')
+'socks5://u:p@h:1' => 'socks5://h:1' auth ('', '')
+'HTTP://U:P@H:1' => 'http://h:1' auth ('', '')
+user:pass@127.0.0.1:PORT EXC InvalidProxyURL Please check proxy URL. It is malformed and could be missing the host.
+http://user:pass@127.0.0.1:PORT 407 None
+user:pa%20ss@127.0.0.1:PORT EXC InvalidProxyURL Please check proxy URL. It is malformed and could be missing the host.
+127.0.0.1:PORT 407 None
+=== psf__requests-6028 patch
+Applied patch requests/utils.py cleanly.
+'user:pass@proxy.example:8080' => 'user:///pass@proxy.example:8080' auth ('', '')
+'user@proxy.example:8080' => 'http://user@proxy.example:8080' auth ('', '')
+'user:@proxy.example:8080' => 'user:///@proxy.example:8080' auth ('', '')
+'http://user:pass@h:1' => 'http://user:pass@h:1' auth ('user', 'pass')
+'//user:pass@h:1' => 'http://user:pass@h:1' auth ('user', 'pass')
+'u%40x:p%3Ass@h:1/path?q=1' => 'http://u%40x:p%3Ass@h:1/path?q=1' auth ('u@x', 'p:ss')
+'user:pass@[::1]:8080' => 'user:///pass@[::1]:8080' auth ('', '')
+'[::1]:8080' => 'http://[::1]:8080' auth ('', '')
+'h:1' => 'h:///1' auth ('', '')
+'h' => 'http://h' auth ('', '')
+'example.com/path' => 'http://example.com/path' auth ('', '')
+'user:p@ss@h:1' => 'user:///p@ss@h:1' auth ('', '')
+'u:p@h' => 'u:///p@h' auth ('', '')
+'' => 'http://' auth ('', '')
+'/path' => 'http:///path' auth ('', '')
+'socks5://u:p@h:1' => 'socks5://u:p@h:1' auth ('u', 'p')
+'HTTP://U:P@H:1' => 'http://U:P@h:1' auth ('U', 'P')
+user:pass@127.0.0.1:PORT EXC InvalidProxyURL Please check proxy URL. It is malformed and could be missing the host.
+http://user:pass@127.0.0.1:PORT 200 Basic dXNlcjpwYXNz
+user:pa%20ss@127.0.0.1:PORT EXC InvalidProxyURL Please check proxy URL. It is malformed and could be missing the host.
+127.0.0.1:PORT 407 None
+=== psf__requests-6028 gold
+Applied patch requests/utils.py cleanly.
+'user:pass@proxy.example:8080' => 'user:///pass@proxy.example:8080' auth ('', '')
+'user@proxy.example:8080' => 'http://user@proxy.example:8080' auth ('', '')
+'user:@proxy.example:8080' => 'user:///@proxy.example:8080' auth ('', '')
+'http://user:pass@h:1' => 'http://user:pass@h:1' auth ('user', 'pass')
+'//user:pass@h:1' => 'http://user:pass@h:1' auth ('user', 'pass')
+'u%40x:p%3Ass@h:1/path?q=1' => 'http://u%40x:p%3Ass@h:1/path?q=1' auth ('u@x', 'p:ss')
+'user:pass@[::1]:8080' => 'user:///pass@[::1]:8080' auth ('', '')
+'[::1]:8080' => 'http://[::1]:8080' auth ('', '')
+'h:1' => 'h:///1' auth ('', '')
+'h' => 'http://h' auth ('', '')
+'example.com/path' => 'http://example.com/path' auth ('', '')
+'user:p@ss@h:1' => 'user:///p@ss@h:1' auth ('', '')
+'u:p@h' => 'u:///p@h' auth ('', '')
+'' => 'http://' auth ('', '')
+'/path' => 'http:///path' auth ('', '')
+'socks5://u:p@h:1' => 'socks5://u:p@h:1' auth ('u', 'p')
+'HTTP://U:P@H:1' => 'http://U:P@h:1' auth ('U', 'P')
+user:pass@127.0.0.1:PORT EXC InvalidProxyURL Please check proxy URL. It is malformed and could be missing the host.
+http://user:pass@127.0.0.1:PORT 200 Basic dXNlcjpwYXNz
+user:pa%20ss@127.0.0.1:PORT EXC InvalidProxyURL Please check proxy URL. It is malformed and could be missing the host.
+127.0.0.1:PORT 407 None

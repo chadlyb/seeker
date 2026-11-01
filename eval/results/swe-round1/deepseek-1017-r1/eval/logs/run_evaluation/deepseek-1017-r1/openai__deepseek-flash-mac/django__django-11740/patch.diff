@@ -1,0 +1,40 @@
+diff --git a/django/db/migrations/autodetector.py b/django/db/migrations/autodetector.py
+index 0dc1c77c53..7e92bd616b 100644
+--- a/django/db/migrations/autodetector.py
++++ b/django/db/migrations/autodetector.py
+@@ -963,6 +963,10 @@ class MigrationAutodetector:
+                             preserve_default = False
+                     else:
+                         field = new_field
++                    # Fields that are foreignkeys/m2ms depend on stuff
++                    dependencies = []
++                    if field.remote_field and field.remote_field.model:
++                        dependencies.extend(self._get_dependencies_for_foreign_key(field))
+                     self.add_operation(
+                         app_label,
+                         operations.AlterField(
+@@ -970,7 +974,8 @@ class MigrationAutodetector:
+                             name=field_name,
+                             field=field,
+                             preserve_default=preserve_default,
+-                        )
++                        ),
++                        dependencies=dependencies,
+                     )
+                 else:
+                     # We cannot alter between m2m and concrete fields
+diff --git a/docs/releases/3.0.txt b/docs/releases/3.0.txt
+index 52d435d5d5..198acd4c68 100644
+--- a/docs/releases/3.0.txt
++++ b/docs/releases/3.0.txt
+@@ -283,7 +283,9 @@ Management Commands
+ Migrations
+ ~~~~~~~~~~
+ 
+-* ...
++* Altering a field from a non-relational field to a relational one (e.g.
++  ``UUIDField`` to ``ForeignKey``) now adds a dependency on the referenced
++  model's migration.
+ 
+ Models
+ ~~~~~~

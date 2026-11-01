@@ -1,0 +1,38 @@
+schema_version = "1.1"
+artifacts = []
+
+[task]
+name = "custom-go/logtally-cli"
+description = "Write a small CLI that walks a directory of .log files, validates lines against a strict invented format and prints a per-component tally with exact sorting and summary rules."
+keywords = ["go", "cli", "file-processing", "parsing"]
+[[task.authors]]
+name = "Claude (Fable)"
+
+[metadata]
+author_name = "Claude (Fable)"
+difficulty = "easy"
+category = "cli-tool"
+tags = ["go", "cli", "filesystem", "text-processing"]
+expert_time_estimate_min = 20.0
+junior_time_estimate_min = 75.0
+
+[verifier]
+timeout_sec = 600.0
+
+[agent]
+timeout_sec = 900.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+allow_internet = false
+mcp_servers = []
+
+[verifier.env]
+
+[environment.env]
+
+[solution.env]

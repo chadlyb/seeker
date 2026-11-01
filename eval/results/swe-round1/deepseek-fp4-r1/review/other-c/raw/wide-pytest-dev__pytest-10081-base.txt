@@ -1,0 +1,7 @@
+......................................sssssss........................... [ 25%]
+...F..s................................................................. [ 51%]
+....................................................................x... [ 77%]
+..................s.sssssssssss.ssssssssssssssss.sss....ssss.sss         [100%]
+=========================== short test summary info ============================
+FAILED testing/test_unittest.py::test_pdb_teardown_skipped_for_classes[@unittest.skip]
+1 failed, 232 passed, 46 skipped, 1 xfailed in 4.91s

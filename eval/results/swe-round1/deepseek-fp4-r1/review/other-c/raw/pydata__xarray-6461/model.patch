@@ -1,0 +1,47 @@
+diff --git a/xarray/core/computation.py b/xarray/core/computation.py
+index 7676d8e5..522f3415 100644
+--- a/xarray/core/computation.py
++++ b/xarray/core/computation.py
+@@ -54,6 +54,33 @@ def _all_of_type(args, kind):
+     return [arg for arg in args if isinstance(arg, kind)]
+ 
+ 
++def _keep_attrs_for_arg(index: int, args: Sequence) -> Callable:
++    """Create a ``keep_attrs`` function that keeps the attributes of ``args[index]``.
++
++    This is used to implement ``keep_attrs=True`` for functions such as
++    :py:func:`xarray.where`, which should keep the attributes of a specific
++    argument (e.g. ``x`` for :py:func:`xarray.where`). Arguments without
++    attributes (e.g. scalars) do not contribute to the list of attributes
++    passed to ``keep_attrs``, so the position of the relevant argument has to
++    be computed from the original list of arguments.
++    """
++    # positions of the arguments that actually carry attributes
++    attr_positions = [
++        position for position, arg in enumerate(args) if hasattr(arg, "attrs")
++    ]
++
++    def keep_attrs(attrs: Sequence[Mapping], context: str | None = None) -> dict:
++        try:
++            position = attr_positions.index(index)
++        except ValueError:
++            return {}
++        if position < len(attrs):
++            return dict(attrs[position])
++        return {}
++
++    return keep_attrs
++
++
+ class _UFuncSignature:
+     """Core dimensions signature for a given function.
+ 
+@@ -1829,7 +1856,7 @@ def where(cond, x, y, keep_attrs=None):
+     if keep_attrs is True:
+         # keep the attributes of x, the second parameter, by default to
+         # be consistent with the `where` method of `DataArray` and `Dataset`
+-        keep_attrs = lambda attrs, context: attrs[1]
++        keep_attrs = _keep_attrs_for_arg(1, (cond, x, y))
+ 
+     # alignment for three arguments is complicated, so don't support it yet
+     return apply_ufunc(

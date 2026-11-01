@@ -1,0 +1,1 @@
+La **residenza** (RSS, Resident Set Size) e la **dimensione virtuale** (VSZ, Virtual Size) di un

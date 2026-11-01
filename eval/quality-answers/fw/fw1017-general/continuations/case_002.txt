@@ -1,0 +1,3 @@
+# Mmap vs. Copying Model Weights into Private Buffers on macOS
+
+This is a meaningful tradeoff on macOS, with some platform-specific nuances.

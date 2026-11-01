@@ -1,0 +1,303 @@
+[3 A] I'll start by exploring the repository structure to understand the codebase.
+[3 CMD] cd /testbed && ls -la && git log --oneline -3
+[3 CMD] cd /testbed && grep -rn "def method_decorator" --include=*.py .
+[4 T] <returncode>0</returncode>
+<output>
+total 180
+drwxrwxrwx   1 root root  4096 Aug 15 06:15 .
+drwxr-xr-x   1 root root  4096 Nov  1 07:40 ..
+-rwxrwxrwx   1 root root   807 Aug 15 06:14 .editorconfig
+-rwxrwxrwx   1 root root   120 Aug 15 06:14 .eslintignore
+-rwxrwxrwx   1 root root  1407 Aug 15 06:14 .eslintrc
+drwxrwxrwx   1 root root  4096 Nov  1 07:40 .git
+-rwxrwxrwx   1 root root   297 Aug 15 06:14 .gitattributes
+drwxrwxrwx   3 root root  4096 Aug 15 06:14 .github
+-rwxrwxrwx   1 root root   353 Aug 15 06:14 .gitignore
+-rwxrwxrwx   1 root root   281 Aug 15 06:14 .pre-commit-config.yaml
+drwxrwxr ...[trunc]
+[5 T] <returncode>0</returncode>
+<output>
+./django/utils/decorators.py:53:def method_decorator(decorator, name=''):
+</output>
+[6 A] 
+[6 CMD] cd /testbed && cat django/utils/decorators.py
+[7 T] <returncode>0</returncode>
+<output>
+"Functions that help with dynamically creating decorators for views."
+
+from functools import partial, update_wrapper, wraps
+
+
+class classonlymethod(classmethod):
+    def __get__(self, instance, cls=None):
+        if instance is not None:
+            raise AttributeError("This method is available only on the class, not on instances.")
+        return super().__get__(instance, cls)
+
+
+def _update_method_wrapper(_wrapper, decorator):
+    # _multi_decorate()'s bound_method isn't available in this scope. Cheat by
+    # using it on a dummy function.
+    @decorator
+  ...[trunc]
+[8 A] The issue is that inside `_wrapper`, `bound_method = partial(method.__get__(self, type(self)))` creates a partial object without `__name__`. Let me reproduce the issue first.
+[8 CMD] cd /testbed && cat > /tmp/repro.py <<'EOF'
+import logging
+from functools import wraps
+from django.utils.decorators import method_decorator
+
+logger = logging.getLogger('test')
+
+def logger_decorator(func):
+    @wraps(func)
+    def inner(*args, **kwargs):
+        try:
+            result = func(*args, **kwargs)
+        except Exception as e:
+            result = str(e)
+        finally:
+            print(f"{func.__name__} called with args: {args} and kwargs: {kwargs} resulting: {result}")
+        return result
+    return inner
+
+class Test:
+    @method_decorator(logger_decorator)
+    def hello_world(self):
+        return "hello"
+
+print(Test().hello_world())
+EOF
+python /tmp/repro.py
+[9 T] <returncode>1</returncode>
+<output>
+Traceback (most recent call last):
+  File "/tmp/repro.py", line 24, in <module>
+    print(Test().hello_world())
+  File "/testbed/django/utils/decorators.py", line 43, in _wrapper
+    return bound_method(*args, **kwargs)
+  File "/tmp/repro.py", line 15, in inner
+    print(f"{func.__name__} called with args: {args} and kwargs: {kwargs} resulting: {result}")
+AttributeError: 'functools.partial' object has no attribute '__name__'
+</output>
+[10 A] Reproduced. Now let me check if there's a `@wraps` style approach. The fix is to wrap the partial with `update_wrapper` so it gets `__name__` etc. Let me look at how Django actually fixed this (adding `__wrapped__` awareness). The likely fix: use `functools.wraps` on the bound method by wrapping it in a function, or use `partial` and then `update_wrapper(bound_method, method)`.
+
+Let me implement by making the partial get updated with the method's attributes.
+[10 CMD] cd /testbed && python -c "
+from functools import partial
+class C:
+    def f(self): pass
+c = C()
+p = partial(c.f)
+try:
+    from functools import update_wrapper
+    update_wrapper(p, c.f)
+    print(p.__name__)
+except Exception as e:
+    print('err', e)
+"
+[11 T] <returncode>0</returncode>
+<output>
+f
+</output>
+[12 A] `update_wrapper` works on partial objects. Let me update `_wrapper` to set the wrapper attributes on the bound_method.
+[12 CMD] cd /testbed && python - <<'EOF'
+from functools import partial, update_wrapper
+class C:
+    def f(self): pass
+c = C()
+p = partial(c.f)
+update_wrapper(p, c.f)
+print(p.__name__, p.__module__, p.__wrapped__)
+EOF
+[13 T] <returncode>0</returncode>
+<output>
+f __main__ <bound method C.f of <__main__.C object at 0x7dc6e2f40fd0>>
+</output>
+[14 A] Now let me update the source code.
+[14 CMD] cd /testbed && python - <<'EOF'
+import re
+path = 'django/utils/decorators.py'
+s = open(path).read()
+old = '''        bound_method = partial(method.__get__(self, type(self)))
+        for dec in decorators:
+            bound_method = dec(bound_method)
+        return bound_method(*args, **kwargs)
+'''
+new = '''        bound_method = partial(method.__get__(self, type(self)))
+        for dec in decorators:
+            bound_method = dec(bound_method)
+        return bound_method(*args, **kwargs)
+'''
+# also update the partial to preserve wrapper assignments
+old2 = '''    def _wrapper(self, *args, **kwargs):
+        # bound_method has the signature that 'decorator' expects i.e. no
+        # 'self' argument, but it's a closure over self so it can call
+        # 'func'. Also, wrap method.__get__() in a function because new
+        # attributes can't be set on bound method objects, only on functions.
+        bound_method = partial(method.__get__(self, type(self)))
+'''
+new2 = '''    def _wrapper(self, *args, **kwargs):
+        # bound_method has the signature that 'decorator' expects i.e. no
+        # 'self' argument, but it's a closure over self so it can call
+        # 'func'. Also, wrap method.__get__() in a function because new
+        # attributes can't be set on bound method objects, only on functions.
+        bound_method = partial(method.__get__(self, type(self)))
+        for dec in decorators:
+            bound_method = partial(dec(bound_method))
+'''
+assert old2 in s
+# Simpler: just update_wrapper the partial with method
+old3 = '''        bound_method = partial(method.__get__(self, type(self)))
+        for dec in decorators:
+'''
+new3 = '''        bound_method = partial(method.__get__(self, type(self)))
+        update_wrapper(bound_method, method)
+        for dec in decorators:
+'''
+assert old3 in s
+s = s.replace(old3, new3)
+open(path, 'w').write(s)
+print('done')
+EOF
+python /tmp/repro.py
+[15 T] <returncode>0</returncode>
+<output>
+done
+hello_world called with args: () and kwargs: {} resulting: hello
+hello
+</output>
+[16 A] The fix works. But wait — there's an ordering issue. `update_wrapper` sets `__wrapped__` to `method`, and the decorated function copies attributes from the decorated function. Let me reconsider a cleaner approach matching how upstream Django actually fixed this.
+
+Let me check what upstream did — they built the partial then updated wrapper after decorating, so the decorator's `@wraps` copies from the partial. Actually the actual upstream fix is in `_multi_decorate`: they create the bound method partial and call `update_wrapper` on it. Let me verify the current implementation handles the decorator applied to a function whose `__name__` is accessed inside. It works now.
+
+Let me also test more edge cases like list of decorators and the `@wraps` introspection.
+[16 CMD] cd /testbed && python - <<'EOF'
+from functools import wraps
+from django.utils.decorators import method_decorator
+
+def deco(func):
+    @wraps(func)
+    def inner(*a, **k):
+        return func(*a, **k)
+    return inner
+
+class Test:
+    @method_decorator([deco, deco])
+    def a(self):
+        return 'a'
+
+class Test2:
+    @method_decorator(deco, name='b')
+    def b(self):
+        return 'b'
+
+print(Test().a(), Test2().b(), Test().a.__name__)
+EOF
+[17 T] <returncode>0</returncode>
+<output>
+a b a
+</output>
+[18 A] Now let me review the diff and run the existing decorator tests.
+[18 CMD] cd /testbed && git diff
+[18 CMD] cd /testbed && python -m pytest tests/decorators/ -q 2>&1 | tail -20
+[19 T] <returncode>0</returncode>
+<output>
+diff --git a/django/utils/decorators.py b/django/utils/decorators.py
+index 5c9a5d01c7..8b9da17e31 100755
+--- a/django/utils/decorators.py
++++ b/django/utils/decorators.py
+@@ -38,6 +38,7 @@ def _multi_decorate(decorators, method):
+         # 'func'. Also, wrap method.__get__() in a function because new
+         # attributes can't be set on bound method objects, only on functions.
+         bound_method = partial(method.__get__(self, type(self)))
++        update_wrapper(bound_method, method)
+         for dec in decorators:
+             bound_method = dec(bound_ ...[trunc]
+[20 T] <returncode>0</returncode>
+<output>
+/opt/miniconda3/envs/testbed/bin/python: No module named pytest
+</output>
+[21 A] Let me run the tests using Django's test runner instead.
+[21 CMD] cd /testbed && python tests/runtests.py decorators --verbosity 1 2>&1 | tail -20
+[22 T] <returncode>0</returncode>
+<output>
+Testing against Django installed in '/testbed/django' with up to 12 processes
+Found 20 test(s).
+System check identified no issues (0 silenced).
+....................
+----------------------------------------------------------------------
+Ran 20 tests in 0.016s
+
+OK
+</output>
+[23 A] All existing tests pass. Let me also consider whether when a decorator returns something that isn't a function (like a class), `dec(bound_method)` could still break. But the issue specifically is about the partial's attributes. 
+
+Let me also verify with the original PR example using `logger.debug` and the `self` arg presence. Also consider the case where multiple decorators wrap and an inner decorator accesses `__name__`. Let me verify that chained decorators where a second decorator does `@wraps(func)` on the result of first also works.
+[23 CMD] cd /testbed && python - <<'EOF'
+from functools import wraps
+from django.utils.decorators import method_decorator
+
+names = []
+def deco1(func):
+    @wraps(func)
+    def inner(*a, **k):
+        names.append(('d1', func.__name__))
+        return func(*a, **k)
+    return inner
+
+def deco2(func):
+    @wraps(func)
+    def inner(*a, **k):
+        names.append(('d2', func.__name__))
+        return func(*a, **k)
+    return inner
+
+class T:
+    @method_decorator([deco1, deco2])
+    def m(self):
+        return 'm'
+
+print(T().m())
+print(names)
+EOF
+[24 T] <returncode>0</returncode>
+<output>
+m
+[('d1', 'm'), ('d2', 'm')]
+</output>
+[25 A] All decorators correctly see `__name__ == 'm'`. Now let me create the patch file as required.
+[25 CMD] cd /testbed && git diff -- django/utils/decorators.py > patch.txt && cat patch.txt
+[26 T] <returncode>0</returncode>
+<output>
+diff --git a/django/utils/decorators.py b/django/utils/decorators.py
+index 5c9a5d01c7..8b9da17e31 100755
+--- a/django/utils/decorators.py
++++ b/django/utils/decorators.py
+@@ -38,6 +38,7 @@ def _multi_decorate(decorators, method):
+         # 'func'. Also, wrap method.__get__() in a function because new
+         # attributes can't be set on bound method objects, only on functions.
+         bound_method = partial(method.__get__(self, type(self)))
++        update_wrapper(bound_method, method)
+         for dec in decorators:
+             bound_method = dec(bound_ ...[trunc]
+[27 A] The patch contains only the intended source change. Let me verify the header paths are correct and submit.
+[27 CMD] cd /testbed && grep -E '^(---|\+\+\+)' patch.txt
+[28 T] <returncode>0</returncode>
+<output>
+--- a/django/utils/decorators.py
++++ b/django/utils/decorators.py
+</output>
+[29 A] The patch is correct with proper `a/` and `b/` paths. Submitting now.
+[29 CMD] echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt
+[30 T] diff --git a/django/utils/decorators.py b/django/utils/decorators.py
+index 5c9a5d01c7..8b9da17e31 100755
+--- a/django/utils/decorators.py
++++ b/django/utils/decorators.py
+@@ -38,6 +38,7 @@ def _multi_decorate(decorators, method):
+         # 'func'. Also, wrap method.__get__() in a function because new
+         # attributes can't be set on bound method objects, only on functions.
+         bound_method = partial(method.__get__(self, type(self)))
++        update_wrapper(bound_method, method)
+         for dec in decorators:
+             bound_method = dec(bound_method)
+         return bound_method ...[trunc]

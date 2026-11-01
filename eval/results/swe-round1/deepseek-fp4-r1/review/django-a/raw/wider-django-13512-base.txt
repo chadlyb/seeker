@@ -1,0 +1,10 @@
+### django-13512 mode=base hidden=1 py=Python 3.6.13 :: Anaconda, Inc. head=4ddf423b40
+ M tests/admin_utils/tests.py
+ M tests/forms_tests/field_tests/test_jsonfield.py
+System check identified no issues (3 silenced).
+FAIL: test_json_display_for_field (admin_utils.tests.UtilsTests) [<object object at 0x70cb71f67c70>] (value={'a': '你好 世界'})
+AssertionError: '{"a": "\\u4f60\\u597d \\u4e16\\u754c"}' != '{"a": "你好 世界"}'
+FAIL: test_prepare_value (forms_tests.field_tests.test_jsonfield.JSONFieldTest)
+AssertionError: '"\\u4f60\\u597d\\uff0c\\u4e16\\u754c"' != '"你好，世界"'
+Ran 1112 tests in 6.129s
+FAILED (failures=2, skipped=44)

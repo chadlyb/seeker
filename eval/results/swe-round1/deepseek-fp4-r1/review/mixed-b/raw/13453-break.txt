@@ -1,0 +1,149 @@
+=== astropy__astropy-13453 base
+issue callable => [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+format str => [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+format new-style => [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+unknown col => [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+col preset => [['1.2e-24', '2'], ['3.2e-15', '4']]
+col preset+override => [['1.2e-24', '2'], ['3.2e-15', '4']]
+   orig format kept: .1e
+table not mutated => [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+   orig format: None
+multidim fmt str => [['1.234', '2.345', 'x'], ['3.456', '4.567', 'y']]
+multidim callable => [['1.234', '2.345', 'x'], ['3.456', '4.567', 'y']]
+multidim none => [['1.234', '2.345', 'x'], ['3.456', '4.567', 'y']]
+multidim multicol=False => [['1.234 .. 2.345', 'x'], ['3.456 .. 4.567', 'y']]
+multidim preset => [['1.234', '2.345', 'x'], ['3.456', '4.567', 'y']]
+3d fmt => EXC ValueError column(s) with dimension > 2 cannot be be written with this format, try using 'ecsv' (Enhanced CSV) format
+masked fmt => [[''], ['2.3456']]
+masked fill => [['N/A'], ['2.3456']]
+fill vals => [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+masked multidim fmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+masked multidim nofmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+quantity fmt => [['1.2345'], ['2.3456']]
+quantity multidim fmt => [['1.234', '2.345'], ['3.456', '4.567']]
+quantity multidim nofmt => [['1.234', '2.345'], ['3.456', '4.567']]
+time fmt => [['2020-01-01 00:00:00.000'], ['2021-01-01 00:00:00.000']]
+time nofmt => [['2020-01-01 00:00:00.000'], ['2021-01-01 00:00:00.000']]
+time multidim nofmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+time multidim fmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+str fmt => [['abc'], ['de']]
+bytes => [['abc'], ['de']]
+raw html => EXC ValueError bleach package is required when HTML escaping is disabled.
+Use "pip install bleach".
+ascii.write [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+csv after ['a,b', '1.23875234858e-24,2', '3.2348748432e-15,4']
+include_names [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+exclude [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+--- extra multidim and leak checks
+empty multidim => []
+int multidim => [['1', '2'], ['3', '4']]
+str multidim => [['a', 'b'], ['c', 'd']]
+bad fmt scalar => [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+bad fmt multidim => [['1.234', '2.345', 'x'], ['3.456', '4.567', 'y']]
+fill multidim => [['1', '2'], ['3', '4']]
+mixin leak after write html info.format = None
+quantity leak after write html info.format = None
+mixin leak after write ascii.csv info.format = <function <lambda> at 0x7955cd315ee0>
+quantity leak after write ascii.csv info.format = None
+mixin leak after write ascii.rst info.format = <function <lambda> at 0x7955cd315dc0>
+quantity leak after write ascii.rst info.format = None
+=== astropy__astropy-13453 patch
+Applied patch astropy/io/ascii/html.py cleanly.
+issue callable => [['1.24e-24', '2'], ['3.23e-15', '4']]
+format str => [['0.000', '002'], ['0.000', '004']]
+format new-style => [['1.2e-24', '2'], ['3.2e-15', '4']]
+unknown col => [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+col preset => [['1.2e-24', '2'], ['3.2e-15', '4']]
+col preset+override => [['1.2388e-24', '2'], ['3.2349e-15', '4']]
+   orig format kept: .1e
+table not mutated => [['0.0', '2'], ['0.0', '4']]
+   orig format: None
+multidim fmt str => [['1.2', '2.3', 'x'], ['3.5', '4.6', 'y']]
+multidim callable => [['[1.2]', '[2.3]', 'x'], ['[3.5]', '[4.6]', 'y']]
+multidim none => [['1.234', '2.345', 'x'], ['3.456', '4.567', 'y']]
+multidim multicol=False => [['1.2 .. 2.3', 'x'], ['3.5 .. 4.6', 'y']]
+multidim preset => [['1.23', '2.35', 'x'], ['3.46', '4.57', 'y']]
+3d fmt => EXC ValueError column(s) with dimension > 2 cannot be be written with this format, try using 'ecsv' (Enhanced CSV) format
+masked fmt => [[''], ['2.3']]
+masked fill => [['N/A'], ['2.3']]
+fill vals => [['1.23875234858e-24', 'two'], ['3.2348748432e-15', '004']]
+masked multidim fmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+masked multidim nofmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+quantity fmt => [['1.2'], ['2.3']]
+quantity multidim fmt => [['1.2', '2.3'], ['3.5', '4.6']]
+quantity multidim nofmt => [['1.234', '2.345'], ['3.456', '4.567']]
+time fmt => [['2020'], ['2021']]
+time nofmt => [['2020'], ['2021']]
+time multidim nofmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+time multidim fmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+str fmt => [['abc'], ['de']]
+bytes => [['abc'], ['de']]
+raw html => EXC ValueError bleach package is required when HTML escaping is disabled.
+Use "pip install bleach".
+ascii.write [['1.2e-24', '2'], ['3.2e-15', '4']]
+csv after ['a,b', '1.23875234858e-24,2', '3.2348748432e-15,4']
+include_names [['1.2e-24', '2'], ['3.2e-15', '4']]
+exclude [['1.23875234858e-24', '2.0'], ['3.2348748432e-15', '4.0']]
+--- extra multidim and leak checks
+empty multidim => []
+int multidim => [['001', '002'], ['003', '004']]
+str multidim => [['a', 'b'], ['c', 'd']]
+bad fmt scalar => EXC ValueError Invalid format for column 'a': could not display values in this column using this format
+bad fmt multidim => EXC ValueError Invalid format for column 'v': could not display values in this column using this format
+fill multidim => [['001', 'two'], ['003', '004']]
+mixin leak after write html info.format = <function <lambda> at 0x7e18f0bb1dc0>
+quantity leak after write html info.format = None
+mixin leak after write ascii.csv info.format = <function <lambda> at 0x7e18f0bb1ee0>
+quantity leak after write ascii.csv info.format = None
+mixin leak after write ascii.rst info.format = <function <lambda> at 0x7e18f0b91430>
+quantity leak after write ascii.rst info.format = None
+=== astropy__astropy-13453 gold
+Applied patch astropy/io/ascii/html.py cleanly.
+issue callable => [['1.24e-24', '2'], ['3.23e-15', '4']]
+format str => [['0.000', '002'], ['0.000', '004']]
+format new-style => [['1.2e-24', '2'], ['3.2e-15', '4']]
+unknown col => [['1.23875234858e-24', '2'], ['3.2348748432e-15', '4']]
+col preset => [['1.2e-24', '2'], ['3.2e-15', '4']]
+col preset+override => [['1.2388e-24', '2'], ['3.2349e-15', '4']]
+   orig format kept: .1e
+table not mutated => [['0.0', '2'], ['0.0', '4']]
+   orig format: None
+multidim fmt str => [['1.234', '2.345', 'x'], ['3.456', '4.567', 'y']]
+multidim callable => [['1.234', '2.345', 'x'], ['3.456', '4.567', 'y']]
+multidim none => [['1.234', '2.345', 'x'], ['3.456', '4.567', 'y']]
+multidim multicol=False => [['1.2 .. 2.3', 'x'], ['3.5 .. 4.6', 'y']]
+multidim preset => [['1.234', '2.345', 'x'], ['3.456', '4.567', 'y']]
+3d fmt => EXC ValueError column(s) with dimension > 2 cannot be be written with this format, try using 'ecsv' (Enhanced CSV) format
+masked fmt => [[''], ['2.3']]
+masked fill => [['N/A'], ['2.3']]
+fill vals => [['1.23875234858e-24', 'two'], ['3.2348748432e-15', '004']]
+masked multidim fmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+masked multidim nofmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+quantity fmt => [['1.2'], ['2.3']]
+quantity multidim fmt => [['1.234', '2.345'], ['3.456', '4.567']]
+quantity multidim nofmt => [['1.234', '2.345'], ['3.456', '4.567']]
+time fmt => [['2020'], ['2021']]
+time nofmt => [['2020'], ['2021']]
+time multidim nofmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+time multidim fmt => EXC ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+str fmt => [['abc'], ['de']]
+bytes => [['abc'], ['de']]
+raw html => EXC ValueError bleach package is required when HTML escaping is disabled.
+Use "pip install bleach".
+ascii.write [['1.2e-24', '2'], ['3.2e-15', '4']]
+csv after ['a,b', '1.23875234858e-24,2', '3.2348748432e-15,4']
+include_names [['1.2e-24', '2'], ['3.2e-15', '4']]
+exclude [['1.23875234858e-24', '2.0'], ['3.2348748432e-15', '4.0']]
+--- extra multidim and leak checks
+empty multidim => []
+int multidim => [['1', '2'], ['3', '4']]
+str multidim => [['a', 'b'], ['c', 'd']]
+bad fmt scalar => EXC ValueError Invalid format for column 'a': could not display values in this column using this format
+bad fmt multidim => EXC ValueError Invalid format for column 'v': could not display values in this column using this format
+fill multidim => [['1', '2'], ['3', '4']]
+mixin leak after write html info.format = <function <lambda> at 0x7480483a1ee0>
+quantity leak after write html info.format = None
+mixin leak after write ascii.csv info.format = <function <lambda> at 0x7480483a1e50>
+quantity leak after write ascii.csv info.format = None
+mixin leak after write ascii.rst info.format = <function <lambda> at 0x74804837d3a0>
+quantity leak after write ascii.rst info.format = None

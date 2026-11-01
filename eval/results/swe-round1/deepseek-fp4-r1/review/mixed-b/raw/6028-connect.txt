@@ -1,0 +1,24 @@
+=== psf__requests-6028 base
+https via proxy ProxyError [('CONNECT', None)]
+http via proxy 200 [('GET', None)]
+quoted creds 200 [('GET', None)]
+user only 200 [('GET', None)]
+env proxy 200 [('GET', None)]
+request_url http://example.invalid/
+proxy_headers {'Proxy-Authorization': 'Basic dXNlcjpwYXNz'}
+=== psf__requests-6028 patch
+https via proxy ProxyError [('CONNECT', 'user:pass')]
+http via proxy 200 [('GET', 'user:pass')]
+quoted creds 200 [('GET', 'u@x:p:w')]
+user only 200 [('GET', None)]
+env proxy 200 [('GET', 'user:pass')]
+request_url http://example.invalid/
+proxy_headers {'Proxy-Authorization': 'Basic dXNlcjpwYXNz'}
+=== psf__requests-6028 gold
+https via proxy ProxyError [('CONNECT', 'user:pass')]
+http via proxy 200 [('GET', 'user:pass')]
+quoted creds 200 [('GET', 'u@x:p:w')]
+user only 200 [('GET', None)]
+env proxy 200 [('GET', 'user:pass')]
+request_url http://example.invalid/
+proxy_headers {'Proxy-Authorization': 'Basic dXNlcjpwYXNz'}

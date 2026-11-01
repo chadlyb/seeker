@@ -1,0 +1,3 @@
+# Testing a Command-Line Parser with Edge Cases
+
+Command-line parsers are deceptively tricky — users can pass arbitrary strings, and shells perform their

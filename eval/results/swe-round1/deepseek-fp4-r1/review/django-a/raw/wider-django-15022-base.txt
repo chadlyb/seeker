@@ -1,0 +1,13 @@
+### django-15022 mode=base hidden=1 py=Python 3.9.20 head=a8af90ea59
+ M tests/admin_changelist/admin.py
+ M tests/admin_changelist/tests.py
+System check identified no issues (1 silenced).
+ERROR: test_many_search_terms (admin_changelist.tests.ChangeListTests)
+sqlite3.OperationalError: at most 64 tables in a join
+django.db.utils.OperationalError: at most 64 tables in a join
+FAIL: test_multiple_search_fields (admin_changelist.tests.ChangeListTests) [<object object at 0x7734787c1ed0>] (search_string='Mary Jonathan Duo')
+AssertionError: 1 != 0
+FAIL: test_related_field_multiple_search_terms (admin_changelist.tests.ChangeListTests)
+AssertionError: 1 != 0
+Ran 742 tests in 4.493s
+FAILED (failures=2, errors=1, skipped=32)

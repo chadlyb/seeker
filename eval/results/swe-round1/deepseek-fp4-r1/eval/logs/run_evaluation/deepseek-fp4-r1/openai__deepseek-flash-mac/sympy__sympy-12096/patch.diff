@@ -1,0 +1,22 @@
+diff --git a/sympy/core/function.py b/sympy/core/function.py
+index 1b8005e1d..21eb9d3ee 100644
+--- a/sympy/core/function.py
++++ b/sympy/core/function.py
+@@ -507,7 +507,16 @@ def _eval_evalf(self, prec):
+             func = getattr(mpmath, fname)
+         except (AttributeError, KeyError):
+             try:
+-                return Float(self._imp_(*self.args), prec)
++                imp = self._imp_(*self.args)
++                if imp == self:
++                    return
++                imp = sympify(imp)
++                if imp.free_symbols:
++                    return
++                evalf = imp.evalf(prec)
++                if evalf.is_Number:
++                    return evalf
++                return
+             except (AttributeError, TypeError, ValueError):
+                 return
+ 

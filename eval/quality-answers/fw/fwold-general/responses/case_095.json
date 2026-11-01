@@ -1,0 +1,234 @@
+{
+ "id": "chatcmpl-b9c962c8",
+ "choices": [
+  {
+   "index": 0,
+   "message": {
+    "content": "2x",
+    "role": "assistant"
+   },
+   "finish_reason": "stop",
+   "logprobs": {
+    "content": [
+     {
+      "token": "2",
+      "logprob": -0.03817658871412277,
+      "token_id": 20,
+      "bytes": [
+       50
+      ],
+      "top_logprobs": [
+       {
+        "token": "2",
+        "logprob": -0.03817658871412277,
+        "bytes": [
+         50
+        ]
+       },
+       {
+        "token": "The",
+        "logprob": -3.2881765365600586,
+        "bytes": [
+         84,
+         104,
+         101
+        ]
+       },
+       {
+        "token": "\\(",
+        "logprob": -9.413176536560059,
+        "bytes": [
+         92,
+         40
+        ]
+       },
+       {
+        "token": "**",
+        "logprob": -10.413176536560059,
+        "bytes": [
+         42,
+         42
+        ]
+       },
+       {
+        "token": "It",
+        "logprob": -11.788176536560059,
+        "bytes": [
+         73,
+         116
+        ]
+       }
+      ]
+     },
+     {
+      "token": "x",
+      "logprob": -7.1499998739454895e-06,
+      "token_id": 90,
+      "bytes": [
+       120
+      ],
+      "top_logprobs": [
+       {
+        "token": "x",
+        "logprob": -7.1499998739454895e-06,
+        "bytes": [
+         120
+        ]
+       },
+       {
+        "token": "*x",
+        "logprob": -12.250006675720215,
+        "bytes": [
+         42,
+         120
+        ]
+       },
+       {
+        "token": "<\uff5cend\u2581of\u2581sentence\uff5c>",
+        "logprob": -13.500006675720215,
+        "bytes": [
+         60,
+         239,
+         189,
+         156,
+         101,
+         110,
+         100,
+         226,
+         150,
+         129,
+         111,
+         102,
+         226,
+         150,
+         129,
+         115,
+         101,
+         110,
+         116,
+         101,
+         110,
+         99,
+         101,
+         239,
+         189,
+         156,
+         62
+        ]
+       },
+       {
+        "token": "\u00d7",
+        "logprob": -15.250006675720215,
+        "bytes": [
+         195,
+         151
+        ]
+       },
+       {
+        "token": "\\(",
+        "logprob": -15.250006675720215,
+        "bytes": [
+         92,
+         40
+        ]
+       }
+      ]
+     },
+     {
+      "token": "",
+      "logprob": -9.619999764254317e-05,
+      "token_id": 1,
+      "bytes": [],
+      "top_logprobs": [
+       {
+        "token": "<\uff5cend\u2581of\u2581sentence\uff5c>",
+        "logprob": -9.619999764254317e-05,
+        "bytes": [
+         60,
+         239,
+         189,
+         156,
+         101,
+         110,
+         100,
+         226,
+         150,
+         129,
+         111,
+         102,
+         226,
+         150,
+         129,
+         115,
+         101,
+         110,
+         116,
+         101,
+         110,
+         99,
+         101,
+         239,
+         189,
+         156,
+         62
+        ]
+       },
+       {
+        "token": ".",
+        "logprob": -9.875096321105957,
+        "bytes": [
+         46
+        ]
+       },
+       {
+        "token": "\n\n",
+        "logprob": -10.250096321105957,
+        "bytes": [
+         10,
+         10
+        ]
+       },
+       {
+        "token": " (",
+        "logprob": -12.750096321105957,
+        "bytes": [
+         32,
+         40
+        ]
+       },
+       {
+        "token": " \ufffd",
+        "logprob": -13.375096321105957,
+        "bytes": [
+         32,
+         240,
+         159
+        ]
+       }
+      ]
+     }
+    ],
+    "refusal": null
+   },
+   "raw_output": null
+  }
+ ],
+ "created": 1793486334,
+ "model": "accounts/fireworks/models/deepseek-v4p1-flash",
+ "service_tier": null,
+ "system_fingerprint": null,
+ "object": "chat.completion",
+ "usage": {
+  "prompt_tokens": 17,
+  "completion_tokens": 3,
+  "total_tokens": 20,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  },
+  "completion_tokens_details": {
+   "accepted_prediction_tokens": null,
+   "reasoning_tokens": 0,
+   "rejected_prediction_tokens": null
+  }
+ }
+}

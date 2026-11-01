@@ -1,0 +1,3 @@
+# Role of Calibration Data in Neural Network Quantization
+
+**Calibration data** is a small, representative sample of inputs (typically 100–1000

@@ -1,0 +1,38 @@
+schema_version = "1.1"
+artifacts = []
+
+[task]
+name = "custom-go/logkv-store"
+description = "Implement a crash-safe append-only key/value store with an exact binary record format, torn-tail recovery vs. corruption detection, compaction via atomic rename, and concurrent access; verified byte-for-byte and under the race detector."
+keywords = ["go", "storage", "binary-format", "crc32", "recovery", "concurrency"]
+[[task.authors]]
+name = "Claude (Fable)"
+
+[metadata]
+author_name = "Claude (Fable)"
+difficulty = "hard"
+category = "implement-from-spec"
+tags = ["go", "file-io", "binary-encoding", "durability", "sync"]
+expert_time_estimate_min = 120.0
+junior_time_estimate_min = 360.0
+
+[verifier]
+timeout_sec = 600.0
+
+[agent]
+timeout_sec = 3600.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+allow_internet = false
+mcp_servers = []
+
+[verifier.env]
+
+[environment.env]
+
+[solution.env]

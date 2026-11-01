@@ -1,0 +1,198 @@
+2026-11-01 11:41:24,961 - INFO - Creating container for sphinx-doc__sphinx-8621...
+2026-11-01 11:41:24,987 - INFO - Container for sphinx-doc__sphinx-8621 created: 91aba531de96e88832de2abf286ea2d63d440ed4ff28b4906cefcc7369413736
+2026-11-01 11:41:25,071 - INFO - Container for sphinx-doc__sphinx-8621 started: 91aba531de96e88832de2abf286ea2d63d440ed4ff28b4906cefcc7369413736
+2026-11-01 11:41:25,071 - INFO - Intermediate patch for sphinx-doc__sphinx-8621 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/sphinx-doc__sphinx-8621/patch.diff, now applying to container...
+2026-11-01 11:41:25,122 - INFO - >>>>> Applied Patch:
+Checking patch sphinx/builders/html/transforms.py...
+Applied patch sphinx/builders/html/transforms.py cleanly.
+
+2026-11-01 11:41:25,307 - INFO - Git diff before:
+diff --git a/sphinx/builders/html/transforms.py b/sphinx/builders/html/transforms.py
+index c91da57e9..ff4448061 100644
+--- a/sphinx/builders/html/transforms.py
++++ b/sphinx/builders/html/transforms.py
+@@ -9,7 +9,7 @@
+ """
+ 
+ import re
+-from typing import Any, Dict
++from typing import Any, Dict, List
+ 
+ from docutils import nodes
+ 
+@@ -37,26 +37,59 @@ class KeyboardTransform(SphinxPostTransform):
+     """
+     default_priority = 400
+     builders = ('html',)
+-    pattern = re.compile(r'(-|\+|\^|\s+)')
+ 
+     def run(self, **kwargs: Any) -> None:
+         matcher = NodeMatcher(nodes.literal, classes=["kbd"])
+         for node in self.document.traverse(matcher):  # type: nodes.literal
+-            parts = self.pattern.split(node[-1].astext())
+-            if len(parts) == 1:
+-                continue
+-
+-            node.pop()
+-            while parts:
+-                key = parts.pop(0)
+-                node += nodes.literal('', key, classes=["kbd"])
+-
+-                try:
+-                    # key separator (ex. -, +, ^)
+-                    sep = parts.pop(0)
+-                    node += nodes.Text(sep)
+-                except IndexError:
+-                    pass
++            if self.is_compound(node.astext()):
++                parts = self.split_keys(node.astext())
++
++                node.pop()
++                for i, part in enumerate(parts):
++                    if i % 2 == 0:
++                        node += nodes.literal('', part, classes=["kbd"])
++                    else:
++                        node += nodes.Text(part)
++
++    def is_compound(self, text: str) -> bool:
++        """Check if the text represents a compound keystroke."""
++        return bool(re.search(r'(?<=.)[-+^](?=.)|(?<=.)\s+|\s+(?=.)', text))
++
++    def split_keys(self, text: str) -> List[str]:
++        """Split the text into keystrokes and separators."""
++        parts = []  # type: List[str]
++        key = []
++        sep = []
++
++        for char in text:
++            if sep:
++                # we are in a separator; only whitespace can extend a separator
++                if sep[0].isspace() and char.isspace():
++                    sep.append(char)
++                else:
++                    parts.append(''.join(sep))
++                    sep = []
++                    if char in '-+^' or char.isspace():
++                        sep = [char]
++                    else:
++                        key.append(char)
++            elif char in '-+^' or char.isspace():
++                if not key:
++                    # a lone separator at the beginning is part of the key
++                    key.append(char)
++                else:
++                    parts.append(''.join(key))
++                    key = []
++                    sep = [char]
++            else:
++                key.append(char)
++
++        if key:
++            parts.append(''.join(key))
++        if sep:
++            parts.append(''.join(sep))
++
++        return parts
+ 
+ 
+ def setup(app: Sphinx) -> Dict[str, Any]:
+2026-11-01 11:41:25,307 - INFO - Eval script for sphinx-doc__sphinx-8621 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/sphinx-doc__sphinx-8621/eval.sh; copying to container...
+2026-11-01 11:41:27,886 - INFO - Test runtime: 2.55 seconds
+2026-11-01 11:41:27,886 - INFO - Test output for sphinx-doc__sphinx-8621 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/sphinx-doc__sphinx-8621/test_output.txt
+2026-11-01 11:41:27,912 - INFO - Git diff after:
+diff --git a/sphinx/builders/html/transforms.py b/sphinx/builders/html/transforms.py
+index c91da57e9..ff4448061 100644
+--- a/sphinx/builders/html/transforms.py
++++ b/sphinx/builders/html/transforms.py
+@@ -9,7 +9,7 @@
+ """
+ 
+ import re
+-from typing import Any, Dict
++from typing import Any, Dict, List
+ 
+ from docutils import nodes
+ 
+@@ -37,26 +37,59 @@ class KeyboardTransform(SphinxPostTransform):
+     """
+     default_priority = 400
+     builders = ('html',)
+-    pattern = re.compile(r'(-|\+|\^|\s+)')
+ 
+     def run(self, **kwargs: Any) -> None:
+         matcher = NodeMatcher(nodes.literal, classes=["kbd"])
+         for node in self.document.traverse(matcher):  # type: nodes.literal
+-            parts = self.pattern.split(node[-1].astext())
+-            if len(parts) == 1:
+-                continue
+-
+-            node.pop()
+-            while parts:
+-                key = parts.pop(0)
+-                node += nodes.literal('', key, classes=["kbd"])
+-
+-                try:
+-                    # key separator (ex. -, +, ^)
+-                    sep = parts.pop(0)
+-                    node += nodes.Text(sep)
+-                except IndexError:
+-                    pass
++            if self.is_compound(node.astext()):
++                parts = self.split_keys(node.astext())
++
++                node.pop()
++                for i, part in enumerate(parts):
++                    if i % 2 == 0:
++                        node += nodes.literal('', part, classes=["kbd"])
++                    else:
++                        node += nodes.Text(part)
++
++    def is_compound(self, text: str) -> bool:
++        """Check if the text represents a compound keystroke."""
++        return bool(re.search(r'(?<=.)[-+^](?=.)|(?<=.)\s+|\s+(?=.)', text))
++
++    def split_keys(self, text: str) -> List[str]:
++        """Split the text into keystrokes and separators."""
++        parts = []  # type: List[str]
++        key = []
++        sep = []
++
++        for char in text:
++            if sep:
++                # we are in a separator; only whitespace can extend a separator
++                if sep[0].isspace() and char.isspace():
++                    sep.append(char)
++                else:
++                    parts.append(''.join(sep))
++                    sep = []
++                    if char in '-+^' or char.isspace():
++                        sep = [char]
++                    else:
++                        key.append(char)
++            elif char in '-+^' or char.isspace():
++                if not key:
++                    # a lone separator at the beginning is part of the key
++                    key.append(char)
++                else:
++                    parts.append(''.join(key))
++                    key = []
++                    sep = [char]
++            else:
++                key.append(char)
++
++        if key:
++            parts.append(''.join(key))
++        if sep:
++            parts.append(''.join(sep))
++
++        return parts
+ 
+ 
+ def setup(app: Sphinx) -> Dict[str, Any]:
+2026-11-01 11:41:27,912 - INFO - Grading answer for sphinx-doc__sphinx-8621...
+2026-11-01 11:41:27,916 - INFO - report: {'sphinx-doc__sphinx-8621': {'patch_is_None': False, 'patch_exists': True, 'patch_successfully_applied': True, 'resolved': True, 'infra_failure': False, 'tests_status': {'FAIL_TO_PASS': {'success': ['tests/test_markup.py::test_inline[verify-:kbd:`Alt+^`-<p><kbd', 'tests/test_markup.py::test_inline[verify-:kbd:`-`-<p><kbd'], 'failure': []}, 'PASS_TO_PASS': {'success': ['tests/test_markup.py::test_inline[verify-:rfc:`2324`-<p><span', 'tests/test_markup.py::test_inline[verify-:rfc:`2324#id1`-<p><span', 'tests/test_markup.py::test_inline[verify_re-``code', 'tests/test_markup.py::test_inline[verify-:menuselection:`a', 'tests/test_markup.py::test_inline[verify-:menuselection:`&Foo', 'tests/test_markup.py::test_inline[verify-:guilabel:`&Foo', 'tests/test_markup.py::test_inline[verify-:guilabel:`Foo`-<p><span', 'tests/test_markup.py::test_inline[verify-:kbd:`space`-<p><kbd', 'tests/test_markup.py::test_inline[verify-:kbd:`Control+X`-<p><kbd', 'tests/test_markup.py::test_inline[verify-:kbd:`M-x', 'tests/test_markup.py::test_inline[verify_re-:option:`--with-option`-<p><code(', 'tests/test_markup.py::test_inline[verify-"John"-<p>\\u201cJohn\\u201d</p>-\\u201cJohn\\u201d]', 'tests/test_markup.py::test_inline[verify-``"John"``-<p><code', 'tests/test_markup.py::test_inline[verify-:manpage:`mp(1)`-<p><em', 'tests/test_markup.py::test_inline[verify-\\u0393\\\\\\\\\\u221e$-None-\\u0393\\\\textbackslash{}\\\\(\\\\infty\\\\)\\\\$]', 'tests/test_markup.py::test_inline[verify-::\\n\\n', 'tests/test_markup.py::test_inline[verify_re-`test', 'tests/test_markup.py::test_inline[verify-term\\n', 'tests/test_markup.py::test_inline[verify-term', 'tests/test_markup.py::test_inline[verify-..', 'tests/test_markup.py::test_inline_docutils16[verify-4', 'tests/test_markup.py::test_inline_for_unicode_latex_engine[verify-::\\n\\n', 'tests/test_markup.py::test_samp_role', 'tests/test_markup.py::test_download_role', 'tests/test_markup.py::test_XRefRole', 'tests/test_markup.py::test_rst_prolog', 'tests/test_markup.py::test_keep_warnings_is_True', 'tests/test_markup.py::test_keep_warnings_is_False', 'tests/test_markup.py::test_compact_refonly_bullet_list', 'tests/test_markup.py::test_default_role1', 'tests/test_markup.py::test_default_role2'], 'failure': []}, 'FAIL_TO_FAIL': {'success': [], 'failure': []}, 'PASS_TO_FAIL': {'success': [], 'failure': []}}}}
+Result for sphinx-doc__sphinx-8621: resolved: True
+2026-11-01 11:41:27,916 - INFO - Attempting to stop container sweb.eval.sphinx-doc__sphinx-8621.deepseek-fp4-r1...
+2026-11-01 11:41:43,029 - INFO - Container sweb.eval.sphinx-doc__sphinx-8621.deepseek-fp4-r1 stopped successfully.
+2026-11-01 11:41:43,029 - INFO - Attempting to remove container sweb.eval.sphinx-doc__sphinx-8621.deepseek-fp4-r1...
+2026-11-01 11:41:43,052 - INFO - Container sweb.eval.sphinx-doc__sphinx-8621.deepseek-fp4-r1 removed successfully.

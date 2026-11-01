@@ -1,0 +1,10 @@
+### django-14787 mode=base hidden=0 py=Python 3.9.20 head=1dca5dd962
+--- script t14787.py
+plain 'hi' {'name': None, 'mod': None, 'doc': 'partial(func, *args, **keywords) - new function with partial application\n    of the given arguments and keywords.\n', 'attr': None, 'wrapped': False}
+list 'other:two' {'name': 'inner', 'mod': '__main__', 'doc': 'partial(func, *args, **keywords) - new function with partial application\n    of the given arguments and keywords.\n', 'attr': None, 'wrapped': True}
+classmethod via inst 'cm' {'name': None, 'mod': None, 'doc': 'partial(func, *args, **keywords) - new function with partial application\n    of the given arguments and keywords.\n', 'attr': None, 'wrapped': False}
+staticmethod via inst 'sm' {'name': None, 'mod': None, 'doc': 'partial(func, *args, **keywords) - new function with partial application\n    of the given arguments and keywords.\n', 'attr': None, 'wrapped': False}
+name kept hello doc
+function attribute 1 {'name': None, 'mod': None, 'doc': 'partial(func, *args, **keywords) - new function with partial application\n    of the given arguments and keywords.\n', 'attr': None, 'wrapped': False}
+descriptor object 'bound' {'name': None, 'mod': None, 'doc': 'partial(func, *args, **keywords) - new function with partial application\n    of the given arguments and keywords.\n', 'attr': None, 'wrapped': False}
+class form 'g' {'name': None, 'mod': None, 'doc': 'partial(func, *args, **keywords) - new function with partial application\n    of the given arguments and keywords.\n', 'attr': None, 'wrapped': False}

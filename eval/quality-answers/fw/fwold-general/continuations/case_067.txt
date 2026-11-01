@@ -1,0 +1,3 @@
+# Why mmap Page Residency Can Differ from Virtual Address Space Size
+
+When you create an `mmap` region, the kernel reserves **virtual address space

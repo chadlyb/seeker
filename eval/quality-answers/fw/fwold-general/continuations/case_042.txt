@@ -1,0 +1,5 @@
+# Online Softmax in Attention — Explained Simply
+
+## The Problem It Solves
+
+Standard attention needs the **full softmax** over all keys before computing outputs

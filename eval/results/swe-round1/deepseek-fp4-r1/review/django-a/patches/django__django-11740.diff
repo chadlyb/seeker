@@ -1,0 +1,30 @@
+diff --git a/django/db/migrations/autodetector.py b/django/db/migrations/autodetector.py
+index 0dc1c77c53..0646744881 100644
+--- a/django/db/migrations/autodetector.py
++++ b/django/db/migrations/autodetector.py
+@@ -951,6 +951,15 @@ class MigrationAutodetector:
+             if old_field_dec != new_field_dec:
+                 both_m2m = old_field.many_to_many and new_field.many_to_many
+                 neither_m2m = not old_field.many_to_many and not new_field.many_to_many
++                dependencies = []
++                if new_field.remote_field and new_field.remote_field.model:
++                    old_remote_model = getattr(old_field.remote_field, "model", None)
++                    new_remote_model = new_field.remote_field.model
++                    old_model_key = getattr(getattr(old_remote_model, "_meta", None), "label_lower", None)
++                    new_model_key = getattr(getattr(new_remote_model, "_meta", None), "label_lower", None)
++                    if (old_model_key is None or new_model_key is None or
++                            new_model_key != old_model_key):
++                        dependencies = self._get_dependencies_for_foreign_key(new_field)
+                 if both_m2m or neither_m2m:
+                     # Either both fields are m2m or neither is
+                     preserve_default = True
+@@ -970,7 +979,8 @@ class MigrationAutodetector:
+                             name=field_name,
+                             field=field,
+                             preserve_default=preserve_default,
+-                        )
++                        ),
++                        dependencies=dependencies,
+                     )
+                 else:
+                     # We cannot alter between m2m and concrete fields

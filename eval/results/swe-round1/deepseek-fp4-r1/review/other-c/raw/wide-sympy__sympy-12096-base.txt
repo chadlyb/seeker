@@ -1,0 +1,37 @@
+/testbed/sympy/core/basic.py:3: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working
+  from collections import Mapping
+/testbed/sympy/solvers/diophantine.py:3188: SyntaxWarning: "is" with a literal. Did you mean "=="?
+  if feasible is 1:  # it's prime and k == 2
+/testbed/sympy/plotting/plot.py:28: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working
+  from collections import Callable
+/testbed/sympy/core/basic.py:3: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working
+  from collections import Mapping
+/testbed/sympy/plotting/plot.py:28: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working
+  from collections import Callable
+============================= test process starts ==============================
+executable:         /opt/miniconda3/envs/testbed/bin/python  (3.9.20-final-0) [CPython]
+architecture:       64-bit
+cache:              yes
+ground types:       python 
+random seed:        41097446
+hash randomization: on (PYTHONHASHSEED=1063021491)
+
+sympy/core/tests/test_evalf.py[48] ......f.f....................................
+...                                                                         [OK]
+sympy/core/tests/test_function.py[56] ................f..f......................
+..............                                                              [OK]
+sympy/core/tests/test_numbers.py[77] ...........................................
+................f.................                                          [OK]
+sympy/functions/elementary/tests/test_miscellaneous.py[8] ........          [OK]
+sympy/utilities/tests/test_lambdify.py[71] ...............sssss...........ssssss
+.ssssssssssssss...............F..s                                        [FAIL]
+
+________________________________________________________________________________
+___________ sympy/utilities/tests/test_lambdify.py:test_issue_12092 ____________
+  File "/testbed/sympy/utilities/tests/test_lambdify.py", line 756, in test_issue_12092
+    assert f(f(2)).evalf() == Float(16)
+AssertionError
+
+ tests finished: 228 passed, 1 failed, 26 skipped, 5 expected to fail, 
+in 3.78 seconds 
+DO *NOT* COMMIT!

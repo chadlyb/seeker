@@ -1,0 +1,38 @@
+schema_version = "1.1"
+artifacts = []
+
+[task]
+name = "custom-go/dagrun"
+description = "Implement a concurrent DAG task executor with bounded parallelism, deterministic lexicographic start order, fail-fast and skip semantics, context cancellation, panic recovery and graph validation; verified with gate-driven deterministic tests under the race detector."
+keywords = ["go", "concurrency", "scheduler", "dag", "context", "graph"]
+[[task.authors]]
+name = "Claude (Fable)"
+
+[metadata]
+author_name = "Claude (Fable)"
+difficulty = "hard"
+category = "concurrency"
+tags = ["go", "goroutines", "scheduling", "topological-sort", "cancellation"]
+expert_time_estimate_min = 110.0
+junior_time_estimate_min = 360.0
+
+[verifier]
+timeout_sec = 600.0
+
+[agent]
+timeout_sec = 3600.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+allow_internet = false
+mcp_servers = []
+
+[verifier.env]
+
+[environment.env]
+
+[solution.env]

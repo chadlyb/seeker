@@ -1,0 +1,9 @@
+{
+ "provider": "fireworks",
+ "model": "deepseek-v4p1-flash-1017",
+ "temperature": 1,
+ "thinking": "disabled",
+ "max_tokens": 64,
+ "top_logprobs": 5,
+ "collected_at": "2026-10-31T22:38:38Z"
+}

@@ -1,0 +1,4 @@
+conc   n=1 ctx~8000 ok=1 wall=  34.7s total=  13.3 tok/s  mean ttft=  9.29s  mean per-request decode= 18.2 tok/s
+conc   n=1 ctx~8000 ok=1 wall=  36.0s total=  14.2 tok/s  mean ttft=  7.94s  mean per-request decode= 18.2 tok/s
+conc   n=2 ctx~8000 ok=2 wall=  42.8s total=  15.5 tok/s  mean ttft= 14.74s  mean per-request decode= 14.1 tok/s
+conc   n=4 ctx~8000 ok=4 wall=  74.5s total=  22.7 tok/s  mean ttft= 27.65s  mean per-request decode= 11.8 tok/s

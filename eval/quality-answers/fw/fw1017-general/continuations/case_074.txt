@@ -1,0 +1,5 @@
+# Latenza vs Throughput
+
+Sono due metriche fondamentali delle prestazioni, spesso confuse ma che misurano cose diverse.
+
+## Laten

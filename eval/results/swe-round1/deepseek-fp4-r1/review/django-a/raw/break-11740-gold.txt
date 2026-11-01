@@ -1,0 +1,35 @@
+### django-11740 mode=gold hidden=0 py=Python 3.6.13 :: Anaconda, Inc. head=865203abc4
+ M django/db/migrations/autodetector.py
+--- script t11740.py
+== 1 uuid->fk other app (the issue)
+  b.auto_1 ops=['AlterField'] deps=[('a', '__first__')]
+== 2 uuid->fk to swappable user
+  b.auto_1 ops=['AlterField'] deps=[('auth', '__first__')]
+== 3 fk retarget a->c
+  b.auto_1 ops=['AlterField'] deps=[('c', '__first__')]
+== 4 same target, on_delete change
+  b.auto_1 ops=['AlterField'] deps=[('a', '__first__')]
+== 5 same target, to_field=new field in other app
+  a.auto_1 ops=['AddField'] deps=[]
+  b.auto_1 ops=['AlterField'] deps=[('a', 'auto_1')]
+== 6 m2m same target, through -> new model in other app
+  b.auto_1 ops=['AlterField'] deps=[('a', '__first__'), ('c', 'auto_1')]
+  c.auto_1 ops=['CreateModel'] deps=[('a', '__first__'), ('b', '__first__')]
+== 7 mutual same-target alter
+  x.auto_1 ops=['AlterField'] deps=[('y', '__first__')]
+  y.auto_1 ops=['AlterField'] deps=[('x', 'auto_1')]
+== 8 mutual int->fk
+  x.auto_1 ops=['AlterField'] deps=[('y', '__first__')]
+  y.auto_1 ops=['AlterField'] deps=[('x', 'auto_1')]
+== 9 int->fk to new model in other app
+  b.auto_1 ops=['AlterField'] deps=[('c', 'auto_1')]
+  c.auto_1 ops=['CreateModel'] deps=[]
+== 10 int->fk to new model in same app
+  b.auto_1 ops=['CreateModel', 'AlterField'] deps=[]
+== 11 uuid->fk, graph with leaf a.0002
+  b.auto_1 ops=['AlterField'] deps=[('a', '0002_more')]
+== 12 same target, to_field=existing slug, graph leaf a.0002
+  b.auto_1 ops=['AlterField'] deps=[('a', '0002_more')]
+== 13 same target, to_field=new slug, graph leaf a.0002
+  a.auto_1 ops=['AddField'] deps=[]
+  b.auto_1 ops=['AlterField'] deps=[('a', 'auto_1')]

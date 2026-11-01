@@ -1,0 +1,6 @@
+Model loaded successfully in 5.86s.
+speed  ctx~1000   prompt=950    ttft=  2.22s prefill=    428 tok/s  out=511  (reasoning ~156) decode= 15.6 tok/s
+speed  ctx~8000   prompt=8273   ttft= 11.30s prefill=    732 tok/s  out=416  (reasoning ~96) decode= 14.7 tok/s
+speed  ctx~32000  prompt=34501  ttft= 58.20s prefill=    593 tok/s  out=322  (reasoning ~70) decode= 12.4 tok/s
+tools  ok   (6.8s) get_weather({"city":"Lisbon"})
+json   ok   (5.7s) { "creators": [ "Rob Pike", "Dave Hoskins", "Ken Thompson", "Robert Griesemer", "Ian Lance Taylor", "Ateeq Ullman", "Nathan Weizenbaum" ], "language": "Go", "year": 2009 }

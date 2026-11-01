@@ -1,0 +1,1932 @@
+{
+ "id": "chatcmpl-c813c06f",
+ "choices": [
+  {
+   "index": 0,
+   "message": {
+    "content": "# Inserimento in un B-tree\n\nUn **B-tree** \u00e8 un albero bilanciato in cui ogni nodo pu\u00f2 contenere pi\u00f9 chiavi",
+    "role": "assistant"
+   },
+   "finish_reason": "length",
+   "logprobs": {
+    "content": [
+     {
+      "token": "#",
+      "logprob": -0.0004806600045412779,
+      "token_id": 5,
+      "bytes": [
+       35
+      ],
+      "top_logprobs": [
+       {
+        "token": "#",
+        "logprob": -0.0004806600045412779,
+        "bytes": [
+         35
+        ]
+       },
+       {
+        "token": "L",
+        "logprob": -8.750480651855469,
+        "bytes": [
+         76
+        ]
+       },
+       {
+        "token": "Ti",
+        "logprob": -8.875480651855469,
+        "bytes": [
+         84,
+         105
+        ]
+       },
+       {
+        "token": "E",
+        "logprob": -8.875480651855469,
+        "bytes": [
+         69
+        ]
+       },
+       {
+        "token": "##",
+        "logprob": -10.250480651855469,
+        "bytes": [
+         35,
+         35
+        ]
+       }
+      ]
+     },
+     {
+      "token": " In",
+      "logprob": -2.3800000690243905e-06,
+      "token_id": 660,
+      "bytes": [
+       32,
+       73,
+       110
+      ],
+      "top_logprobs": [
+       {
+        "token": " In",
+        "logprob": -2.3800000690243905e-06,
+        "bytes": [
+         32,
+         73,
+         110
+        ]
+       },
+       {
+        "token": " L",
+        "logprob": -14.500001907348633,
+        "bytes": [
+         32,
+         76
+        ]
+       },
+       {
+        "token": " B",
+        "logprob": -14.625001907348633,
+        "bytes": [
+         32,
+         66
+        ]
+       },
+       {
+        "token": "In",
+        "logprob": -14.875001907348633,
+        "bytes": [
+         73,
+         110
+        ]
+       },
+       {
+        "token": " Ins",
+        "logprob": -15.000001907348633,
+        "bytes": [
+         32,
+         73,
+         110,
+         115
+        ]
+       }
+      ]
+     },
+     {
+      "token": "ser",
+      "logprob": 0.0,
+      "token_id": 2933,
+      "bytes": [
+       115,
+       101,
+       114
+      ],
+      "top_logprobs": [
+       {
+        "token": "ser",
+        "logprob": 0.0,
+        "bytes": [
+         115,
+         101,
+         114
+        ]
+       },
+       {
+        "token": "se",
+        "logprob": -22.25,
+        "bytes": [
+         115,
+         101
+        ]
+       },
+       {
+        "token": "si",
+        "logprob": -23.125,
+        "bytes": [
+         115,
+         105
+        ]
+       },
+       {
+        "token": "Ser",
+        "logprob": -25.5,
+        "bytes": [
+         83,
+         101,
+         114
+        ]
+       },
+       {
+        "token": "er",
+        "logprob": -26.125,
+        "bytes": [
+         101,
+         114
+        ]
+       }
+      ]
+     },
+     {
+      "token": "imento",
+      "logprob": 0.0,
+      "token_id": 12207,
+      "bytes": [
+       105,
+       109,
+       101,
+       110,
+       116,
+       111
+      ],
+      "top_logprobs": [
+       {
+        "token": "imento",
+        "logprob": 0.0,
+        "bytes": [
+         105,
+         109,
+         101,
+         110,
+         116,
+         111
+        ]
+       },
+       {
+        "token": "zione",
+        "logprob": -19.25,
+        "bytes": [
+         122,
+         105,
+         111,
+         110,
+         101
+        ]
+       },
+       {
+        "token": "imenti",
+        "logprob": -21.25,
+        "bytes": [
+         105,
+         109,
+         101,
+         110,
+         116,
+         105
+        ]
+       },
+       {
+        "token": "amento",
+        "logprob": -23.5,
+        "bytes": [
+         97,
+         109,
+         101,
+         110,
+         116,
+         111
+        ]
+       },
+       {
+        "token": "imen",
+        "logprob": -24.375,
+        "bytes": [
+         105,
+         109,
+         101,
+         110
+        ]
+       }
+      ]
+     },
+     {
+      "token": " in",
+      "logprob": 0.0,
+      "token_id": 295,
+      "bytes": [
+       32,
+       105,
+       110
+      ],
+      "top_logprobs": [
+       {
+        "token": " in",
+        "logprob": 0.0,
+        "bytes": [
+         32,
+         105,
+         110
+        ]
+       },
+       {
+        "token": " nei",
+        "logprob": -19.875,
+        "bytes": [
+         32,
+         110,
+         101,
+         105
+        ]
+       },
+       {
+        "token": "\u0e43\u0e19",
+        "logprob": -21.125,
+        "bytes": [
+         224,
+         185,
+         131,
+         224,
+         184,
+         153
+        ]
+       },
+       {
+        "token": " \u0432",
+        "logprob": -22.375,
+        "bytes": [
+         32,
+         208,
+         178
+        ]
+       },
+       {
+        "token": " (",
+        "logprob": -22.75,
+        "bytes": [
+         32,
+         40
+        ]
+       }
+      ]
+     },
+     {
+      "token": " un",
+      "logprob": 0.0,
+      "token_id": 612,
+      "bytes": [
+       32,
+       117,
+       110
+      ],
+      "top_logprobs": [
+       {
+        "token": " un",
+        "logprob": 0.0,
+        "bytes": [
+         32,
+         117,
+         110
+        ]
+       },
+       {
+        "token": "un",
+        "logprob": -21.0,
+        "bytes": [
+         117,
+         110
+        ]
+       },
+       {
+        "token": " una",
+        "logprob": -23.875,
+        "bytes": [
+         32,
+         117,
+         110,
+         97
+        ]
+       },
+       {
+        "token": " B",
+        "logprob": -24.375,
+        "bytes": [
+         32,
+         66
+        ]
+       },
+       {
+        "token": " u",
+        "logprob": -27.625,
+        "bytes": [
+         32,
+         117
+        ]
+       }
+      ]
+     },
+     {
+      "token": " B",
+      "logprob": 0.0,
+      "token_id": 406,
+      "bytes": [
+       32,
+       66
+      ],
+      "top_logprobs": [
+       {
+        "token": " B",
+        "logprob": 0.0,
+        "bytes": [
+         32,
+         66
+        ]
+       },
+       {
+        "token": " al",
+        "logprob": -17.125,
+        "bytes": [
+         32,
+         97,
+         108
+        ]
+       },
+       {
+        "token": " Alber",
+        "logprob": -19.25,
+        "bytes": [
+         32,
+         65,
+         108,
+         98,
+         101,
+         114
+        ]
+       },
+       {
+        "token": " **",
+        "logprob": -20.0,
+        "bytes": [
+         32,
+         42,
+         42
+        ]
+       },
+       {
+        "token": "B",
+        "logprob": -23.0,
+        "bytes": [
+         66
+        ]
+       }
+      ]
+     },
+     {
+      "token": "-tree",
+      "logprob": -0.061981961131095886,
+      "token_id": 81536,
+      "bytes": [
+       45,
+       116,
+       114,
+       101,
+       101
+      ],
+      "top_logprobs": [
+       {
+        "token": "-tree",
+        "logprob": -0.061981961131095886,
+        "bytes": [
+         45,
+         116,
+         114,
+         101,
+         101
+        ]
+       },
+       {
+        "token": "-T",
+        "logprob": -2.8119819164276123,
+        "bytes": [
+         45,
+         84
+        ]
+       },
+       {
+        "token": "-Al",
+        "logprob": -11.561982154846191,
+        "bytes": [
+         45,
+         65,
+         108
+        ]
+       },
+       {
+        "token": "-al",
+        "logprob": -12.311982154846191,
+        "bytes": [
+         45,
+         97,
+         108
+        ]
+       },
+       {
+        "token": "\u2011",
+        "logprob": -14.936982154846191,
+        "bytes": [
+         226,
+         128,
+         145
+        ]
+       }
+      ]
+     },
+     {
+      "token": "\n\n",
+      "logprob": -0.0011819800129160285,
+      "token_id": 271,
+      "bytes": [
+       10,
+       10
+      ],
+      "top_logprobs": [
+       {
+        "token": "\n\n",
+        "logprob": -0.0011819800129160285,
+        "bytes": [
+         10,
+         10
+        ]
+       },
+       {
+        "token": ":",
+        "logprob": -6.7511820793151855,
+        "bytes": [
+         58
+        ]
+       },
+       {
+        "token": " (",
+        "logprob": -11.626181602478027,
+        "bytes": [
+         32,
+         40
+        ]
+       },
+       {
+        "token": " con",
+        "logprob": -13.251181602478027,
+        "bytes": [
+         32,
+         99,
+         111,
+         110
+        ]
+       },
+       {
+        "token": "\n",
+        "logprob": -14.626181602478027,
+        "bytes": [
+         10
+        ]
+       }
+      ]
+     },
+     {
+      "token": "Un",
+      "logprob": -0.6335636973381042,
+      "token_id": 4437,
+      "bytes": [
+       85,
+       110
+      ],
+      "top_logprobs": [
+       {
+        "token": "Un",
+        "logprob": -0.6335636973381042,
+        "bytes": [
+         85,
+         110
+        ]
+       },
+       {
+        "token": "##",
+        "logprob": -0.8835636973381042,
+        "bytes": [
+         35,
+         35
+        ]
+       },
+       {
+        "token": "Il",
+        "logprob": -2.883563756942749,
+        "bytes": [
+         73,
+         108
+        ]
+       },
+       {
+        "token": "L",
+        "logprob": -9.883563995361328,
+        "bytes": [
+         76
+        ]
+       },
+       {
+        "token": "Ti",
+        "logprob": -13.008563995361328,
+        "bytes": [
+         84,
+         105
+        ]
+       }
+      ]
+     },
+     {
+      "token": " **",
+      "logprob": -0.018149960786104202,
+      "token_id": 2619,
+      "bytes": [
+       32,
+       42,
+       42
+      ],
+      "top_logprobs": [
+       {
+        "token": " **",
+        "logprob": -0.018149960786104202,
+        "bytes": [
+         32,
+         42,
+         42
+        ]
+       },
+       {
+        "token": " B",
+        "logprob": -4.0181498527526855,
+        "bytes": [
+         32,
+         66
+        ]
+       },
+       {
+        "token": " al",
+        "logprob": -16.893150329589844,
+        "bytes": [
+         32,
+         97,
+         108
+        ]
+       },
+       {
+        "token": " *",
+        "logprob": -20.018150329589844,
+        "bytes": [
+         32,
+         42
+        ]
+       },
+       {
+        "token": "**",
+        "logprob": -20.768150329589844,
+        "bytes": [
+         42,
+         42
+        ]
+       }
+      ]
+     },
+     {
+      "token": "B",
+      "logprob": -1.1900000345121953e-06,
+      "token_id": 36,
+      "bytes": [
+       66
+      ],
+      "top_logprobs": [
+       {
+        "token": "B",
+        "logprob": -1.1900000345121953e-06,
+        "bytes": [
+         66
+        ]
+       },
+       {
+        "token": "al",
+        "logprob": -13.750000953674316,
+        "bytes": [
+         97,
+         108
+        ]
+       },
+       {
+        "token": " B",
+        "logprob": -16.375001907348633,
+        "bytes": [
+         32,
+         66
+        ]
+       },
+       {
+        "token": "n",
+        "logprob": -20.000001907348633,
+        "bytes": [
+         110
+        ]
+       },
+       {
+        "token": "b",
+        "logprob": -20.000001907348633,
+        "bytes": [
+         98
+        ]
+       }
+      ]
+     },
+     {
+      "token": "-tree",
+      "logprob": 0.0,
+      "token_id": 81536,
+      "bytes": [
+       45,
+       116,
+       114,
+       101,
+       101
+      ],
+      "top_logprobs": [
+       {
+        "token": "-tree",
+        "logprob": 0.0,
+        "bytes": [
+         45,
+         116,
+         114,
+         101,
+         101
+        ]
+       },
+       {
+        "token": "-T",
+        "logprob": -19.875,
+        "bytes": [
+         45,
+         84
+        ]
+       },
+       {
+        "token": "-t",
+        "logprob": -21.375,
+        "bytes": [
+         45,
+         116
+        ]
+       },
+       {
+        "token": "_tree",
+        "logprob": -22.125,
+        "bytes": [
+         95,
+         116,
+         114,
+         101,
+         101
+        ]
+       },
+       {
+        "token": "\u2011",
+        "logprob": -22.25,
+        "bytes": [
+         226,
+         128,
+         145
+        ]
+       }
+      ]
+     },
+     {
+      "token": "**",
+      "logprob": -9.608000254957005e-05,
+      "token_id": 666,
+      "bytes": [
+       42,
+       42
+      ],
+      "top_logprobs": [
+       {
+        "token": "**",
+        "logprob": -9.608000254957005e-05,
+        "bytes": [
+         42,
+         42
+        ]
+       },
+       {
+        "token": " di",
+        "logprob": -9.250096321105957,
+        "bytes": [
+         32,
+         100,
+         105
+        ]
+       },
+       {
+        "token": "*",
+        "logprob": -18.12509536743164,
+        "bytes": [
+         42
+        ]
+       },
+       {
+        "token": "**:",
+        "logprob": -20.25009536743164,
+        "bytes": [
+         42,
+         42,
+         58
+        ]
+       },
+       {
+        "token": " \u00e8",
+        "logprob": -20.25009536743164,
+        "bytes": [
+         32,
+         195,
+         168
+        ]
+       }
+      ]
+     },
+     {
+      "token": " \u00e8",
+      "logprob": -0.12693297863006592,
+      "token_id": 7269,
+      "bytes": [
+       32,
+       195,
+       168
+      ],
+      "top_logprobs": [
+       {
+        "token": " \u00e8",
+        "logprob": -0.12693297863006592,
+        "bytes": [
+         32,
+         195,
+         168
+        ]
+       },
+       {
+        "token": " di",
+        "logprob": -2.1269330978393555,
+        "bytes": [
+         32,
+         100,
+         105
+        ]
+       },
+       {
+        "token": " (",
+        "logprob": -12.251933097839355,
+        "bytes": [
+         32,
+         40
+        ]
+       },
+       {
+        "token": " d",
+        "logprob": -15.751933097839355,
+        "bytes": [
+         32,
+         100
+        ]
+       },
+       {
+        "token": "\u00e8",
+        "logprob": -16.12693214416504,
+        "bytes": [
+         195,
+         168
+        ]
+       }
+      ]
+     },
+     {
+      "token": " un",
+      "logprob": -6.000000212225132e-07,
+      "token_id": 612,
+      "bytes": [
+       32,
+       117,
+       110
+      ],
+      "top_logprobs": [
+       {
+        "token": " un",
+        "logprob": -6.000000212225132e-07,
+        "bytes": [
+         32,
+         117,
+         110
+        ]
+       },
+       {
+        "token": " una",
+        "logprob": -14.250000953674316,
+        "bytes": [
+         32,
+         117,
+         110,
+         97
+        ]
+       },
+       {
+        "token": "un",
+        "logprob": -22.875,
+        "bytes": [
+         117,
+         110
+        ]
+       },
+       {
+        "token": " al",
+        "logprob": -23.625,
+        "bytes": [
+         32,
+         97,
+         108
+        ]
+       },
+       {
+        "token": " l",
+        "logprob": -26.375,
+        "bytes": [
+         32,
+         108
+        ]
+       }
+      ]
+     },
+     {
+      "token": " al",
+      "logprob": 0.0,
+      "token_id": 423,
+      "bytes": [
+       32,
+       97,
+       108
+      ],
+      "top_logprobs": [
+       {
+        "token": " al",
+        "logprob": 0.0,
+        "bytes": [
+         32,
+         97,
+         108
+        ]
+       },
+       {
+        "token": "al",
+        "logprob": -19.25,
+        "bytes": [
+         97,
+         108
+        ]
+       },
+       {
+        "token": "'al",
+        "logprob": -19.75,
+        "bytes": [
+         39,
+         97,
+         108
+        ]
+       },
+       {
+        "token": " AL",
+        "logprob": -20.5,
+        "bytes": [
+         32,
+         65,
+         76
+        ]
+       },
+       {
+        "token": " Alber",
+        "logprob": -21.125,
+        "bytes": [
+         32,
+         65,
+         108,
+         98,
+         101,
+         114
+        ]
+       }
+      ]
+     },
+     {
+      "token": "bero",
+      "logprob": 0.0,
+      "token_id": 46017,
+      "bytes": [
+       98,
+       101,
+       114,
+       111
+      ],
+      "top_logprobs": [
+       {
+        "token": "bero",
+        "logprob": 0.0,
+        "bytes": [
+         98,
+         101,
+         114,
+         111
+        ]
+       },
+       {
+        "token": "ber",
+        "logprob": -23.5,
+        "bytes": [
+         98,
+         101,
+         114
+        ]
+       },
+       {
+        "token": "berto",
+        "logprob": -24.5,
+        "bytes": [
+         98,
+         101,
+         114,
+         116,
+         111
+        ]
+       },
+       {
+        "token": " bero",
+        "logprob": -28.25,
+        "bytes": [
+         32,
+         98,
+         101,
+         114,
+         111
+        ]
+       },
+       {
+        "token": "bere",
+        "logprob": -32.125,
+        "bytes": [
+         98,
+         101,
+         114,
+         101
+        ]
+       }
+      ]
+     },
+     {
+      "token": " bil",
+      "logprob": -1.1370124816894531,
+      "token_id": 16731,
+      "bytes": [
+       32,
+       98,
+       105,
+       108
+      ],
+      "top_logprobs": [
+       {
+        "token": " di",
+        "logprob": -0.3870125412940979,
+        "bytes": [
+         32,
+         100,
+         105
+        ]
+       },
+       {
+        "token": " bil",
+        "logprob": -1.1370124816894531,
+        "bytes": [
+         32,
+         98,
+         105,
+         108
+        ]
+       },
+       {
+        "token": " multi",
+        "logprob": -8.887012481689453,
+        "bytes": [
+         32,
+         109,
+         117,
+         108,
+         116,
+         105
+        ]
+       },
+       {
+        "token": " n",
+        "logprob": -13.512012481689453,
+        "bytes": [
+         32,
+         110
+        ]
+       },
+       {
+        "token": " equil",
+        "logprob": -14.012012481689453,
+        "bytes": [
+         32,
+         101,
+         113,
+         117,
+         105,
+         108
+        ]
+       }
+      ]
+     },
+     {
+      "token": "anci",
+      "logprob": 0.0,
+      "token_id": 27410,
+      "bytes": [
+       97,
+       110,
+       99,
+       105
+      ],
+      "top_logprobs": [
+       {
+        "token": "anci",
+        "logprob": 0.0,
+        "bytes": [
+         97,
+         110,
+         99,
+         105
+        ]
+       },
+       {
+        "token": " anci",
+        "logprob": -20.25,
+        "bytes": [
+         32,
+         97,
+         110,
+         99,
+         105
+        ]
+       },
+       {
+        "token": "ancia",
+        "logprob": -21.0,
+        "bytes": [
+         97,
+         110,
+         99,
+         105,
+         97
+        ]
+       },
+       {
+        "token": "anc",
+        "logprob": -21.875,
+        "bytes": [
+         97,
+         110,
+         99
+        ]
+       },
+       {
+        "token": "ine",
+        "logprob": -24.875,
+        "bytes": [
+         105,
+         110,
+         101
+        ]
+       }
+      ]
+     },
+     {
+      "token": "ato",
+      "logprob": 0.0,
+      "token_id": 3693,
+      "bytes": [
+       97,
+       116,
+       111
+      ],
+      "top_logprobs": [
+       {
+        "token": "ato",
+        "logprob": 0.0,
+        "bytes": [
+         97,
+         116,
+         111
+        ]
+       },
+       {
+        "token": "ado",
+        "logprob": -18.25,
+        "bytes": [
+         97,
+         100,
+         111
+        ]
+       },
+       {
+        "token": "ATO",
+        "logprob": -20.125,
+        "bytes": [
+         65,
+         84,
+         79
+        ]
+       },
+       {
+        "token": "at",
+        "logprob": -20.625,
+        "bytes": [
+         97,
+         116
+        ]
+       },
+       {
+        "token": "ati",
+        "logprob": -21.5,
+        "bytes": [
+         97,
+         116,
+         105
+        ]
+       }
+      ]
+     },
+     {
+      "token": " in",
+      "logprob": -1.818055510520935,
+      "token_id": 295,
+      "bytes": [
+       32,
+       105,
+       110
+      ],
+      "top_logprobs": [
+       {
+        "token": " pro",
+        "logprob": -0.5680555105209351,
+        "bytes": [
+         32,
+         112,
+         114,
+         111
+        ]
+       },
+       {
+        "token": " multi",
+        "logprob": -1.318055510520935,
+        "bytes": [
+         32,
+         109,
+         117,
+         108,
+         116,
+         105
+        ]
+       },
+       {
+        "token": " in",
+        "logprob": -1.818055510520935,
+        "bytes": [
+         32,
+         105,
+         110
+        ]
+       },
+       {
+        "token": " di",
+        "logprob": -5.943055629730225,
+        "bytes": [
+         32,
+         100,
+         105
+        ]
+       },
+       {
+        "token": " dove",
+        "logprob": -8.068055152893066,
+        "bytes": [
+         32,
+         100,
+         111,
+         118,
+         101
+        ]
+       }
+      ]
+     },
+     {
+      "token": " cui",
+      "logprob": -1.199999957179898e-07,
+      "token_id": 24853,
+      "bytes": [
+       32,
+       99,
+       117,
+       105
+      ],
+      "top_logprobs": [
+       {
+        "token": " cui",
+        "logprob": -1.199999957179898e-07,
+        "bytes": [
+         32,
+         99,
+         117,
+         105
+        ]
+       },
+       {
+        "token": " grado",
+        "logprob": -16.375,
+        "bytes": [
+         32,
+         103,
+         114,
+         97,
+         100,
+         111
+        ]
+       },
+       {
+        "token": " Cui",
+        "logprob": -18.75,
+        "bytes": [
+         32,
+         67,
+         117,
+         105
+        ]
+       },
+       {
+        "token": " cerca",
+        "logprob": -19.25,
+        "bytes": [
+         32,
+         99,
+         101,
+         114,
+         99,
+         97
+        ]
+       },
+       {
+        "token": " modo",
+        "logprob": -19.25,
+        "bytes": [
+         32,
+         109,
+         111,
+         100,
+         111
+        ]
+       }
+      ]
+     },
+     {
+      "token": " ogni",
+      "logprob": -0.00016402000619564205,
+      "token_id": 42153,
+      "bytes": [
+       32,
+       111,
+       103,
+       110,
+       105
+      ],
+      "top_logprobs": [
+       {
+        "token": " ogni",
+        "logprob": -0.00016402000619564205,
+        "bytes": [
+         32,
+         111,
+         103,
+         110,
+         105
+        ]
+       },
+       {
+        "token": ":\n",
+        "logprob": -8.750164031982422,
+        "bytes": [
+         58,
+         10
+        ]
+       },
+       {
+        "token": " **",
+        "logprob": -12.875164031982422,
+        "bytes": [
+         32,
+         42,
+         42
+        ]
+       },
+       {
+        "token": ":\n\n",
+        "logprob": -13.250164031982422,
+        "bytes": [
+         58,
+         10,
+         10
+        ]
+       },
+       {
+        "token": " Og",
+        "logprob": -14.625164031982422,
+        "bytes": [
+         32,
+         79,
+         103
+        ]
+       }
+      ]
+     },
+     {
+      "token": " nod",
+      "logprob": -2.399999914359796e-07,
+      "token_id": 12009,
+      "bytes": [
+       32,
+       110,
+       111,
+       100
+      ],
+      "top_logprobs": [
+       {
+        "token": " nod",
+        "logprob": -2.399999914359796e-07,
+        "bytes": [
+         32,
+         110,
+         111,
+         100
+        ]
+       },
+       {
+        "token": " **",
+        "logprob": -15.5,
+        "bytes": [
+         32,
+         42,
+         42
+        ]
+       },
+       {
+        "token": " node",
+        "logprob": -21.625,
+        "bytes": [
+         32,
+         110,
+         111,
+         100,
+         101
+        ]
+       },
+       {
+        "token": " *",
+        "logprob": -21.75,
+        "bytes": [
+         32,
+         42
+        ]
+       },
+       {
+        "token": "n",
+        "logprob": -22.625,
+        "bytes": [
+         110
+        ]
+       }
+      ]
+     },
+     {
+      "token": "o",
+      "logprob": 0.0,
+      "token_id": 81,
+      "bytes": [
+       111
+      ],
+      "top_logprobs": [
+       {
+        "token": "o",
+        "logprob": 0.0,
+        "bytes": [
+         111
+        ]
+       },
+       {
+        "token": "oins",
+        "logprob": -23.25,
+        "bytes": [
+         111,
+         105,
+         110,
+         115
+        ]
+       },
+       {
+        "token": "\u00f2",
+        "logprob": -23.25,
+        "bytes": [
+         195,
+         178
+        ]
+       },
+       {
+        "token": "op",
+        "logprob": -23.625,
+        "bytes": [
+         111,
+         112
+        ]
+       },
+       {
+        "token": "\u043e",
+        "logprob": -23.625,
+        "bytes": [
+         208,
+         190
+        ]
+       }
+      ]
+     },
+     {
+      "token": " pu\u00f2",
+      "logprob": -0.06209119036793709,
+      "token_id": 31528,
+      "bytes": [
+       32,
+       112,
+       117,
+       195,
+       178
+      ],
+      "top_logprobs": [
+       {
+        "token": " pu\u00f2",
+        "logprob": -0.06209119036793709,
+        "bytes": [
+         32,
+         112,
+         117,
+         195,
+         178
+        ]
+       },
+       {
+        "token": " contiene",
+        "logprob": -2.812091112136841,
+        "bytes": [
+         32,
+         99,
+         111,
+         110,
+         116,
+         105,
+         101,
+         110,
+         101
+        ]
+       },
+       {
+        "token": " (",
+        "logprob": -9.062090873718262,
+        "bytes": [
+         32,
+         40
+        ]
+       },
+       {
+        "token": " ha",
+        "logprob": -12.062090873718262,
+        "bytes": [
+         32,
+         104,
+         97
+        ]
+       },
+       {
+        "token": " puede",
+        "logprob": -13.312090873718262,
+        "bytes": [
+         32,
+         112,
+         117,
+         101,
+         100,
+         101
+        ]
+       }
+      ]
+     },
+     {
+      "token": " conten",
+      "logprob": -1.0700000530050602e-06,
+      "token_id": 35568,
+      "bytes": [
+       32,
+       99,
+       111,
+       110,
+       116,
+       101,
+       110
+      ],
+      "top_logprobs": [
+       {
+        "token": " conten",
+        "logprob": -1.0700000530050602e-06,
+        "bytes": [
+         32,
+         99,
+         111,
+         110,
+         116,
+         101,
+         110
+        ]
+       },
+       {
+        "token": " avere",
+        "logprob": -13.750000953674316,
+        "bytes": [
+         32,
+         97,
+         118,
+         101,
+         114,
+         101
+        ]
+       },
+       {
+        "token": " contiene",
+        "logprob": -19.750001907348633,
+        "bytes": [
+         32,
+         99,
+         111,
+         110,
+         116,
+         105,
+         101,
+         110,
+         101
+        ]
+       },
+       {
+        "token": " \u0441\u043e\u0434\u0435\u0440\u0436\u0430",
+        "logprob": -20.625001907348633,
+        "bytes": [
+         32,
+         209,
+         129,
+         208,
+         190,
+         208,
+         180,
+         208,
+         181,
+         209,
+         128,
+         208,
+         182,
+         208,
+         176
+        ]
+       },
+       {
+        "token": " contain",
+        "logprob": -21.500001907348633,
+        "bytes": [
+         32,
+         99,
+         111,
+         110,
+         116,
+         97,
+         105,
+         110
+        ]
+       }
+      ]
+     },
+     {
+      "token": "ere",
+      "logprob": 0.0,
+      "token_id": 717,
+      "bytes": [
+       101,
+       114,
+       101
+      ],
+      "top_logprobs": [
+       {
+        "token": "ere",
+        "logprob": 0.0,
+        "bytes": [
+         101,
+         114,
+         101
+        ]
+       },
+       {
+        "token": "itore",
+        "logprob": -17.5,
+        "bytes": [
+         105,
+         116,
+         111,
+         114,
+         101
+        ]
+       },
+       {
+        "token": "ire",
+        "logprob": -18.875,
+        "bytes": [
+         105,
+         114,
+         101
+        ]
+       },
+       {
+        "token": "ERE",
+        "logprob": -19.0,
+        "bytes": [
+         69,
+         82,
+         69
+        ]
+       },
+       {
+        "token": " ere",
+        "logprob": -19.125,
+        "bytes": [
+         32,
+         101,
+         114,
+         101
+        ]
+       }
+      ]
+     },
+     {
+      "token": " pi\u00f9",
+      "logprob": -5.126000178279355e-05,
+      "token_id": 14897,
+      "bytes": [
+       32,
+       112,
+       105,
+       195,
+       185
+      ],
+      "top_logprobs": [
+       {
+        "token": " pi\u00f9",
+        "logprob": -5.126000178279355e-05,
+        "bytes": [
+         32,
+         112,
+         105,
+         195,
+         185
+        ]
+       },
+       {
+        "token": " fino",
+        "logprob": -10.750051498413086,
+        "bytes": [
+         32,
+         102,
+         105,
+         110,
+         111
+        ]
+       },
+       {
+        "token": " **",
+        "logprob": -11.000051498413086,
+        "bytes": [
+         32,
+         42,
+         42
+        ]
+       },
+       {
+        "token": " molte",
+        "logprob": -11.500051498413086,
+        "bytes": [
+         32,
+         109,
+         111,
+         108,
+         116,
+         101
+        ]
+       },
+       {
+        "token": " multiple",
+        "logprob": -13.500051498413086,
+        "bytes": [
+         32,
+         109,
+         117,
+         108,
+         116,
+         105,
+         112,
+         108,
+         101
+        ]
+       }
+      ]
+     },
+     {
+      "token": " chia",
+      "logprob": -3.6000000136482413e-07,
+      "token_id": 79192,
+      "bytes": [
+       32,
+       99,
+       104,
+       105,
+       97
+      ],
+      "top_logprobs": [
+       {
+        "token": " chia",
+        "logprob": -3.6000000136482413e-07,
+        "bytes": [
+         32,
+         99,
+         104,
+         105,
+         97
+        ]
+       },
+       {
+        "token": " di",
+        "logprob": -15.125,
+        "bytes": [
+         32,
+         100,
+         105
+        ]
+       },
+       {
+        "token": "chia",
+        "logprob": -16.0,
+        "bytes": [
+         99,
+         104,
+         105,
+         97
+        ]
+       },
+       {
+        "token": " Ch",
+        "logprob": -18.875,
+        "bytes": [
+         32,
+         67,
+         104
+        ]
+       },
+       {
+        "token": " ch",
+        "logprob": -20.625,
+        "bytes": [
+         32,
+         99,
+         104
+        ]
+       }
+      ]
+     },
+     {
+      "token": "vi",
+      "logprob": 0.0,
+      "token_id": 7372,
+      "bytes": [
+       118,
+       105
+      ],
+      "top_logprobs": [
+       {
+        "token": "vi",
+        "logprob": 0.0,
+        "bytes": [
+         118,
+         105
+        ]
+       },
+       {
+        "token": "ve",
+        "logprob": -20.5,
+        "bytes": [
+         118,
+         101
+        ]
+       },
+       {
+        "token": "di",
+        "logprob": -22.375,
+        "bytes": [
+         100,
+         105
+        ]
+       },
+       {
+        "token": "ci",
+        "logprob": -23.25,
+        "bytes": [
+         99,
+         105
+        ]
+       },
+       {
+        "token": "v",
+        "logprob": -24.5,
+        "bytes": [
+         118
+        ]
+       }
+      ]
+     }
+    ],
+    "refusal": null
+   },
+   "raw_output": null
+  }
+ ],
+ "created": 1793486320,
+ "model": "accounts/fireworks/models/deepseek-v4p1-flash",
+ "service_tier": null,
+ "system_fingerprint": null,
+ "object": "chat.completion",
+ "usage": {
+  "prompt_tokens": 26,
+  "completion_tokens": 32,
+  "total_tokens": 58,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  },
+  "completion_tokens_details": {
+   "accepted_prediction_tokens": null,
+   "reasoning_tokens": 0,
+   "rejected_prediction_tokens": null
+  }
+ }
+}

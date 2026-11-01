@@ -1,0 +1,49 @@
+index.rst:10: WARNING: py:class reference target not found: Literal[- 1]
+index.rst:13: WARNING: py:class reference target not found: 'Fwd'
+index.rst:14: WARNING: py:class reference target not found: 'Fwd2'
+index.rst:15: WARNING: py:class reference target not found: 'meta'
+index.rst:16: WARNING: py:class reference target not found: 1
+index.rst:16: WARNING: py:class reference target not found: 2
+index.rst:17: WARNING: py:class reference target not found: 'Fwd3'
+index.rst:21: WARNING: py:class reference target not found: 'x'
+index.rst:21: WARNING: py:class reference target not found: NotLiteral
+index.rst:22: WARNING: py:class reference target not found: 'Fwd4'
+index.rst:8: WARNING: py:class reference target not found: 'q'
+index.rst:8: WARNING: py:class reference target not found: te.Literal
+mod.neg:: WARNING: py:class reference target not found: Literal[- 1]
+mod.Color :: class mod.Color(value){}
+mod.bar :: mod.bar(a: Literal[1, 'abc', None, b'x'], b: Optional[Literal[True]] = None) → Literal[0]{}
+mod.en :: mod.en(a: Literal[<Color.RED: 1>]) → None{}
+mod.foo :: mod.foo(x: Literal[True]) → int{}
+mod.neg :: mod.neg(a: Literal[- 1]) → None{}
+mod.m1 :: mod.m1(a: Literal[True, 'x', 1, 1.5, None, b'y']){}
+mod.m2 :: mod.m2(a: typing.Literal['a b']){}
+mod.m3 :: mod.m3(a: te.Literal['q']){}
+mod.m4 :: mod.m4(a: Literal[Color.RED]){}
+mod.m5 :: mod.m5(a: Literal[- 1]){}
+mod.m6 :: mod.m6(a: Literal[Literal['n'], 2]){}
+mod.m7 :: mod.m7(a: Union[Literal['u'], List[Literal[True]]]){}
+mod.m8 :: mod.m8(a: List['Fwd']){}
+mod.m9 :: mod.m9(a: 'Fwd2'){}
+mod.m10 :: mod.m10(a: Annotated[int, 'meta']){}
+mod.m11 :: mod.m11(a: Tuple[1, 2]){}
+mod.m12 :: mod.m12(a: Callable[[int], 'Fwd3']){}
+mod.d1 :: mod.d1: Literal['x']{}
+mod.m13 :: mod.m13(a: Optional[None]){}
+mod.m14 :: mod.m14(a: NotLiteral['x']){}
+mod.m15 :: mod.m15(a: Dict[str, 'Fwd4'] = None){}
+mod.Fwd :: class mod.Fwd{}
+mod.Fwd2 :: class mod.Fwd2{}
+mod.Fwd3 :: class mod.Fwd3{}
+mod.Fwd4 :: class mod.Fwd4{}
+Traceback (most recent call last):
+  File "/rv/s9602show.py", line 8, in <module>
+    print(re.findall(r'id="m1">.{0,900}', s, re.S)[0][:900])
+IndexError: list index out of range
+--- builder text
+--- builder latex
+--- builder man
+--- builder texinfo
+23:mod.m1(a: Literal[True, 'x', 1, 1.5, None, b'y'])
+90:\phantomsection\label{\detokenize{index:mod.bar}}\pysiglinewithargsret{\sphinxcode{\sphinxupquote{mod.}}\sphinxbfcode{\sphinxupquote{bar}}}{\emph{\DUrole{n}{a}\DUrole{p}{:} \DUrole{n}{Literal\DUrole{p}{{[}}1\DUrole{p}{, }\textquotesingle{}abc\textquotesingle{}\DUrole{p}{, }None\DUrole{p}{, }b\textquotesingle{}x\textquotesingle{}\DUrole{p}{{]}}}}, \emph{\DUrole{n}{b}\DUrole{p}{:} \DUrole{n}{Optional\DUrole{p}{{[}}Literal\DUrole{p}{{[}}True\DUrole{p}{{]}}\DUrole{p}{{]}}} \DUrole{o}{=} \DUrole{default_value}{None}}}{{ $\rightarrow$ Literal\DUrole{p}{{[}}0\DUrole{p}{{]}}}}
+105:\phantomsection\label{\detokenize{index:mod.foo}}\pysiglinewithargsret{\sphinxcode{\sphinxupquote{mod.}}\sphinxbfcode{\sphinxupquote{foo}}}{\emph{\DUrole{n}{x}\DUrole{p}{:} \DUrole{n}{Literal\DUrole{p}{{[}}True\DUrole{p}{{]}}}}}{{ $\rightarrow$ int}}\pysiglinewithargsret{\sphinxcode{\sphinxupquote{mod.}}\sphinxbfcode{\sphinxupquote{foo}}}{\emph{\DUrole{n}{x}\DUrole{p}{:} \DUrole{n}{Literal\DUrole{p}{{[}}False\DUrole{p}{{]}}}}}{{ $\rightarrow$ str}}

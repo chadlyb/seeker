@@ -1,0 +1,30 @@
+
+    raise TypeError('expecting str data, not bytes')
+  File "/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/docutils/nodes.py", line 416, in __new__
+A bug report can be filed in the tracker at <https://github.com/sphinx-doc/sphinx/issues>. Thanks!
+Exception occurred:
+Please also report this if it was a user error, so that a better error message can be provided next time.
+The full traceback has been saved in /tmp/sphinx-err-oid82mzx.log, if you want to report the issue to the developers.
+TypeError: expecting str data, not bytes
+Traceback (most recent call last):
+  File "/rv/s9602show.py", line 2, in <module>
+    s = open('out/index.html').read()
+FileNotFoundError: [Errno 2] No such file or directory: 'out/index.html'
+--- builder text
+Exception occurred:
+    raise TypeError('expecting str data, not bytes')
+TypeError: expecting str data, not bytes
+--- builder latex
+Exception occurred:
+    raise TypeError('expecting str data, not bytes')
+TypeError: expecting str data, not bytes
+--- builder man
+Exception occurred:
+    raise TypeError('expecting str data, not bytes')
+TypeError: expecting str data, not bytes
+--- builder texinfo
+Exception occurred:
+    raise TypeError('expecting str data, not bytes')
+TypeError: expecting str data, not bytes
+grep: outtext/index.txt: No such file or directory
+grep: outlatex/*.tex: No such file or directory

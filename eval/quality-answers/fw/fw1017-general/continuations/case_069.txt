@@ -1,0 +1,5 @@
+# PR Review Checklist: Memory Lifetimes
+
+## Ownership & Transfer
+- [ ] Every allocation has a clearly identified owner
+- [ ] Ownership transfers (`std

@@ -1,0 +1,5 @@
+speed  ctx~1000   prompt=881    ttft=  1.37s prefill=    643 tok/s  out=104  (reasoning ~0) decode= 44.2 tok/s
+speed  ctx~8000   prompt=7403   ttft=  7.59s prefill=    975 tok/s  out=120  (reasoning ~0) decode= 35.0 tok/s
+speed  ctx~32000  prompt=30468  ttft= 33.69s prefill=    904 tok/s  out=111  (reasoning ~0) decode= 33.6 tok/s
+tools  ok   (1.0s) get_weather({"city": "Lisbon"})
+json   FAIL (0.8s) 500 Internal Server Error: {"detail":"Generation failed: Structured response_format is not supported with speculative decoding."}

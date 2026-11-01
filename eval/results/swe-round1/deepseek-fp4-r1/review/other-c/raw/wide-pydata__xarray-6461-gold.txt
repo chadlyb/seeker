@@ -1,0 +1,8 @@
+
+=========================== short test summary info ============================
+ERROR xarray/tests/test_options.py
+ERROR xarray/tests/test_merge.py
+ERROR xarray/tests/test_dataarray.py
+ERROR xarray/tests/test_dataset.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 4 errors during collection !!!!!!!!!!!!!!!!!!!!
+4 errors in 1.40s

@@ -1,0 +1,5 @@
+# Why a Page Cache Makes a Second File Read Faster
+
+## The Basic Mechanism
+
+When you read a file, the kernel doesn't fetch data one byte at

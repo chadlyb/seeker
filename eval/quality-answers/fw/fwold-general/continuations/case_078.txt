@@ -1,0 +1,1 @@
+L'errore di quantizzazione colpisce più gli esperti rari perché la quantizzazione comprime/riduce la precisione dei parametri del

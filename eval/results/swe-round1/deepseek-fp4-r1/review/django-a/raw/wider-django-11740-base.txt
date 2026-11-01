@@ -1,0 +1,7 @@
+### django-11740 mode=base hidden=1 py=Python 3.6.13 :: Anaconda, Inc. head=865203abc4
+ M tests/migrations/test_autodetector.py
+System check identified no issues (0 silenced).
+FAIL: test_alter_field_to_fk_dependency_other_app (migrations.test_autodetector.AutodetectorTests)
+AssertionError: Migration dependencies mismatch for otherapp.auto_1 (expected [('testapp', '__first__')]):
+Ran 582 tests in 0.812s
+FAILED (failures=1)

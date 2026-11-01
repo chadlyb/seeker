@@ -1,0 +1,1 @@
+Speculative decoding preserves exact greedy output by **verifying** every token drafted by a faster proposal model against the target model's own greedy choice, and only accepting

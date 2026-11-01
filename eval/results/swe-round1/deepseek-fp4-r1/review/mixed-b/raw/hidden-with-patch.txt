@@ -1,0 +1,12 @@
+Applied patch django/utils/formats.py cleanly.
+OK (skipped=74)
+Ran 686 tests in 0.248s
+Applied patch django/db/backends/postgresql/client.py cleanly.
+OK (skipped=5)
+Ran 26 tests in 0.031s
+Applied patch django/apps/registry.py cleanly.
+OK
+Ran 44 tests in 0.019s
+Applied patch django/db/models/sql/query.py cleanly.
+OK (skipped=9, expected failures=2)
+Ran 875 tests in 0.725s

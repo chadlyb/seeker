@@ -1,0 +1,6 @@
+```json
+{
+  "type": "object",
+  "properties": {
+    "name": { "type": "string" },
+    "arguments":

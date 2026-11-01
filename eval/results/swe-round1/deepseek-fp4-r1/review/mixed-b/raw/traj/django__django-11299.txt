@@ -1,0 +1,339 @@
+
+##### 2 user
+<pr_description>
+Consider the following PR description:
+CheckConstraint with OR operator generates incorrect SQL on SQLite and Oracle.
+Description
+	 
+		(last modified by Michael Spallino)
+	 
+Django is incorrectly including the fully qualified field name(e.g. “my_table”.”my_field”) in part of the check constraint. This only appears to happen when there is a combination of OR and AND clauses in the CheckConstraint.
+Including the fully qualified field name fails the migration because when we drop the old table and swap the name of the staging table in place, the constraint fails with a malformed schema exception (on sqlite) saying that the field doesn’t exist on the table. It appears that this has to do with the AND clause items using Col while the OR clause uses SimpleCol. Here is an example of this behavior:
+class TestConstraint(models.Model):
+	field_1 = models.IntegerField(blank=True, null=True)
+	flag = models.BooleanField(blank=False, null=False)
+	class Meta:
+		constraints = [
+			models.CheckConstraint(check=models.Q(flag__exact=True, field_1__isnull=False) |
+										 models.Q(flag__exact=False,),
+								 name='field_1_has_value_if_flag_set'),
+		]
+class Migration(migrations.Migration):
+	dependencies = [
+		('app', '0001_initial'),
+	]
+	operations = [
+		migrations.CreateModel(
+			name='TestConstraint',
+			fields=[
+				('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+				('field_1', models.IntegerField(blank=True, null=True)), ...[cut 6031]
+
+##### 3 assistant
+
+[call] {"command": "cd /testbed && git log --oneline -3 && grep -rn \"SimpleCol\" django/db/models/ | head -30"}
+
+##### 4 tool
+<returncode>0</returncode>
+<output>
+862fa64a88 SWE-bench
+6866c91b63 Fixed #30418 -- Added --skip-checks management command option.
+eb16c7260e Fixed #20629 -- Rephrased custom user models admonition.
+django/db/models/expressions.py:742:class SimpleCol(Expression):
+django/db/models/sql/query.py:26:    BaseExpression, Col, F, OuterRef, Ref, SimpleCol,
+django/db/models/sql/query.py:73:        return SimpleCol(target, field)
+</output>
+
+##### 5 assistant
+
+[call] {"command": "cd /testbed && grep -rn \"SimpleCol\\|def _get_col\\|def get_group_by_cols\\|def get_refs\" django/db/models/expressions.py | head -20 && sed -n 700,780p django/db/models/expressions.py"}
+
+##### 6 tool
+<returncode>0</returncode>
+<output>
+331:    def get_group_by_cols(self, alias=None):
+664:    def get_group_by_cols(self, alias=None):
+689:    def get_group_by_cols(self, alias=None):
+732:    def get_group_by_cols(self, alias=None):
+742:class SimpleCol(Expression):
+764:    def get_group_by_cols(self, alias=None):
+805:    def get_group_by_cols(self, alias=None):
+900:    def get_group_by_cols(self, alias=None):
+1025:    def get_group_by_cols(self, alias=None):
+1118:    def get_group_by_cols(self, alias=None):
+1228:    def get_group_by_cols(self, alias=None):
+1264:    def get_group_by_cols(self, alias=None):
+
+class Random(Expression):
+    output_field = fields.FloatField()
+
+    def __repr__(self):
+        return "Random()"
+
+    def as_sql(self, compiler, connection):
+        return connection.ops.random_function_sql(), []
+
+
+class Col(Expression):
+
+    contains_column_references = True
+
+    def __init__(self, alias, target, output_field=None):
+        if output_field is None:
+            output_field = target
+        super().__init__(output_field=output_field)
+        self.alias, self.target = alias, target
+
+    def __repr__(self):
+        return "{}({}, {})".format(
+            self.__class__.__name__, self.alias, self.target)
+
+    def as_sql(self, compiler, connection):
+        qn = compiler.quote_name_unless_alias
+        return "%s.%s" % (qn(self.alias), qn(self.target.column)), []
+
+    def relabeled_clone(self, relabels):
+        return self.__class__(relabels.get(self.alias, ...[cut 1633]
+
+##### 7 assistant
+
+[call] {"command": "cd /testbed && sed -n 1,100p django/db/models/sql/query.py"}
+
+##### 8 tool
+<returncode>0</returncode>
+<output>
+"""
+Create SQL statements for QuerySets.
+
+The code in here encapsulates all of the SQL construction so that QuerySets
+themselves do not have to (and could be backed by things other than SQL
+databases). The abstraction barrier only works one way: this module has to know
+all about the internals of models in order to get the information it needs.
+"""
+import difflib
+import functools
+import inspect
+import sys
+import warnings
+from collections import Counter, namedtuple
+from collections.abc import Iterator, Mapping
+from itertools import chain, count, product
+from string import ascii_uppercase
+
+from django.core.exceptions import (
+    EmptyResultSet, FieldDoesNotExist, FieldError,
+)
+from django.db import DEFAULT_DB_ALIAS, NotSupportedError, connections
+from django.db.models.aggregates import Count
+from django.db.models.constants import LOOKUP_SEP
+from django.db.models.expressions import (
+    BaseExpression, Col, F, OuterRef, Ref, SimpleCol,
+)
+from django.db.models.fields import Field
+from django.db.models.fields.related_lookups import MultiColSource
+from django.db.models.lookups import Lookup
+from django.db.models.query_utils import (
+    Q, check_rel_lookup_compatibility, refs_expression,
+)
+from django.db.models.sql.constants import (
+    INNER, LOUTER, ORDER_DIR, ORDER_PATTERN, SINGLE,
+)
+from django.db.models.sql.datastructures import (
+    BaseTable, Empty, Join, MultiJoin,
+)
+from django.db.models.sql.where import (
+    AND, OR, ExtraWhere, Not ...[cut 1556]
+
+##### 9 assistant
+
+[call] {"command": "cd /testbed && grep -n \"simple_col\\|def build_where\\|def build_filter\\b\\|def solve_lookup_type\\|def names_to_path\\|def resolve_lookup_value\\|def build_lookup\\|def _add_q\\|def check_related_objects\\|def split_exclude\" django/db/models/sql/query.py"}
+
+##### 10 tool
+<returncode>0</returncode>
+<output>
+71:def _get_col(target, field, alias, simple_col):
+72:    if simple_col:
+1049:    def resolve_lookup_value(self, value, can_reuse, allow_joins, simple_col):
+1053:                kwargs['simple_col'] = simple_col
+1063:                            simple_col=simple_col,
+1069:    def solve_lookup_type(self, lookup):
+1098:    def check_related_objects(self, field, value, opts):
+1118:    def build_lookup(self, lookups, lhs, rhs):
+1183:    def build_filter(self, filter_expr, branch_negated=False, current_negated=False,
+1185:                     reuse_with_filtered_relation=False, simple_col=False):
+1231:        value = self.resolve_lookup_value(value, can_reuse, allow_joins, simple_col)
+1274:                col = _get_col(targets[0], join_info.final_field, alias, simple_col)
+1278:            col = _get_col(targets[0], join_info.final_field, alias, simple_col)
+1300:                col = _get_col(targets[0], join_info.targets[0], alias, simple_col)
+1324:    def build_where(self, q_object):
+1325:        return self._add_q(q_object, used_aliases=set(), allow_joins=False, simple_col=True)[0]
+1327:    def _add_q(self, q_object, used_aliases, branch_negated=False,
+1329:               simple_col=False):
+1347:                    split_subq=split_subq, simple_col=simple_col,
+1390:    def names_to_path(self, names, opts, allow_many=True, fail_on_missing=False):
+1616:    def resolve_ref(self, name, allow_joins=True, reuse=None, summarize=False, simple_col=Fal ...[cut 182]
+
+##### 11 assistant
+
+[call] {"command": "cd /testbed && sed -n 1320,1395p django/db/models/sql/query.py"}
+
+##### 12 tool
+<returncode>0</returncode>
+<output>
+        if clause:
+            self.where.add(clause, AND)
+        self.demote_joins(existing_inner)
+
+    def build_where(self, q_object):
+        return self._add_q(q_object, used_aliases=set(), allow_joins=False, simple_col=True)[0]
+
+    def _add_q(self, q_object, used_aliases, branch_negated=False,
+               current_negated=False, allow_joins=True, split_subq=True,
+               simple_col=False):
+        """Add a Q-object to the current filter."""
+        connector = q_object.connector
+        current_negated = current_negated ^ q_object.negated
+        branch_negated = branch_negated or q_object.negated
+        target_clause = self.where_class(connector=connector,
+                                         negated=q_object.negated)
+        joinpromoter = JoinPromoter(q_object.connector, len(q_object.children), current_negated)
+        for child in q_object.children:
+            if isinstance(child, Node):
+                child_clause, needed_inner = self._add_q(
+                    child, used_aliases, branch_negated,
+                    current_negated, allow_joins, split_subq)
+                joinpromoter.add_votes(needed_inner)
+            else:
+                child_clause, needed_inner = self.build_filter(
+                    child, can_reuse=used_aliases, branch_negated=branch_negated,
+                    current_negated=current_negated, allow_joins=allow_joins,
+                    split_subq=split_subq, simple_col=simple_col ...[cut 2393]
+
+##### 13 assistant
+
+[call] {"command": "cd /testbed && cat > /tmp/repro.py <<'EOF'\nimport django\nfrom django.conf import settings\nsettings.configure(DEBUG=True, DATABASES={'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory:'}}, INSTALLED_APPS=['django.contrib.contenttypes','django.contrib.auth','reproapp'])\ndjango.setup()\nfrom django.db import models, connection\nfrom django.db.models import Q\napp_label='contenttypes'\nclass TestConstraint(models.Model):\n    field_1 = models.IntegerField(blank=True, null=True)\n    flag = models.BooleanField(blank=False, null=False)\n    class Meta:\n        app_label = app_label\n        constraints = [\n            models.CheckConstraint(check=Q(flag__exact=True, field_1__isnull=False) | Q(flag__exact=False,), name='field_1_has_value_if_flag_set'),\n        ]\nwith connection.schema_editor(collect_sql=True) as editor:\n    editor.create_model(TestConstraint)\n    for s in editor.collected_sql:\n        print(s)\nEOF\npython /tmp/repro.py"}
+
+##### 14 tool
+<returncode>1</returncode>
+<output>
+Traceback (most recent call last):
+  File "/tmp/repro.py", line 4, in <module>
+    django.setup()
+  File "/testbed/django/__init__.py", line 24, in setup
+    apps.populate(settings.INSTALLED_APPS)
+  File "/testbed/django/apps/registry.py", line 91, in populate
+    app_config = AppConfig.create(entry)
+  File "/testbed/django/apps/config.py", line 90, in create
+    module = import_module(entry)
+  File "/opt/miniconda3/envs/testbed/lib/python3.6/importlib/__init__.py", line 126, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+  File "<frozen importlib._bootstrap>", line 994, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 971, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 953, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'reproapp'
+</output>
+
+##### 15 assistant
+
+[call] {"command": "cd /testbed && sed -i \"s/,'reproapp'//\" /tmp/repro.py && python /tmp/repro.py"}
+
+##### 16 tool
+<returncode>0</returncode>
+<output>
+CREATE TABLE "contenttypes_testconstraint" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "field_1" integer NULL, "flag" bool NOT NULL, CONSTRAINT "field_1_has_value_if_flag_set" CHECK ((("contenttypes_testconstraint"."field_1" IS NOT NULL AND "contenttypes_testconstraint"."flag" = 1) OR "flag" = 0)));
+</output>
+
+##### 17 assistant
+Reproduced. Now fix the recursive call to pass `simple_col`.
+[call] {"command": "cd /testbed && python - <<'EOF'\nimport re\np='django/db/models/sql/query.py'\ns=open(p).read()\ns=s.replace(\"\"\"                child_clause, needed_inner = self._add_q(\n                    child, used_aliases, branch_negated,\n                    current_negated, allow_joins, split_subq)\"\"\",\"\"\"                child_clause, needed_inner = self._add_q(\n                    child, used_aliases, branch_negated,\n                    current_negated, allow_joins, split_subq, simple_col)\"\"\")\nopen(p,'w').write(s)\nEOF\npython /tmp/repro.py"}
+
+##### 18 tool
+<returncode>0</returncode>
+<output>
+CREATE TABLE "contenttypes_testconstraint" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "field_1" integer NULL, "flag" bool NOT NULL, CONSTRAINT "field_1_has_value_if_flag_set" CHECK ((("field_1" IS NOT NULL AND "flag" = 1) OR "flag" = 0)));
+</output>
+
+##### 19 assistant
+Fixed. Let me run relevant tests and check other code paths.
+[call] {"command": "cd /testbed && grep -n \"_add_q(\" django/db/models/sql/query.py && python tests/runtests.py constraints queries -v1 2>&1 | tail -20"}
+
+##### 20 tool
+<returncode>0</returncode>
+<output>
+1309:        A preprocessor for the internal _add_q(). Responsible for doing final
+1319:        clause, _ = self._add_q(q_object, self.used_aliases)
+1325:        return self._add_q(q_object, used_aliases=set(), allow_joins=False, simple_col=True)[0]
+1327:    def _add_q(self, q_object, used_aliases, branch_negated=False,
+1339:                child_clause, needed_inner = self._add_q(
+Cloning test database for alias 'default'...
+Cloning test database for alias 'default'...
+s.....................sss..................s................s......x......................x.......................................................s.............s..........s..................................................................................................................................................................................................................
+----------------------------------------------------------------------
+Ran 382 tests in 0.218s
+
+OK (skipped=9, expected failures=2)
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'defaul ...[cut 159]
+
+##### 21 assistant
+Running the full suite would be broad; let me at least run model_options and related where tests, then create the patch.
+[call] {"command": "cd /testbed && python tests/runtests.py model_options expressions lookup -v1 2>&1 | grep -E \"^(Ran|OK|FAILED|ERROR)\" | head"}
+
+##### 22 tool
+<returncode>0</returncode>
+<output>
+Ran 182 tests in 0.114s
+OK (skipped=4)
+</output>
+
+##### 23 assistant
+
+[call] {"command": "cd /testbed && git diff -- django/db/models/sql/query.py > patch.txt && cat patch.txt"}
+
+##### 24 tool
+<returncode>0</returncode>
+<output>
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index b99f03cd88..d69c24419b 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1338,7 +1338,7 @@ class Query(BaseExpression):
+             if isinstance(child, Node):
+                 child_clause, needed_inner = self._add_q(
+                     child, used_aliases, branch_negated,
+-                    current_negated, allow_joins, split_subq)
++                    current_negated, allow_joins, split_subq, simple_col)
+                 joinpromoter.add_votes(needed_inner)
+             else:
+                 child_clause, needed_inner = self.build_filter(
+</output>
+
+##### 25 assistant
+The fix passes `simple_col` into the recursive `_add_q()` call for nested `Q`/`Node` children, so check constraints don't get qualified table aliases.
+[call] {"command": "cd /testbed && echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt"}
+
+##### 26 exit
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index b99f03cd88..d69c24419b 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1338,7 +1338,7 @@ class Query(BaseExpression):
+             if isinstance(child, Node):
+                 child_clause, needed_inner = self._add_q(
+                     child, used_aliases, branch_negated,
+-                    current_negated, allow_joins, split_subq)
++                    current_negated, allow_joins, split_subq, simple_col)
+                 joinpromoter.add_votes(needed_inner)
+             else:
+                 child_clause, needed_inner = self.build_filter(
+
+
+##### info exit=Submitted stats={"api_calls":12,"instance_cost":0}

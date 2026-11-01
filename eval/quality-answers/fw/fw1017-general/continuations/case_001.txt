@@ -1,0 +1,4 @@
+# Design: TCP Echo Server for Slow Clients
+
+## Goals
+Echo back data received from clients without letting slow readers/writers block the server or consume unb

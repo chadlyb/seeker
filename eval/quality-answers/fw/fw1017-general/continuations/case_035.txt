@@ -1,0 +1,5 @@
+# Ring Buffer: funzionamento e prevenzione delle sovrascritture
+
+## Cos'è un ring buffer
+
+Un **ring buffer** (o

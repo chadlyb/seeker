@@ -1,0 +1,3 @@
+# Confrontare due quantizzazioni senza fidarsi di una sola risposta
+
+Quando si confrontano due versioni quantizzate dello stesso modello (es

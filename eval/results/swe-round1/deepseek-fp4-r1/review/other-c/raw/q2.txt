@@ -1,0 +1,30 @@
+W pydata__xarray-6461 base
+W pydata__xarray-6461 model
+W pydata__xarray-6461 gold
+W pytest-dev__pytest-7490 base
+W pytest-dev__pytest-7490 model
+W pytest-dev__pytest-7490 gold
+W pytest-dev__pytest-10081 base
+W pytest-dev__pytest-10081 model
+W pytest-dev__pytest-10081 gold
+B matplotlib__matplotlib-25311 base m.sh
+B pydata__xarray-6461 base x.sh
+B pytest-dev__pytest-10081 base pt10081.sh
+B pytest-dev__pytest-7490 base pt7490.sh
+B sphinx-doc__sphinx-8621 base s8621.sh
+B sphinx-doc__sphinx-9602 base s9602.sh
+B sympy__sympy-12096 base sym.sh
+B matplotlib__matplotlib-25311 model m.sh
+B pydata__xarray-6461 model x.sh
+B pytest-dev__pytest-10081 model pt10081.sh
+B pytest-dev__pytest-7490 model pt7490.sh
+B sphinx-doc__sphinx-8621 model s8621.sh
+B sphinx-doc__sphinx-9602 model s9602.sh
+B sympy__sympy-12096 model sym.sh
+B matplotlib__matplotlib-25311 gold m.sh
+B pydata__xarray-6461 gold x.sh
+B pytest-dev__pytest-10081 gold pt10081.sh
+B pytest-dev__pytest-7490 gold pt7490.sh
+B sphinx-doc__sphinx-8621 gold s8621.sh
+B sphinx-doc__sphinx-9602 gold s9602.sh
+B sympy__sympy-12096 gold sym.sh

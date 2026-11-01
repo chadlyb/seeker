@@ -1,0 +1,1 @@
+Checksums catch accidental corruption because they condense a block of data into a short fixed value that depends on every bit of the input, so even a tiny

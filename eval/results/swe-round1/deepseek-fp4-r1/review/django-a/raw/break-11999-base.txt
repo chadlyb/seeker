@@ -1,0 +1,8 @@
+### django-11999 mode=base hidden=0 py=Python 3.6.13 :: Anaconda, Inc. head=8ed1a64c74
+--- script t11999.py
+A override (expect something): 'foo'
+B abstract parent, child adds choice C (expect output3): 'output3'
+B2 value A (expect output1): 'output1'
+C child relabels A (expect child): 'child'
+D plain mixin override (expect mixin): 'x'
+E abstract parent override, inherited field (expect custom:x): 'x'

@@ -1,0 +1,1 @@
+Speculative decoding preserves exact greedy output by using a **verify-then-accept** procedure that guarantees the final sequence is identical to what the target model would have

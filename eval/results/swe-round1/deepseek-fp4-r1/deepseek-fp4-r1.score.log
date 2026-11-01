@@ -1,0 +1,9 @@
+Instances submitted: 20
+Instances completed: 20
+Instances resolved: 17
+Instances unresolved: 3
+Instances with likely infrastructure failures: 0
+Instances with empty patches: 0
+Instances with errors: 0
+resolved: ['astropy__astropy-13453', 'django__django-11299', 'django__django-11740', 'django__django-11999', 'django__django-14787', 'django__django-15022', 'django__django-15161', 'django__django-15741', 'django__django-15851', 'django__django-17029', 'matplotlib__matplotlib-25311', 'psf__requests-6028', 'pydata__xarray-6461', 'pytest-dev__pytest-10081', 'pytest-dev__pytest-7490', 'sphinx-doc__sphinx-8621', 'sympy__sympy-12096']
+unresolved: ['django__django-13112', 'django__django-13512', 'sphinx-doc__sphinx-9602']

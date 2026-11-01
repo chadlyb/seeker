@@ -1,0 +1,3 @@
+# Il ruolo del router in un Mixture-of-Experts (MoE)
+
+Il **router** (chiamato anche *gating network*) è il

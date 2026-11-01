@@ -1,0 +1,3 @@
+# Come confrontare due quantizzazioni senza fidarsi di una sola risposta
+
+Per confrontare due quantizzazioni (es. INT8 vs FP16

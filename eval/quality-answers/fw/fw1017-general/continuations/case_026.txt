@@ -1,0 +1,3 @@
+# Testing Plan: Long-Context Prompt Chunking
+
+**Goal:** Verify that chunking produces faithful, coherent outputs for inputs exceeding the model's effective context

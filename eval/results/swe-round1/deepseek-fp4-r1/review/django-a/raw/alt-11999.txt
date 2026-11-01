@@ -1,0 +1,10 @@
+-        if self.choices is not None:
++        if self.choices is not None and 'get_%s_display' % self.name not in cls.__dict__:
+A override (expect something): 'something'
+B abstract parent, child adds choice C (expect output3): 'output3'
+B2 value A (expect output1): 'output1'
+C child relabels A (expect child): 'child'
+D plain mixin override (expect mixin): 'x'
+E abstract parent override, inherited field (expect custom:x): 'x'
+Ran 525 tests in 0.311s
+OK (skipped=2)

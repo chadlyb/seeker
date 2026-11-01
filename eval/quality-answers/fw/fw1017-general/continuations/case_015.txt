@@ -1,0 +1,6 @@
+# Pseudocodice: Inserimento in un Heap Binario
+
+## Versione Generale (Min-Heap)
+
+```
+funzione INSERISCI

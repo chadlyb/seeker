@@ -1,0 +1,6 @@
+# Funzione C per limitare un intero a un intervallo
+
+```c
+#include <stdio.h>
+
+int clamp(int valore, int minimo,

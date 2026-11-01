@@ -1,0 +1,11 @@
+........................................................................ [ 28%]
+................s....................................................... [ 57%]
+........................................................................ [ 86%]
+..............F..................                                        [100%]
+=========================== short test summary info ============================
+FAILED xarray/tests/test_computation.py::test_where_attrs - IndexError: list ...
+ERROR xarray/tests/test_options.py
+ERROR xarray/tests/test_merge.py
+ERROR xarray/tests/test_dataarray.py
+ERROR xarray/tests/test_dataset.py
+1 failed, 247 passed, 1 skipped, 4 errors in 4.04s

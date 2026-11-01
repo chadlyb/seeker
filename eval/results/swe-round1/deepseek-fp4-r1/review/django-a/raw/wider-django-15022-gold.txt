@@ -1,0 +1,7 @@
+### django-15022 mode=gold hidden=1 py=Python 3.9.20 head=a8af90ea59
+ M django/contrib/admin/options.py
+ M tests/admin_changelist/admin.py
+ M tests/admin_changelist/tests.py
+System check identified no issues (1 silenced).
+Ran 742 tests in 4.802s
+OK (skipped=32)

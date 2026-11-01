@@ -1,0 +1,38 @@
+schema_version = "1.1"
+artifacts = []
+
+[task]
+name = "custom-go/heatcache"
+description = "Implement a bounded cache with an invented eviction policy (heat with insertion-order tie-break, pinning, global decay) and an O(log n) per-operation performance requirement."
+keywords = ["go", "data-structure", "cache", "heap", "performance"]
+[[task.authors]]
+name = "Claude (Fable)"
+
+[metadata]
+author_name = "Claude (Fable)"
+difficulty = "medium"
+category = "data-structure"
+tags = ["go", "cache", "priority-queue", "algorithms"]
+expert_time_estimate_min = 40.0
+junior_time_estimate_min = 150.0
+
+[verifier]
+timeout_sec = 600.0
+
+[agent]
+timeout_sec = 1800.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+allow_internet = false
+mcp_servers = []
+
+[verifier.env]
+
+[environment.env]
+
+[solution.env]

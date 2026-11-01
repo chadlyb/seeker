@@ -1,0 +1,150 @@
+tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/util/nodes.py:416: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    for toctreenode in tree.traverse(addnodes.toctree):
+
+tests/test_build_html.py::test_tocdepth_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_tocdepth_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_tocdepth_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+  /testbed/sphinx/util/nodes.py:434: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    for sectionnode in sof.traverse(nodes.section):
+
+tests/test_build_html.py::test_tocdepth_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_tocdepth_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+  /testbed/sphinx/builders/singlehtml.py:58: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    for refnode in tree.traverse(nodes.reference):
+
+tests/test_build_html.py::test_html_codeblock_linenos_style_inline
+  /testbed/tests/test_build_html.py:1600: DeprecationWarning: distutils Version classes are deprecated. Use packaging.version instead.
+    pygments_version = tuple(LooseVersion(pygments.__version__).version)
+
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/builders/latex/__init__.py:260: DeprecationWarning: The frontend.OptionParser class will be replaced by a subclass of argparse.ArgumentParser in Docutils 0.21 or later.
+    docsettings = OptionParser(
+
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/builders/latex/__init__.py:279: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    toctree = next(iter(doctree.traverse(addnodes.toctree)), None)
+
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/builders/latex/transforms.py:526: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    for node in self.document.traverse(matcher):  # type: addnodes.pending_xref
+
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/builders/latex/transforms.py:545: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    for node in self.document.traverse(addnodes.pending_xref):
+
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/builders/latex/transforms.py:571: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    for node in self.document.traverse(addnodes.start_of_file):
+
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/builders/latex/transforms.py:560: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    for node in self.document.traverse(matcher):  # type: nodes.container
+
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/builders/latex/transforms.py:353: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    footnotes = list(self.document.traverse(nodes.footnote))
+
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/builders/latex/transforms.py:506: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    for node in self.document.traverse(nodes.citation):
+
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/builders/latex/__init__.py:352: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    for pendingnode in largetree.traverse(addnodes.pending_xref):
+
+tests/test_transforms_post_transforms_code.py::test_trim_doctest_flags_latex
+  /testbed/sphinx/builders/latex/__init__.py:309: PendingDeprecationWarning: nodes.Node.traverse() is obsoleted by Node.findall().
+    for toctree in tree.traverse(addnodes.toctree):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_markup.py::test_inline[verify-:pep:`8`-<p><span class="target" id="index-0"></span><a class="pep reference external" href="http://www.python.org/dev/peps/pep-0008"><strong>PEP 8</strong></a></p>-\\index{Python Enhancement Proposals@\\spxentry{Python Enhancement Proposals}!PEP 8@\\spxentry{PEP 8}}\\sphinxhref{http://www.python.org/dev/peps/pep-0008}{\\sphinxstylestrong{PEP 8}}]
+FAILED tests/test_markup.py::test_inline[verify-:pep:`8#id1`-<p><span class="target" id="index-0"></span><a class="pep reference external" href="http://www.python.org/dev/peps/pep-0008#id1"><strong>PEP 8#id1</strong></a></p>-\\index{Python Enhancement Proposals@\\spxentry{Python Enhancement Proposals}!PEP 8\\#id1@\\spxentry{PEP 8\\#id1}}\\sphinxhref{http://www.python.org/dev/peps/pep-0008\\#id1}{\\sphinxstylestrong{PEP 8\\#id1}}]
+FAILED tests/test_build_html.py::test_html_warnings - AssertionError: Warning...
+FAILED tests/test_build_html.py::test_html5_output[markup.html-expect65] - As...
+FAILED tests/test_build_html.py::test_html5_output[markup.html-expect79] - As...
+FAILED tests/test_build_html.py::test_html5_output[index.html-expect135] - As...
+FAILED tests/test_build_html.py::test_html5_output[index.html-expect136] - As...
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect158]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect159]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect160]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect161]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect162]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect163]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect164]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect165]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect166]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect167]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect168]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect169]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect170]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect171]
+FAILED tests/test_build_html.py::test_html5_output[footnote.html-expect172]
+FAILED tests/test_build_html.py::test_numfig_without_numbered_toctree[index.html-expect0]
+FAILED tests/test_build_html.py::test_numfig_without_numbered_toctree[index.html-expect1]
+FAILED tests/test_build_html.py::test_numfig_without_numbered_toctree[foo.html-expect16]
+FAILED tests/test_build_html.py::test_numfig_without_numbered_toctree[foo.html-expect17]
+FAILED tests/test_build_html.py::test_numfig_without_numbered_toctree[foo.html-expect18]
+FAILED tests/test_build_html.py::test_numfig_without_numbered_toctree[foo.html-expect19]
+FAILED tests/test_build_html.py::test_numfig_without_numbered_toctree[bar.html-expect28]
+FAILED tests/test_build_html.py::test_numfig_without_numbered_toctree[bar.html-expect29]
+FAILED tests/test_build_html.py::test_numfig_without_numbered_toctree[bar.html-expect30]
+FAILED tests/test_build_html.py::test_numfig_without_numbered_toctree[baz.html-expect37]
+FAILED tests/test_build_html.py::test_numfig_with_numbered_toctree[index.html-expect0]
+FAILED tests/test_build_html.py::test_numfig_with_numbered_toctree[index.html-expect1]
+FAILED tests/test_build_html.py::test_numfig_with_numbered_toctree[foo.html-expect16]
+FAILED tests/test_build_html.py::test_numfig_with_numbered_toctree[foo.html-expect17]
+FAILED tests/test_build_html.py::test_numfig_with_numbered_toctree[foo.html-expect18]
+FAILED tests/test_build_html.py::test_numfig_with_numbered_toctree[foo.html-expect19]
+FAILED tests/test_build_html.py::test_numfig_with_numbered_toctree[bar.html-expect28]
+FAILED tests/test_build_html.py::test_numfig_with_numbered_toctree[bar.html-expect29]
+FAILED tests/test_build_html.py::test_numfig_with_numbered_toctree[bar.html-expect30]
+FAILED tests/test_build_html.py::test_numfig_with_numbered_toctree[baz.html-expect37]
+FAILED tests/test_build_html.py::test_numfig_with_prefix[index.html-expect0]
+FAILED tests/test_build_html.py::test_numfig_with_prefix[index.html-expect1]
+FAILED tests/test_build_html.py::test_numfig_with_prefix[foo.html-expect16]
+FAILED tests/test_build_html.py::test_numfig_with_prefix[foo.html-expect17]
+FAILED tests/test_build_html.py::test_numfig_with_prefix[foo.html-expect18]
+FAILED tests/test_build_html.py::test_numfig_with_prefix[foo.html-expect19]
+FAILED tests/test_build_html.py::test_numfig_with_prefix[bar.html-expect28]
+FAILED tests/test_build_html.py::test_numfig_with_prefix[bar.html-expect29]
+FAILED tests/test_build_html.py::test_numfig_with_prefix[bar.html-expect30]
+FAILED tests/test_build_html.py::test_numfig_with_prefix[baz.html-expect37]
+FAILED tests/test_build_html.py::test_numfig_with_secnum_depth[index.html-expect0]
+FAILED tests/test_build_html.py::test_numfig_with_secnum_depth[index.html-expect1]
+FAILED tests/test_build_html.py::test_numfig_with_secnum_depth[foo.html-expect16]
+FAILED tests/test_build_html.py::test_numfig_with_secnum_depth[foo.html-expect17]
+FAILED tests/test_build_html.py::test_numfig_with_secnum_depth[foo.html-expect18]
+FAILED tests/test_build_html.py::test_numfig_with_secnum_depth[foo.html-expect19]
+FAILED tests/test_build_html.py::test_numfig_with_secnum_depth[bar.html-expect28]
+FAILED tests/test_build_html.py::test_numfig_with_secnum_depth[bar.html-expect29]
+FAILED tests/test_build_html.py::test_numfig_with_secnum_depth[bar.html-expect30]
+FAILED tests/test_build_html.py::test_numfig_with_secnum_depth[baz.html-expect37]
+FAILED tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect0]
+FAILED tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect1]
+FAILED tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect16]
+FAILED tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect17]
+FAILED tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect18]
+FAILED tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect19]
+FAILED tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect28]
+FAILED tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect29]
+FAILED tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect30]
+FAILED tests/test_build_html.py::test_numfig_with_singlehtml[index.html-expect37]
+FAILED tests/test_build_html.py::test_enumerable_node[index.html-expect0] - A...
+FAILED tests/test_build_html.py::test_enumerable_node[index.html-expect1] - A...
+FAILED tests/test_build_html.py::test_enumerable_node[index.html-expect2] - A...
+FAILED tests/test_build_html.py::test_html_anchor_for_figure - assert '<p cla...
+FAILED tests/test_build_html.py::test_html_scaled_image_link - assert None
+FAILED tests/test_build_html.py::test_html_codeblock_linenos_style_table - as...
+78 failed, 476 passed, 16743 warnings in 9.91s

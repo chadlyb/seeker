@@ -1,0 +1,222 @@
+2026-11-01 11:41:25,183 - INFO - Creating container for sphinx-doc__sphinx-9602...
+2026-11-01 11:41:25,209 - INFO - Container for sphinx-doc__sphinx-9602 created: 88e1746bc6d44f47a886b0b4a05818d6e5be2288ababb37b6ac52a45c307a61e
+2026-11-01 11:41:25,296 - INFO - Container for sphinx-doc__sphinx-9602 started: 88e1746bc6d44f47a886b0b4a05818d6e5be2288ababb37b6ac52a45c307a61e
+2026-11-01 11:41:25,296 - INFO - Intermediate patch for sphinx-doc__sphinx-9602 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/sphinx-doc__sphinx-9602/patch.diff, now applying to container...
+2026-11-01 11:41:25,347 - INFO - >>>>> Applied Patch:
+Checking patch sphinx/domains/python.py...
+Applied patch sphinx/domains/python.py cleanly.
+
+2026-11-01 11:41:25,581 - INFO - Git diff before:
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+index 9875a9f4b..74dddda38 100644
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -109,25 +109,34 @@ def type_to_xref(text: str, env: BuildEnvironment = None) -> addnodes.pending_xr
+ 
+ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Node]:
+     """Parse type annotation."""
+-    def unparse(node: ast.AST) -> List[Node]:
++    def unparse(node: ast.AST, literal: bool = False) -> List[Node]:
+         if isinstance(node, ast.Attribute):
+             return [nodes.Text("%s.%s" % (unparse(node.value)[0], node.attr))]
+         elif isinstance(node, ast.BinOp):
+-            result: List[Node] = unparse(node.left)
+-            result.extend(unparse(node.op))
+-            result.extend(unparse(node.right))
++            result: List[Node] = unparse(node.left, literal)
++            result.extend(unparse(node.op, literal))
++            result.extend(unparse(node.right, literal))
+             return result
+         elif isinstance(node, ast.BitOr):
+             return [nodes.Text(' '), addnodes.desc_sig_punctuation('', '|'), nodes.Text(' ')]
+         elif isinstance(node, ast.Constant):  # type: ignore
+             if node.value is Ellipsis:
+                 return [addnodes.desc_sig_punctuation('', "...")]
++            elif isinstance(node.value, bool):
++                return [addnodes.desc_sig_keyword('', repr(node.value))]
++            elif isinstance(node.value, int):
++                return [addnodes.desc_sig_literal_number('', repr(node.value))]
++            elif isinstance(node.value, str):
++                return [addnodes.desc_sig_literal_string('', repr(node.value))]
++            elif literal:
++                # any other literal value (e.g. None, bytes, float)
++                return [addnodes.desc_sig_literal_string('', repr(node.value))]
+             else:
+-                return [nodes.Text(node.value)]
++                return [nodes.Text(repr(node.value))]
+         elif isinstance(node, ast.Expr):
+-            return unparse(node.value)
++            return unparse(node.value, literal)
+         elif isinstance(node, ast.Index):
+-            return unparse(node.value)
++            return unparse(node.value, literal)
+         elif isinstance(node, ast.List):
+             result = [addnodes.desc_sig_punctuation('', '[')]
+             if node.elts:
+@@ -135,7 +144,7 @@ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Nod
+                 # last element of result if the for-loop was run at least
+                 # once
+                 for elem in node.elts:
+-                    result.extend(unparse(elem))
++                    result.extend(unparse(elem, literal))
+                     result.append(addnodes.desc_sig_punctuation('', ', '))
+                 result.pop()
+             result.append(addnodes.desc_sig_punctuation('', ']'))
+@@ -145,16 +154,23 @@ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Nod
+         elif isinstance(node, ast.Name):
+             return [nodes.Text(node.id)]
+         elif isinstance(node, ast.Subscript):
+-            result = unparse(node.value)
+-            result.append(addnodes.desc_sig_punctuation('', '['))
+-            result.extend(unparse(node.slice))
+-            result.append(addnodes.desc_sig_punctuation('', ']'))
+-            return result
++            if _is_literal_subscript(node):
++                result = unparse(node.value)
++                result.append(addnodes.desc_sig_punctuation('', '['))
++                result.extend(unparse(node.slice, literal=True))
++                result.append(addnodes.desc_sig_punctuation('', ']'))
++                return result
++            else:
++                result = unparse(node.value, literal)
++                result.append(addnodes.desc_sig_punctuation('', '['))
++                result.extend(unparse(node.slice, literal))
++                result.append(addnodes.desc_sig_punctuation('', ']'))
++                return result
+         elif isinstance(node, ast.Tuple):
+             if node.elts:
+                 result = []
+                 for elem in node.elts:
+-                    result.extend(unparse(elem))
++                    result.extend(unparse(elem, literal))
+                     result.append(addnodes.desc_sig_punctuation('', ', '))
+                 result.pop()
+             else:
+@@ -171,6 +187,15 @@ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Nod
+ 
+             raise SyntaxError  # unsupported syntax
+ 
++    def _is_literal_subscript(node: ast.Subscript) -> bool:
++        # Determine whether the subscript is a typing.Literal[...]
++        value = node.value
++        if isinstance(value, ast.Name):
++            return value.id == 'Literal'
++        elif isinstance(value, ast.Attribute):
++            return value.attr == 'Literal'
++        return False
++
+     if env is None:
+         warnings.warn("The env parameter for _parse_annotation becomes required now.",
+                       RemovedInSphinx50Warning, stacklevel=2)
+2026-11-01 11:41:25,581 - INFO - Eval script for sphinx-doc__sphinx-9602 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/sphinx-doc__sphinx-9602/eval.sh; copying to container...
+2026-11-01 11:41:28,765 - INFO - Test runtime: 3.16 seconds
+2026-11-01 11:41:28,766 - INFO - Test output for sphinx-doc__sphinx-9602 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/sphinx-doc__sphinx-9602/test_output.txt
+2026-11-01 11:41:28,792 - INFO - Git diff after:
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+index 9875a9f4b..74dddda38 100644
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -109,25 +109,34 @@ def type_to_xref(text: str, env: BuildEnvironment = None) -> addnodes.pending_xr
+ 
+ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Node]:
+     """Parse type annotation."""
+-    def unparse(node: ast.AST) -> List[Node]:
++    def unparse(node: ast.AST, literal: bool = False) -> List[Node]:
+         if isinstance(node, ast.Attribute):
+             return [nodes.Text("%s.%s" % (unparse(node.value)[0], node.attr))]
+         elif isinstance(node, ast.BinOp):
+-            result: List[Node] = unparse(node.left)
+-            result.extend(unparse(node.op))
+-            result.extend(unparse(node.right))
++            result: List[Node] = unparse(node.left, literal)
++            result.extend(unparse(node.op, literal))
++            result.extend(unparse(node.right, literal))
+             return result
+         elif isinstance(node, ast.BitOr):
+             return [nodes.Text(' '), addnodes.desc_sig_punctuation('', '|'), nodes.Text(' ')]
+         elif isinstance(node, ast.Constant):  # type: ignore
+             if node.value is Ellipsis:
+                 return [addnodes.desc_sig_punctuation('', "...")]
++            elif isinstance(node.value, bool):
++                return [addnodes.desc_sig_keyword('', repr(node.value))]
++            elif isinstance(node.value, int):
++                return [addnodes.desc_sig_literal_number('', repr(node.value))]
++            elif isinstance(node.value, str):
++                return [addnodes.desc_sig_literal_string('', repr(node.value))]
++            elif literal:
++                # any other literal value (e.g. None, bytes, float)
++                return [addnodes.desc_sig_literal_string('', repr(node.value))]
+             else:
+-                return [nodes.Text(node.value)]
++                return [nodes.Text(repr(node.value))]
+         elif isinstance(node, ast.Expr):
+-            return unparse(node.value)
++            return unparse(node.value, literal)
+         elif isinstance(node, ast.Index):
+-            return unparse(node.value)
++            return unparse(node.value, literal)
+         elif isinstance(node, ast.List):
+             result = [addnodes.desc_sig_punctuation('', '[')]
+             if node.elts:
+@@ -135,7 +144,7 @@ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Nod
+                 # last element of result if the for-loop was run at least
+                 # once
+                 for elem in node.elts:
+-                    result.extend(unparse(elem))
++                    result.extend(unparse(elem, literal))
+                     result.append(addnodes.desc_sig_punctuation('', ', '))
+                 result.pop()
+             result.append(addnodes.desc_sig_punctuation('', ']'))
+@@ -145,16 +154,23 @@ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Nod
+         elif isinstance(node, ast.Name):
+             return [nodes.Text(node.id)]
+         elif isinstance(node, ast.Subscript):
+-            result = unparse(node.value)
+-            result.append(addnodes.desc_sig_punctuation('', '['))
+-            result.extend(unparse(node.slice))
+-            result.append(addnodes.desc_sig_punctuation('', ']'))
+-            return result
++            if _is_literal_subscript(node):
++                result = unparse(node.value)
++                result.append(addnodes.desc_sig_punctuation('', '['))
++                result.extend(unparse(node.slice, literal=True))
++                result.append(addnodes.desc_sig_punctuation('', ']'))
++                return result
++            else:
++                result = unparse(node.value, literal)
++                result.append(addnodes.desc_sig_punctuation('', '['))
++                result.extend(unparse(node.slice, literal))
++                result.append(addnodes.desc_sig_punctuation('', ']'))
++                return result
+         elif isinstance(node, ast.Tuple):
+             if node.elts:
+                 result = []
+                 for elem in node.elts:
+-                    result.extend(unparse(elem))
++                    result.extend(unparse(elem, literal))
+                     result.append(addnodes.desc_sig_punctuation('', ', '))
+                 result.pop()
+             else:
+@@ -171,6 +187,15 @@ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Nod
+ 
+             raise SyntaxError  # unsupported syntax
+ 
++    def _is_literal_subscript(node: ast.Subscript) -> bool:
++        # Determine whether the subscript is a typing.Literal[...]
++        value = node.value
++        if isinstance(value, ast.Name):
++            return value.id == 'Literal'
++        elif isinstance(value, ast.Attribute):
++            return value.attr == 'Literal'
++        return False
++
+     if env is None:
+         warnings.warn("The env parameter for _parse_annotation becomes required now.",
+                       RemovedInSphinx50Warning, stacklevel=2)
+2026-11-01 11:41:28,792 - INFO - Grading answer for sphinx-doc__sphinx-9602...
+2026-11-01 11:41:28,794 - INFO - report: {'sphinx-doc__sphinx-9602': {'patch_is_None': False, 'patch_exists': True, 'patch_successfully_applied': True, 'resolved': False, 'infra_failure': False, 'tests_status': {'FAIL_TO_PASS': {'success': [], 'failure': ['tests/test_domain_py.py::test_parse_annotation_Literal']}, 'PASS_TO_PASS': {'success': ['tests/test_domain_py.py::test_function_signatures', 'tests/test_domain_py.py::test_domain_py_xrefs', 'tests/test_domain_py.py::test_domain_py_xrefs_abbreviations', 'tests/test_domain_py.py::test_domain_py_objects', 'tests/test_domain_py.py::test_resolve_xref_for_properties', 'tests/test_domain_py.py::test_domain_py_find_obj', 'tests/test_domain_py.py::test_domain_py_canonical', 'tests/test_domain_py.py::test_get_full_qualified_name', 'tests/test_domain_py.py::test_parse_annotation', 'tests/test_domain_py.py::test_pyfunction_signature', 'tests/test_domain_py.py::test_pyfunction_signature_full', 'tests/test_domain_py.py::test_pyfunction_signature_full_py38', 'tests/test_domain_py.py::test_pyfunction_with_number_literals', 'tests/test_domain_py.py::test_pyfunction_with_union_type_operator', 'tests/test_domain_py.py::test_optional_pyfunction_signature', 'tests/test_domain_py.py::test_pyexception_signature', 'tests/test_domain_py.py::test_pydata_signature', 'tests/test_domain_py.py::test_pydata_signature_old', 'tests/test_domain_py.py::test_pydata_with_union_type_operator', 'tests/test_domain_py.py::test_pyobject_prefix', 'tests/test_domain_py.py::test_pydata', 'tests/test_domain_py.py::test_pyfunction', 'tests/test_domain_py.py::test_pyclass_options', 'tests/test_domain_py.py::test_pymethod_options', 'tests/test_domain_py.py::test_pyclassmethod', 'tests/test_domain_py.py::test_pystaticmethod', 'tests/test_domain_py.py::test_pyattribute', 'tests/test_domain_py.py::test_pyproperty', 'tests/test_domain_py.py::test_pydecorator_signature', 'tests/test_domain_py.py::test_pydecoratormethod_signature', 'tests/test_domain_py.py::test_canonical', 'tests/test_domain_py.py::test_canonical_definition_overrides', 'tests/test_domain_py.py::test_canonical_definition_skip', 'tests/test_domain_py.py::test_canonical_duplicated', 'tests/test_domain_py.py::test_info_field_list', 'tests/test_domain_py.py::test_info_field_list_piped_type', 'tests/test_domain_py.py::test_info_field_list_var', 'tests/test_domain_py.py::test_module_index', 'tests/test_domain_py.py::test_module_index_submodule', 'tests/test_domain_py.py::test_module_index_not_collapsed', 'tests/test_domain_py.py::test_modindex_common_prefix', 'tests/test_domain_py.py::test_noindexentry', 'tests/test_domain_py.py::test_python_python_use_unqualified_type_names', 'tests/test_domain_py.py::test_python_python_use_unqualified_type_names_disabled', 'tests/test_domain_py.py::test_warn_missing_reference'], 'failure': []}, 'FAIL_TO_FAIL': {'success': [], 'failure': []}, 'PASS_TO_FAIL': {'success': [], 'failure': []}}}}
+Result for sphinx-doc__sphinx-9602: resolved: False
+2026-11-01 11:41:28,794 - INFO - Attempting to stop container sweb.eval.sphinx-doc__sphinx-9602.deepseek-fp4-r1...
+2026-11-01 11:41:43,906 - INFO - Container sweb.eval.sphinx-doc__sphinx-9602.deepseek-fp4-r1 stopped successfully.
+2026-11-01 11:41:43,906 - INFO - Attempting to remove container sweb.eval.sphinx-doc__sphinx-9602.deepseek-fp4-r1...
+2026-11-01 11:41:43,930 - INFO - Container sweb.eval.sphinx-doc__sphinx-9602.deepseek-fp4-r1 removed successfully.

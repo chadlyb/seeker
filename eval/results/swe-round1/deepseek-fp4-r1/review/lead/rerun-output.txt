@@ -1,0 +1,41 @@
+===== django-15161: queryset_pickle
+--- base
+OK
+Ran 39 tests in 0.035s
+--- patch
+ERROR: test_pickle_boolean_expression_in_Q__queryset (queryset_pickle.tests.PickleabilityTestCase)
+ERROR: test_pickle_exists_kwargs_queryset_not_evaluated (queryset_pickle.tests.PickleabilityTestCase)
+ERROR: test_pickle_exists_queryset_not_evaluated (queryset_pickle.tests.PickleabilityTestCase)
+ERROR: test_pickle_exists_queryset_still_usable (queryset_pickle.tests.PickleabilityTestCase)
+ERROR: test_pickle_subquery_queryset_not_evaluated (queryset_pickle.tests.PickleabilityTestCase)
+FAILED (errors=5)
+Ran 39 tests in 0.039s
+===== django-13112: mixed-case app in a project
+--- base
+System check identified no issues (0 silenced).
+get_app_config: DJ_RegLogin
+--- patch
+django.core.exceptions.ImproperlyConfigured: AUTH_USER_MODEL refers to model 'DJ_RegLogin.MyUser' that has not been installed
+django.core.exceptions.ImproperlyConfigured: AUTH_USER_MODEL refers to model 'DJ_RegLogin.MyUser' that has not been installed
+===== django-13512: JSON display
+--- base
+admin readonly: {"a": "\u4f60\u597d"}
+form field: {"a": "\u4f60\u597d"}
+--- patch
+admin readonly: {"a": "\u4f60\u597d"}
+form field: Traceback (most recent call last):
+  File "/d/13512.py", line 10, in <module>
+    print("form field:", forms.JSONField().prepare_value(v))
+UnicodeEncodeError: 'ascii' codec can't encode characters in position 7-8: ordinal not in range(128)
+===== matplotlib-25311: disconnect during a drag
+--- base
+moved after disconnect (px): 0.0
+--- patch
+moved after disconnect (px): 50.0
+===== sphinx-8621: kbd role
+--- base
+WARNING: while setting up extension sphinx.addnodes: node class 'meta' is already registered, its visitors will be overridden
+<kbd><kbd></kbd>-<kbd></kbd></kbd> B <kbd><kbd>Shift</kbd>-<kbd></kbd>+<kbd></kbd></kbd> C <kbd><kbd>Ctrl</kbd>-<kbd></kbd> <kbd>x</kbd></kbd> D <kbd><kbd>x</kbd>-<kbd></kbd>-<kbd>y</kbd></kbd>
+--- patch
+WARNING: while setting up extension sphinx.addnodes: node class 'meta' is already registered, its visitors will be overridden
+<kbd>-</kbd> B <kbd><kbd>Shift</kbd>-<kbd>+</kbd></kbd> C <kbd><kbd>Ctrl</kbd>-<kbd> </kbd>x</kbd> D <kbd><kbd>x</kbd>-<kbd>-</kbd>y</kbd>

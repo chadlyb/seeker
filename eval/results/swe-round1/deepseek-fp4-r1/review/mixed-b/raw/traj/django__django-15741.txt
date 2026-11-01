@@ -1,0 +1,378 @@
+
+##### 2 user
+<pr_description>
+Consider the following PR description:
+django.utils.formats.get_format should allow lazy parameter
+Description
+	
+Commit [659d2421c7adb] (fixing #20296) triggered a regression when the date template filter (possibly others are affected too) receives a lazy string, like in some_date|date:_('Y-m-d').
+This fails with: TypeError: getattr(): attribute name must be string in django.utils.formats.get_format.
+
+</pr_description>
+
+<instructions>
+# Task Instructions
+
+## Overview
+
+You're a software engineer interacting continuously with a computer by submitting commands.
+You'll be helping implement necessary changes to meet requirements in the PR description.
+Your task is specifically to make changes to non-test files in the current directory in order to fix the issue described in the PR description in a way that is general and consistent with the codebase.
+<IMPORTANT>This is an interactive process where you will think and issue AT LEAST ONE command, see the result, then think and issue your next command(s).</important>
+
+For each response:
+
+1. Include a THOUGHT section explaining your reasoning and what you're trying to accomplish
+2. Provide one or more bash tool calls to execute
+
+## Important Boundaries
+
+- MODIFY: Regular source code files in /testbed (this is the working directory for all your subsequent commands)
+- DO NOT MODIFY: Tests, configuration files (pyproject.toml, setup.cfg, etc.)
+
+## Recommended Workflow
+
+1. Analyze the codebase by finding and reading relevan ...[cut 3356]
+
+##### 3 assistant
+
+[call] {"command": "cd /testbed && git log --oneline -3 && sed -n '1,120p' django/utils/formats.py"}
+[call] {"command": "cd /testbed && git show 659d2421c7adb --stat && git show 659d2421c7adb -- django/utils/formats.py"}
+
+##### 4 tool
+<returncode>0</returncode>
+<output>
+e14e973914 SWE-bench
+8c0886b068 Fixed #22078 -- Fixed crash of Feed with decorated methods.
+7e4656e4b2 Refs #22078 -- Added syndication test for feeds with static methods.
+import datetime
+import decimal
+import functools
+import re
+import unicodedata
+from importlib import import_module
+
+from django.conf import settings
+from django.utils import dateformat, numberformat
+from django.utils.functional import lazy
+from django.utils.translation import check_for_language, get_language, to_locale
+
+# format_cache is a mapping from (format_type, lang) to the format string.
+# By using the cache, it is possible to avoid running get_format_modules
+# repeatedly.
+_format_cache = {}
+_format_modules_cache = {}
+
+ISO_INPUT_FORMATS = {
+    "DATE_INPUT_FORMATS": ["%Y-%m-%d"],
+    "TIME_INPUT_FORMATS": ["%H:%M:%S", "%H:%M:%S.%f", "%H:%M"],
+    "DATETIME_INPUT_FORMATS": [
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M:%S.%f",
+        "%Y-%m-%d %H:%M",
+        "%Y-%m-%d",
+    ],
+}
+
+
+FORMAT_SETTINGS = frozenset(
+    [
+        "DECIMAL_SEPARATOR",
+        "THOUSAND_SEPARATOR",
+        "NUMBER_GROUPING",
+        "FIRST_DAY_OF_WEEK",
+        "MONTH_DAY_FORMAT",
+        "TIME_FORMAT",
+        "DATE_FORMAT",
+        "DATETIME_FORMAT",
+        "SHORT_DATE_FORMAT",
+        "SHORT_DATETIME_FORMAT",
+        "YEAR_MONTH_FORMAT",
+        "DATE_INPUT_FORMATS",
+        "TIME_INPUT_FORMATS",
+        "DATETIME_INPUT_FORMATS",
+    ]
+)
+
+
+def reset_format_cache():
+    """Clear an ...[cut 2203]
+
+##### 5 tool
+<returncode>0</returncode>
+<output>
+commit 659d2421c7adbbcd205604002d521d82d6b0b465
+Author: Theo Alexiou <theofilosalexiou@gmail.com>
+Date:   Fri Feb 18 20:27:05 2022 +0100
+
+    Fixed #20296 -- Prevented mark_safe() from evaluating lazy objects.
+
+ django/utils/safestring.py           |  3 +++
+ docs/releases/4.1.txt                |  2 ++
+ tests/utils_tests/test_safestring.py | 18 +++++++++++++-----
+ 3 files changed, 18 insertions(+), 5 deletions(-)
+</output>
+
+##### 6 assistant
+
+[call] {"command": "cd /testbed && sed -n '120,220p' django/utils/formats.py"}
+
+##### 7 tool
+<returncode>0</returncode>
+<output>
+        pass
+
+    # The requested format_type has not been cached yet. Try to find it in any
+    # of the format_modules for the given lang if l10n is enabled. If it's not
+    # there or if l10n is disabled, fall back to the project settings.
+    val = None
+    if use_l10n:
+        for module in get_format_modules(lang):
+            val = getattr(module, format_type, None)
+            if val is not None:
+                break
+    if val is None:
+        if format_type not in FORMAT_SETTINGS:
+            return format_type
+        val = getattr(settings, format_type)
+    elif format_type in ISO_INPUT_FORMATS:
+        # If a list of input formats from one of the format_modules was
+        # retrieved, make sure the ISO_INPUT_FORMATS are in this list.
+        val = list(val)
+        for iso_input in ISO_INPUT_FORMATS.get(format_type, ()):
+            if iso_input not in val:
+                val.append(iso_input)
+    _format_cache[cache_key] = val
+    return val
+
+
+get_format_lazy = lazy(get_format, str, list, tuple)
+
+
+def date_format(value, format=None, use_l10n=None):
+    """
+    Format a datetime.date or datetime.datetime object using a
+    localizable format.
+
+    If use_l10n is provided and is not None, that will force the value to
+    be localized (or not), overriding the value of settings.USE_L10N.
+    """
+    return dateformat.format(
+        value, get_format(format or "DATE_FORMAT", use_l10n=use_l10n)
+    )
+
+
+def time_format(value, for ...[cut 2253]
+
+##### 8 assistant
+
+[call] {"command": "cd /testbed && python -c \"\nfrom django.conf import settings\nsettings.configure(USE_I18N=True, USE_L10N=True, INSTALLED_APPS=['django.contrib.contenttypes','django.contrib.auth','django.contrib.sites'])\nimport django; django.setup()\nfrom django.template.defaultfilters import date\nfrom django.utils.translation import gettext_lazy as _\nimport datetime\nprint(date(datetime.date(2022,1,1), _('Y-m-d')))\n\""}
+
+##### 9 tool
+<returncode>1</returncode>
+<output>
+Traceback (most recent call last):
+  File "<string>", line 8, in <module>
+  File "/testbed/django/template/defaultfilters.py", line 764, in date
+    return formats.date_format(value, arg)
+  File "/testbed/django/utils/formats.py", line 158, in date_format
+    value, get_format(format or "DATE_FORMAT", use_l10n=use_l10n)
+  File "/testbed/django/utils/formats.py", line 128, in get_format
+    val = getattr(module, format_type, None)
+TypeError: getattr(): attribute name must be string
+</output>
+
+##### 10 assistant
+
+[call] {"command": "cd /testbed && python - <<'EOF'\np='django/utils/formats.py'\ns=open(p).read()\ns=s.replace('''    cache_key = (format_type, lang)\n    try:\n        return _format_cache[cache_key]\n    except KeyError:\n        pass\n''','''    cache_key = (format_type, lang)\n    try:\n        return _format_cache[cache_key]\n    except KeyError:\n        pass\n\n    # If the format type is a lazy object (e.g. a lazy translated string),\n    # evaluate it before using it as an attribute name.\n    if not isinstance(format_type, str):\n        format_type = str(format_type)\n    cache_key = (format_type, lang)\n''')\nopen(p,'w').write(s)\nEOF\npython -c \"\nfrom django.conf import settings\nsettings.configure(USE_I18N=True, USE_L10N=True, INSTALLED_APPS=['django.contrib.contenttypes','django.contrib.auth','django.contrib.sites'])\nimport django; django.setup()\nfrom django.template.defaultfilters import date\nfrom django.utils.translation import gettext_lazy as _\nimport datetime\nprint(date(datetime.date(2022,1,1), _('Y-m-d')))\nprint(date(datetime.date(2022,1,1), _('DATE_FORMAT')))\n\""}
+
+##### 11 tool
+<returncode>0</returncode>
+<output>
+2022-01-01
+Jan. 1, 2022
+</output>
+
+##### 12 assistant
+
+[call] {"command": "cd /testbed && python - <<'EOF'\np='django/utils/formats.py'\ns=open(p).read()\ns=s.replace('''    cache_key = (format_type, lang)\n    try:\n        return _format_cache[cache_key]\n    except KeyError:\n        pass\n\n    # If the format type is a lazy object (e.g. a lazy translated string),\n    # evaluate it before using it as an attribute name.\n    if not isinstance(format_type, str):\n        format_type = str(format_type)\n    cache_key = (format_type, lang)\n''','''    # Some callers pass format_type as a lazy object (e.g. a lazy translated\n    # string); evaluate it before using it as a cache key or an attribute name.\n    if not isinstance(format_type, str):\n        format_type = str(format_type)\n    cache_key = (format_type, lang)\n    try:\n        return _format_cache[cache_key]\n    except KeyError:\n        pass\n''')\nopen(p,'w').write(s)\nEOF\nsed -n '100,145p' django/utils/formats.py"}
+
+##### 13 tool
+<returncode>0</returncode>
+<output>
+def get_format(format_type, lang=None, use_l10n=None):
+    """
+    For a specific format type, return the format for the current
+    language (locale). Default to the format in the settings.
+    format_type is the name of the format, e.g. 'DATE_FORMAT'.
+
+    If use_l10n is provided and is not None, it forces the value to
+    be localized (or not), overriding the value of settings.USE_L10N.
+    """
+    if use_l10n is None:
+        try:
+            use_l10n = settings._USE_L10N_INTERNAL
+        except AttributeError:
+            use_l10n = settings.USE_L10N
+    if use_l10n and lang is None:
+        lang = get_language()
+    # Some callers pass format_type as a lazy object (e.g. a lazy translated
+    # string); evaluate it before using it as a cache key or an attribute name.
+    if not isinstance(format_type, str):
+        format_type = str(format_type)
+    cache_key = (format_type, lang)
+    try:
+        return _format_cache[cache_key]
+    except KeyError:
+        pass
+
+    # The requested format_type has not been cached yet. Try to find it in any
+    # of the format_modules for the given lang if l10n is enabled. If it's not
+    # there or if l10n is disabled, fall back to the project settings.
+    val = None
+    if use_l10n:
+        for module in get_format_modules(lang):
+            val = getattr(module, format_type, None)
+            if val is not None:
+                break
+    if val is None:
+        if format_type not in FORMAT_SETTINGS ...[cut 437]
+
+##### 14 assistant
+
+[call] {"command": "cd /testbed && python -c \"\nfrom django.conf import settings\nsettings.configure(USE_I18N=True, USE_L10N=True, INSTALLED_APPS=['django.contrib.contenttypes','django.contrib.auth','django.contrib.sites'])\nimport django; django.setup()\nfrom django.template.defaultfilters import date\nfrom django.utils.translation import gettext_lazy as _\nfrom django.utils import formats\nimport datetime\nprint(date(datetime.date(2022,1,1), _('Y-m-d')))\nprint(date(datetime.date(2022,1,1), _('DATE_FORMAT')))\nprint(formats.get_format(_('DATE_FORMAT')))\nprint(formats.date_format(datetime.date(2022,1,1), _('Y-m-d')))\n\" && python -m pytest tests/utils_tests/test_formats.py tests/template_tests/filter_tests/test_date.py -q 2>&1 | tail -5"}
+
+##### 15 tool
+<returncode>0</returncode>
+<output>
+2022-01-01
+Jan. 1, 2022
+N j, Y
+2022-01-01
+/opt/miniconda3/envs/testbed/bin/python: No module named pytest
+</output>
+
+##### 16 assistant
+
+[call] {"command": "cd /testbed/tests && python runtests.py utils_tests.test_formats template_tests.filter_tests.test_date 2>&1 | tail -5"}
+
+##### 17 tool
+<returncode>0</returncode>
+<output>
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.025s
+
+FAILED (errors=1)
+</output>
+
+##### 18 assistant
+
+[call] {"command": "cd /testbed/tests && python runtests.py utils_tests.test_formats template_tests.filter_tests.test_date 2>&1 | tail -30"}
+
+##### 19 tool
+<returncode>0</returncode>
+<output>
+Testing against Django installed in '/testbed/django' with up to 12 processes
+Found 14 test(s).
+System check identified no issues (0 silenced).
+E.............
+======================================================================
+ERROR: test_formats (unittest.loader._FailedTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/opt/miniconda3/envs/testbed/lib/python3.9/unittest/case.py", line 59, in testPartExecutor
+    yield
+  File "/opt/miniconda3/envs/testbed/lib/python3.9/unittest/case.py", line 592, in run
+    self._callTestMethod(testMethod)
+  File "/opt/miniconda3/envs/testbed/lib/python3.9/unittest/case.py", line 550, in _callTestMethod
+    method()
+  File "/opt/miniconda3/envs/testbed/lib/python3.9/unittest/loader.py", line 34, in testFailure
+    raise self._exception
+ImportError: Failed to import test module: test_formats
+Traceback (most recent call last):
+  File "/opt/miniconda3/envs/testbed/lib/python3.9/unittest/loader.py", line 154, in loadTestsFromName
+    module = __import__(module_name)
+ModuleNotFoundError: No module named 'utils_tests.test_formats'
+
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.022s
+
+FAILED (errors=1)
+</output>
+
+##### 20 assistant
+
+[call] {"command": "cd /testbed/tests && ls utils_tests | grep -i format; python runtests.py template_tests.filter_tests.test_date i18n 2>&1 | tail -5"}
+
+##### 21 tool
+<returncode>0</returncode>
+<output>
+test_dateformat.py
+test_numberformat.py
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+</output>
+
+##### 22 assistant
+
+[call] {"command": "cd /testbed/tests && python runtests.py template_tests.filter_tests.test_date i18n 2>&1 | grep -E \"^(Ran|OK|FAILED)\""}
+
+##### 23 tool
+<returncode>0</returncode>
+<output>
+Ran 228 tests in 0.188s
+OK (skipped=74)
+</output>
+
+##### 24 assistant
+Tests pass. Now create the patch and submit.
+[call] {"command": "cd /testbed && git diff -- django/utils/formats.py > patch.txt && cat patch.txt"}
+
+##### 25 tool
+<returncode>0</returncode>
+<output>
+diff --git a/django/utils/formats.py b/django/utils/formats.py
+index 3f38322d84..7fbf877b38 100644
+--- a/django/utils/formats.py
++++ b/django/utils/formats.py
+@@ -113,6 +113,10 @@ def get_format(format_type, lang=None, use_l10n=None):
+             use_l10n = settings.USE_L10N
+     if use_l10n and lang is None:
+         lang = get_language()
++    # Some callers pass format_type as a lazy object (e.g. a lazy translated
++    # string); evaluate it before using it as a cache key or an attribute name.
++    if not isinstance(format_type, str):
++        format_type = str(format_type)
+     cache_key = (format_type, lang)
+     try:
+         return _format_cache[cache_key]
+</output>
+
+##### 26 assistant
+
+[call] {"command": "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt"}
+
+##### 27 exit
+diff --git a/django/utils/formats.py b/django/utils/formats.py
+index 3f38322d84..7fbf877b38 100644
+--- a/django/utils/formats.py
++++ b/django/utils/formats.py
+@@ -113,6 +113,10 @@ def get_format(format_type, lang=None, use_l10n=None):
+             use_l10n = settings.USE_L10N
+     if use_l10n and lang is None:
+         lang = get_language()
++    # Some callers pass format_type as a lazy object (e.g. a lazy translated
++    # string); evaluate it before using it as a cache key or an attribute name.
++    if not isinstance(format_type, str):
++        format_type = str(format_type)
+     cache_key = (format_type, lang)
+     try:
+         return _format_cache[cache_key]
+
+
+##### info exit=Submitted stats={"api_calls":12,"instance_cost":0}

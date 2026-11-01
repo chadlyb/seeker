@@ -1,0 +1,3 @@
+# Testing a Command-Line Parser with Edge Cases
+
+Command-line parsers are notorious for accumulating subtle bugs because they handle untrusted, unstructured input. A

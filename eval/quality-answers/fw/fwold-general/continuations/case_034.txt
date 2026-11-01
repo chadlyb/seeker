@@ -1,0 +1,3 @@
+# Formato sicuro per salvare l'header di un checkpoint modello
+
+Ecco una proposta di formato robusto, versionato e sicuro per serial

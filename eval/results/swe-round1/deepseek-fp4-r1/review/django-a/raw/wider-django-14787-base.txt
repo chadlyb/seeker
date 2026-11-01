@@ -1,0 +1,7 @@
+### django-14787 mode=base hidden=1 py=Python 3.9.20 head=1dca5dd962
+ M tests/decorators/tests.py
+System check identified no issues (0 silenced).
+FAIL: test_wrapper_assignments (decorators.tests.MethodDecoratorTests)
+AssertionError: None != 'method'
+Ran 1582 tests in 5.448s
+FAILED (failures=1, skipped=22)

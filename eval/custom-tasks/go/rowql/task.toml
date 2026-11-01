@@ -1,0 +1,38 @@
+schema_version = "1.1"
+artifacts = []
+
+[task]
+name = "custom-go/rowql"
+description = "Implement a pipeline query language over CSV tables (lexer, parser, typed evaluator with null semantics, sorting, grouping/aggregation) plus a CLI that loads /app/data; many interacting components with an exact invented spec."
+keywords = ["go", "parser", "interpreter", "query-language", "csv", "cli"]
+[[task.authors]]
+name = "Claude (Fable)"
+
+[metadata]
+author_name = "Claude (Fable)"
+difficulty = "hard"
+category = "implement-from-spec"
+tags = ["go", "lexer", "parser", "evaluator", "csv", "cli", "multi-component"]
+expert_time_estimate_min = 150.0
+junior_time_estimate_min = 480.0
+
+[verifier]
+timeout_sec = 600.0
+
+[agent]
+timeout_sec = 3600.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+allow_internet = false
+mcp_servers = []
+
+[verifier.env]
+
+[environment.env]
+
+[solution.env]

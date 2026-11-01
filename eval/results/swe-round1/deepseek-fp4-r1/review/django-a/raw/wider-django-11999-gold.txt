@@ -1,0 +1,6 @@
+### django-11999 mode=gold hidden=1 py=Python 3.6.13 :: Anaconda, Inc. head=8ed1a64c74
+ M django/db/models/fields/__init__.py
+ M tests/model_fields/tests.py
+System check identified no issues (2 silenced).
+Ran 736 tests in 0.410s
+OK (skipped=3)

@@ -1,0 +1,1 @@
+The counterintuitive part is that prefill processes *many* tokens while decode processes *one*, yet per-token latency can favor prefill. The reasons

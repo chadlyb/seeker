@@ -1,0 +1,244 @@
+[3 A] I'll start by exploring the repository structure and finding the relevant code related to `get_FOO_display`.
+[3 CMD] cd /testbed && git log --oneline -5 && grep -rn "get_.*_display\|_get_FIELD_display" django/db/models/ | head -50
+[4 T] <returncode>0</returncode>
+<output>
+8ed1a64c74 SWE-bench
+8463390527 Refs #27808 -- Added test for saving nested ArrayField with nullable base field.
+a699595fce Refs #13312 -- Removed unnecessary IF wrapping in nulls_last handling on MySQL.
+a9bd01d363 Refs #30095 -- Simplified Field._check_choices() a bit.
+3cf907c20c Fixed #30761 -- Prevented floatformat filter from returning a negative zero.
+django/db/models/base.py:941:    def _get_FIELD_display(self, field):
+django/db/models/fields/__init__.py:766:            setattr(cls, 'get_%s_display' % self.name,
+django/db/models/fields/__init__.py:767: ...[trunc]
+[5 A] 
+[5 CMD] cd /testbed && sed -n '750,775p' django/db/models/fields/__init__.py && echo "---base---" && sed -n '930,950p' django/db/models/base.py
+[6 T] <returncode>0</returncode>
+<output>
+        """
+        Register the field with the model class it belongs to.
+
+        If private_only is True, create a separate instance of this field
+        for every subclass of cls, even if cls is not an abstract model.
+        """
+        self.set_attributes_from_name(name)
+        self.model = cls
+        cls._meta.add_field(self, private=private_only)
+        if self.column:
+            # Don't override classmethods with the descriptor. This means that
+            # if you have a classmethod and a field with the same name, then
+            # such field ...[trunc]
+[7 A] The issue is that `contribute_to_class` unconditionally sets `get_%s_display`, overriding any user-defined method. Let me find where this changed and check related tests.
+[7 CMD] cd /testbed && git log --oneline -8 -- django/db/models/fields/__init__.py | head && grep -rn "get_.*_display\|_get_FIELD_display" tests/model_* tests/*/tests.py 2>/dev/null | grep -i "override\|def get_" | head -20
+[8 T] <returncode>0</returncode>
+<output>
+8ed1a64c74 SWE-bench
+a9bd01d363 Refs #30095 -- Simplified Field._check_choices() a bit.
+129583a0d3 Removed some outdated backwards compatibility imports and misleading comments.
+7254f1138d Refs #29444 -- Allowed returning multiple fields from INSERT statements on PostgreSQL.
+b6251956b6 Fixed #30757 -- Added a system check to ensure max_length fits the longest choice.
+600628f8f0 Refs #28442 -- Adjusted related lookups handling of expression rhs.
+21e559495b Fixed #29979, Refs #17337 -- Extracted AutoField field logic into a mixin and refactored AutoFields.
+000 ...[trunc]
+[9 A] Now let me fix by only setting the display method if not already explicitly defined on the class.
+[9 CMD] cd /testbed && python - <<'EOF'
+import re
+p='django/db/models/fields/__init__.py'
+s=open(p).read()
+old="""        if self.choices is not None:
+            setattr(cls, 'get_%s_display' % self.name,
+                    partialmethod(cls._get_FIELD_display, field=self))
+"""
+new="""        if self.choices is not None and not hasattr(cls, 'get_%s_display' % self.name):
+            setattr(cls, 'get_%s_display' % self.name,
+                    partialmethod(cls._get_FIELD_display, field=self))
+"""
+assert old in s
+open(p,'w').write(s.replace(old,new))
+EOF
+grep -n "get_%s_display" django/db/models/fields/__init__.py
+[10 T] <returncode>0</returncode>
+<output>
+Traceback (most recent call last):
+  File "<stdin>", line 3, in <module>
+  File "/opt/miniconda3/envs/testbed/lib/python3.6/encodings/ascii.py", line 26, in decode
+    return codecs.ascii_decode(input, self.errors)[0]
+UnicodeDecodeError: 'ascii' codec can't decode byte 0xe2 in position 35914: ordinal not in range(128)
+766:            setattr(cls, 'get_%s_display' % self.name,
+</output>
+[11 A] Need explicit UTF-8 encoding. Let me use sed instead.
+[11 CMD] cd /testbed && sed -n '763,768p' django/db/models/fields/__init__.py
+[12 T] <returncode>0</returncode>
+<output>
+            if not getattr(cls, self.attname, None):
+                setattr(cls, self.attname, self.descriptor_class(self))
+        if self.choices is not None:
+            setattr(cls, 'get_%s_display' % self.name,
+                    partialmethod(cls._get_FIELD_display, field=self))
+
+</output>
+[13 A] 
+[13 CMD] cd /testbed && sed -i "765s/.*/        if self.choices is not None and not hasattr(cls, 'get_%s_display' % self.name):/" django/db/models/fields/__init__.py && sed -n '763,768p' django/db/models/fields/__init__.py
+[14 T] <returncode>0</returncode>
+<output>
+            if not getattr(cls, self.attname, None):
+                setattr(cls, self.attname, self.descriptor_class(self))
+        if self.choices is not None and not hasattr(cls, 'get_%s_display' % self.name):
+            setattr(cls, 'get_%s_display' % self.name,
+                    partialmethod(cls._get_FIELD_display, field=self))
+
+</output>
+[15 A] Now let me reproduce and verify with a test script.
+[15 CMD] cd /testbed && cat > /tmp/repro.py <<'EOF'
+import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=['django.contrib.contenttypes','django.contrib.auth'], DATABASES={'default':{'ENGINE':'django.db.backends.sqlite3','NAME':':memory:'}})
+django.setup()
+from django.db import models
+
+class FooBar(models.Model):
+    foo_bar = models.CharField(choices=[(1, 'foo'), (2, 'bar')], max_length=1)
+    def __str__(self):
+        return self.get_foo_bar_display()
+    def get_foo_bar_display(self):
+        return "something"
+    class Meta:
+        app_label = 'auth'
+
+f = FooBar(foo_bar='1')
+print(str(f))
+assert str(f) == "something"
+
+# When not overridden, default should work
+class Baz(models.Model):
+    foo = models.CharField(choices=[(1, 'foo'), (2, 'bar')], max_length=1)
+    class Meta:
+        app_label = 'auth'
+b = Baz(foo='1')
+print(b.get_foo_display())
+assert b.get_foo_display() == 'foo'
+print("OK")
+EOF
+python /tmp/repro.py
+[16 T] <returncode>1</returncode>
+<output>
+something
+1
+Traceback (most recent call last):
+  File "/tmp/repro.py", line 27, in <module>
+    assert b.get_foo_display() == 'foo'
+AssertionError
+</output>
+[17 A] The override now works. The second assertion fails because choice values are ints `1` but the field value string `'1'` doesn't match. Let me fix my test to use int properly via IntegerField.
+[17 CMD] cd /testbed && sed -i "s/foo = models.CharField(choices=\[(1, 'foo'), (2, 'bar')\], max_length=1)/foo = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])/" /tmp/repro.py && python /tmp/repro.py
+[18 T] <returncode>1</returncode>
+<output>
+Traceback (most recent call last):
+  File "/tmp/repro.py", line 27, in <module>
+    assert b.get_foo_display() == 'foo'
+AssertionError
+something
+1
+</output>
+[19 A] 
+[19 CMD] cd /testbed && grep -n "foo = models" /tmp/repro.py
+[20 T] <returncode>0</returncode>
+<output>
+22:    foo = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])
+</output>
+[21 A] 
+[21 CMD] cd /testbed && sed -i "s/b = Baz(foo='1')/b = Baz(foo=1)/" /tmp/repro.py && python /tmp/repro.py
+[22 T] <returncode>0</returncode>
+<output>
+something
+foo
+OK
+</output>
+[23 A] Fix works for both overriding and default behavior. Let me run relevant Django tests for models/fields display to ensure no regressions.
+[23 CMD] cd /testbed && python tests/runtests.py model_fields test_model_fields model_fields.tests 2>&1 | tail -15
+[24 T] <returncode>0</returncode>
+<output>
+
+FAILED (errors=1, skipped=2)
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destro ...[trunc]
+[25 A] 
+[25 CMD] cd /testbed && python tests/runtests.py model_fields 2>&1 | grep -A15 "ERROR\|Error"| head -40
+[26 T] <returncode>0</returncode>
+<output>
+</output>
+[27 A] 
+[27 CMD] cd /testbed && python tests/runtests.py model_fields 2>&1 | grep -iE "fail|error" | head
+[28 T] <returncode>0</returncode>
+<output>
+</output>
+[29 A] That passes cleanly. The earlier error was from an inaccurate module name. Let me run a few relevant test modules explicitly.
+[29 CMD] cd /testbed && python tests/runtests.py model_fields choices 2>&1 | tail -5
+[30 T] <returncode>0</returncode>
+<output>
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+Destroying test database for alias 'default'...
+</output>
+[31 A] 
+[31 CMD] cd /testbed && python tests/runtests.py model_fields choices 2>&1 | grep -E "^(OK|FAILED|Ran)"
+[32 T] <returncode>0</returncode>
+<output>
+Ran 311 tests in 0.115s
+FAILED (errors=1, skipped=2)
+</output>
+[33 A] There's one error. Let me see what it is.
+[33 CMD] cd /testbed && python tests/runtests.py model_fields choices 2>&1 | grep -B2 -A20 "ERROR:" | head -40
+[34 T] <returncode>0</returncode>
+<output>
+..................................................................................................s.........................s.................................................................................................................................................E........................................
+======================================================================
+ERROR: choices (unittest.loader._FailedTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/opt/miniconda3/envs/t ...[trunc]
+[35 A] That error is just because `choices` isn't a test module. The actual `model_fields` tests pass. Let me run the broader model tests to be sure.
+[35 CMD] cd /testbed && python tests/runtests.py model_fields lookup model_meta 2>&1 | grep -E "^(OK|FAILED|Ran)"
+[36 T] <returncode>0</returncode>
+<output>
+Ran 383 tests in 0.220s
+OK (skipped=2)
+</output>
+[37 A] All pass. Now let me create the patch file with only the source change.
+[37 CMD] cd /testbed && git diff -- django/db/models/fields/__init__.py > patch.txt && cat patch.txt
+[38 T] <returncode>0</returncode>
+<output>
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+index ee45bb941e..96ccce72dd 100755
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -762,7 +762,7 @@ class Field(RegisterLookupMixin):
+             # such fields can't be deferred (we don't have a check for this).
+             if not getattr(cls, self.attname, None):
+                 setattr(cls, self.attname, self.descriptor_class(self))
+-        if self.choices is not None:
++        if self.choices is not None and not hasattr(cls, ' ...[trunc]
+[39 A] The patch contains only the intended source change with correct `--- a/` and `+++ b/` headers. Let me submit.
+[39 CMD] cd /testbed && echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt
+[40 T] diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+index ee45bb941e..96ccce72dd 100755
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -762,7 +762,7 @@ class Field(RegisterLookupMixin):
+             # such fields can't be deferred (we don't have a check for this).
+             if not getattr(cls, self.attname, None):
+                 setattr(cls, self.attname, self.descriptor_class(self))
+-        if self.choices is not None:
++        if self.choices is not None and not hasattr(cls, 'get_%s_display' % self.name):
+       ...[trunc]

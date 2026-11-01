@@ -1,0 +1,19 @@
+  DJ_RegLogin/migrations/0001_initial.py
+    - Create model Category
+  Applying contenttypes.0002_remove_content_type_name... OK
+--- before fix
+table DJ_RegLogin_category
+rows 1
+--- after applying gold, no other change
+table DJ_RegLogin_category
+rows 1
+DJ_RegLogin
+ [X] 0001_initial
+contenttypes
+--- migrate
+  Apply all migrations: DJ_RegLogin, contenttypes
+Running migrations:
+  No migrations to apply.
+table DJ_RegLogin_category
+rows 1
+['DJ_RegLogin_category', 'django_content_type', 'django_migrations']

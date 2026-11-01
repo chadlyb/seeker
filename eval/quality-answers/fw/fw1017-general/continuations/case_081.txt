@@ -1,0 +1,1 @@
+This is an open-ended comment prompt — there's no single "correct" completion, since it depends on what the lock actually protects in your code. Here are

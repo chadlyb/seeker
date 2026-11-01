@@ -1,0 +1,3 @@
+# Why Small Logit Differences Can Change a Greedy Continuation
+
+This is a subtle but important question about autoregressive generation. The short answer: **

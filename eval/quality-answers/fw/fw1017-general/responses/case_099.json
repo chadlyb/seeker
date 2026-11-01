@@ -1,0 +1,530 @@
+{
+ "id": "chatcmpl-bd15ca27",
+ "choices": [
+  {
+   "index": 0,
+   "message": {
+    "content": "Dante Alighieri.",
+    "role": "assistant"
+   },
+   "finish_reason": "stop",
+   "logprobs": {
+    "content": [
+     {
+      "token": "D",
+      "logprob": -0.006744709797203541,
+      "token_id": 38,
+      "bytes": [
+       68
+      ],
+      "top_logprobs": [
+       {
+        "token": "D",
+        "logprob": -0.006744709797203541,
+        "bytes": [
+         68
+        ]
+       },
+       {
+        "token": "La",
+        "logprob": -5.006744861602783,
+        "bytes": [
+         76,
+         97
+        ]
+       },
+       {
+        "token": "Ha",
+        "logprob": -10.756744384765625,
+        "bytes": [
+         72,
+         97
+        ]
+       },
+       {
+        "token": "L",
+        "logprob": -12.256744384765625,
+        "bytes": [
+         76
+        ]
+       },
+       {
+        "token": " Dante",
+        "logprob": -12.631744384765625,
+        "bytes": [
+         32,
+         68,
+         97,
+         110,
+         116,
+         101
+        ]
+       }
+      ]
+     },
+     {
+      "token": "ante",
+      "logprob": 0.0,
+      "token_id": 4797,
+      "bytes": [
+       97,
+       110,
+       116,
+       101
+      ],
+      "top_logprobs": [
+       {
+        "token": "ante",
+        "logprob": 0.0,
+        "bytes": [
+         97,
+         110,
+         116,
+         101
+        ]
+       },
+       {
+        "token": " Dante",
+        "logprob": -18.375,
+        "bytes": [
+         32,
+         68,
+         97,
+         110,
+         116,
+         101
+        ]
+       },
+       {
+        "token": " ante",
+        "logprob": -20.5,
+        "bytes": [
+         32,
+         97,
+         110,
+         116,
+         101
+        ]
+       },
+       {
+        "token": "anted",
+        "logprob": -20.625,
+        "bytes": [
+         97,
+         110,
+         116,
+         101,
+         100
+        ]
+       },
+       {
+        "token": "ANT",
+        "logprob": -20.625,
+        "bytes": [
+         65,
+         78,
+         84
+        ]
+       }
+      ]
+     },
+     {
+      "token": " Al",
+      "logprob": 0.0,
+      "token_id": 1582,
+      "bytes": [
+       32,
+       65,
+       108
+      ],
+      "top_logprobs": [
+       {
+        "token": " Al",
+        "logprob": 0.0,
+        "bytes": [
+         32,
+         65,
+         108
+        ]
+       },
+       {
+        "token": "<\uff5cend\u2581of\u2581sentence\uff5c>",
+        "logprob": -20.375,
+        "bytes": [
+         60,
+         239,
+         189,
+         156,
+         101,
+         110,
+         100,
+         226,
+         150,
+         129,
+         111,
+         102,
+         226,
+         150,
+         129,
+         115,
+         101,
+         110,
+         116,
+         101,
+         110,
+         99,
+         101,
+         239,
+         189,
+         156,
+         62
+        ]
+       },
+       {
+        "token": " AL",
+        "logprob": -21.0,
+        "bytes": [
+         32,
+         65,
+         76
+        ]
+       },
+       {
+        "token": " Ale",
+        "logprob": -21.5,
+        "bytes": [
+         32,
+         65,
+         108,
+         101
+        ]
+       },
+       {
+        "token": " Alg",
+        "logprob": -22.125,
+        "bytes": [
+         32,
+         65,
+         108,
+         103
+        ]
+       }
+      ]
+     },
+     {
+      "token": "igh",
+      "logprob": 0.0,
+      "token_id": 1194,
+      "bytes": [
+       105,
+       103,
+       104
+      ],
+      "top_logprobs": [
+       {
+        "token": "igh",
+        "logprob": 0.0,
+        "bytes": [
+         105,
+         103,
+         104
+        ]
+       },
+       {
+        "token": "ig",
+        "logprob": -20.375,
+        "bytes": [
+         105,
+         103
+        ]
+       },
+       {
+        "token": "IGH",
+        "logprob": -21.625,
+        "bytes": [
+         73,
+         71,
+         72
+        ]
+       },
+       {
+        "token": "gh",
+        "logprob": -22.25,
+        "bytes": [
+         103,
+         104
+        ]
+       },
+       {
+        "token": "igu",
+        "logprob": -24.625,
+        "bytes": [
+         105,
+         103,
+         117
+        ]
+       }
+      ]
+     },
+     {
+      "token": "ieri",
+      "logprob": -2.399999914359796e-07,
+      "token_id": 41351,
+      "bytes": [
+       105,
+       101,
+       114,
+       105
+      ],
+      "top_logprobs": [
+       {
+        "token": "ieri",
+        "logprob": -2.399999914359796e-07,
+        "bytes": [
+         105,
+         101,
+         114,
+         105
+        ]
+       },
+       {
+        "token": "ini",
+        "logprob": -16.0,
+        "bytes": [
+         105,
+         110,
+         105
+        ]
+       },
+       {
+        "token": "iani",
+        "logprob": -16.625,
+        "bytes": [
+         105,
+         97,
+         110,
+         105
+        ]
+       },
+       {
+        "token": "ieni",
+        "logprob": -17.75,
+        "bytes": [
+         105,
+         101,
+         110,
+         105
+        ]
+       },
+       {
+        "token": "iri",
+        "logprob": -18.25,
+        "bytes": [
+         105,
+         114,
+         105
+        ]
+       }
+      ]
+     },
+     {
+      "token": ".",
+      "logprob": -0.014166509732604027,
+      "token_id": 16,
+      "bytes": [
+       46
+      ],
+      "top_logprobs": [
+       {
+        "token": ".",
+        "logprob": -0.014166509732604027,
+        "bytes": [
+         46
+        ]
+       },
+       {
+        "token": "<\uff5cend\u2581of\u2581sentence\uff5c>",
+        "logprob": -4.264166355133057,
+        "bytes": [
+         60,
+         239,
+         189,
+         156,
+         101,
+         110,
+         100,
+         226,
+         150,
+         129,
+         111,
+         102,
+         226,
+         150,
+         129,
+         115,
+         101,
+         110,
+         116,
+         101,
+         110,
+         99,
+         101,
+         239,
+         189,
+         156,
+         62
+        ]
+       },
+       {
+        "token": " ha",
+        "logprob": -13.389166831970215,
+        "bytes": [
+         32,
+         104,
+         97
+        ]
+       },
+       {
+        "token": " (",
+        "logprob": -13.514166831970215,
+        "bytes": [
+         32,
+         40
+        ]
+       },
+       {
+        "token": ",",
+        "logprob": -16.0141658782959,
+        "bytes": [
+         44
+        ]
+       }
+      ]
+     },
+     {
+      "token": "",
+      "logprob": 0.0,
+      "token_id": 1,
+      "bytes": [],
+      "top_logprobs": [
+       {
+        "token": "<\uff5cend\u2581of\u2581sentence\uff5c>",
+        "logprob": 0.0,
+        "bytes": [
+         60,
+         239,
+         189,
+         156,
+         101,
+         110,
+         100,
+         226,
+         150,
+         129,
+         111,
+         102,
+         226,
+         150,
+         129,
+         115,
+         101,
+         110,
+         116,
+         101,
+         110,
+         99,
+         101,
+         239,
+         189,
+         156,
+         62
+        ]
+       },
+       {
+        "token": " La",
+        "logprob": -20.75,
+        "bytes": [
+         32,
+         76,
+         97
+        ]
+       },
+       {
+        "token": " (",
+        "logprob": -21.25,
+        "bytes": [
+         32,
+         40
+        ]
+       },
+       {
+        "token": "<\uff5cbegin\u2581of\u2581sentence\uff5c>",
+        "logprob": -21.625,
+        "bytes": [
+         60,
+         239,
+         189,
+         156,
+         98,
+         101,
+         103,
+         105,
+         110,
+         226,
+         150,
+         129,
+         111,
+         102,
+         226,
+         150,
+         129,
+         115,
+         101,
+         110,
+         116,
+         101,
+         110,
+         99,
+         101,
+         239,
+         189,
+         156,
+         62
+        ]
+       },
+       {
+        "token": " Ha",
+        "logprob": -21.75,
+        "bytes": [
+         32,
+         72,
+         97
+        ]
+       }
+      ]
+     }
+    ],
+    "refusal": null
+   },
+   "raw_output": null
+  }
+ ],
+ "created": 1793486314,
+ "model": "accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "service_tier": null,
+ "system_fingerprint": null,
+ "object": "chat.completion",
+ "usage": {
+  "prompt_tokens": 22,
+  "completion_tokens": 7,
+  "total_tokens": 29,
+  "prompt_tokens_details": {
+   "cached_tokens": 0
+  },
+  "completion_tokens_details": {
+   "accepted_prediction_tokens": null,
+   "reasoning_tokens": 0,
+   "rejected_prediction_tokens": null
+  }
+ }
+}

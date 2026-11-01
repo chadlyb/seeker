@@ -1,0 +1,79 @@
+=== django__django-15161 base
+query with Exists(no OuterRef): pickled ok, 1652 bytes, 0 queries run during pickle
+query with Subquery(no OuterRef): pickled ok, 1692 bytes, 0 queries run during pickle
+query with Exists(OuterRef): pickled ok, 1766 bytes, 0 queries run during pickle
+query with Subquery(OuterRef): pickled ok, 1818 bytes, 0 queries run during pickle
+queryset with filter(Exists(OuterRef)): pickled ok, 2340 bytes, 1 queries run during pickle
+Q(Exists(OuterRef)): pickled ok, 1506 bytes, 0 queries run during pickle
+--- deconstruct paths
+Expression: django.db.models.expressions.Expression | django.db.models.expressions.Expression()
+F: django.db.models.F | models.F('n')
+OuterRef: django.db.models.expressions.OuterRef | django.db.models.expressions.OuterRef('n')
+Func: django.db.models.expressions.Func | django.db.models.expressions.Func(models.F('n'))
+Value: django.db.models.expressions.Value | django.db.models.expressions.Value(1)
+ExpressionList: django.db.models.expressions.ExpressionList | django.db.models.expressions.ExpressionList(models.F('n'))
+ExpressionWrapper: django.db.models.expressions.ExpressionWrapper | django.db.models.expressions.ExpressionWrapper(models.F('n'), output_field=models.IntegerField())
+When: django.db.models.expressions.When | django.db.models.expressions.When(n=1, then=django.db.models.expressions.Value(2))
+Case: django.db.models.expressions.Case | django.db.models.expressions.Case(django.db.models.expressions.When(n=1, then=django.db.models.expressions.Value(2)))
+Subquery: no deconstruct
+Exists: no deconstruct
+OrderBy: django.db.models.expressions.OrderBy | django.db.models.expressions.OrderBy(models.F('n'))
+Window: ValueError: Expression 'Func' isn't compatible with OVER clauses.
+WindowFrame: django.db.models.expressions.WindowFrame | django.db.models.expressions.WindowFrame()
+RowRange: django.db.models.expressions.RowRange | django.db.models.expressions.RowRange()
+ValueRange: django.db.models.expressions.ValueRange | django.db.models.expressions.ValueRange()
+Col(not exported): django.db.models.expressions.Col | django.db.models.expressions.Col('t', models.IntegerField())
+=== django__django-15161 patch
+Applied patch django/db/models/expressions.py cleanly.
+query with Exists(no OuterRef): pickled ok, 2404 bytes, 1 queries run during pickle
+query with Subquery(no OuterRef): pickled ok, 2328 bytes, 1 queries run during pickle
+query with Exists(OuterRef): ValueError: This queryset contains a reference to an outer query and may only be used in a subquery.
+query with Subquery(OuterRef): ValueError: This queryset contains a reference to an outer query and may only be used in a subquery.
+queryset with filter(Exists(OuterRef)): ValueError: This queryset contains a reference to an outer query and may only be used in a subquery.
+Q(Exists(OuterRef)): ValueError: This queryset contains a reference to an outer query and may only be used in a subquery.
+--- deconstruct paths
+Expression: django.db.models.Expression | models.Expression()
+F: django.db.models.F | models.F('n')
+OuterRef: django.db.models.OuterRef | models.OuterRef('n')
+Func: django.db.models.Func | models.Func(models.F('n'))
+Value: django.db.models.Value | models.Value(1)
+ExpressionList: django.db.models.ExpressionList | models.ExpressionList(models.F('n'))
+ExpressionWrapper: django.db.models.ExpressionWrapper | models.ExpressionWrapper(models.F('n'), output_field=models.IntegerField())
+When: django.db.models.When | models.When(n=1, then=models.Value(2))
+Case: django.db.models.Case | models.Case(models.When(n=1, then=models.Value(2)))
+Subquery: django.db.models.Subquery | SERIALIZE ValueError: Cannot serialize: <Thing: Thing object (1)>
+There are some values Djan
+Exists: django.db.models.Exists | SERIALIZE ValueError: Cannot serialize: <Thing: Thing object (1)>
+There are some values Djan
+OrderBy: django.db.models.OrderBy | models.OrderBy(models.F('n'))
+Window: ValueError: Expression 'Func' isn't compatible with OVER clauses.
+WindowFrame: django.db.models.WindowFrame | models.WindowFrame()
+RowRange: django.db.models.RowRange | models.RowRange()
+ValueRange: django.db.models.ValueRange | models.ValueRange()
+Col(not exported): django.db.models.expressions.Col | django.db.models.expressions.Col('t', models.IntegerField())
+=== django__django-15161 gold
+Applied patch django/db/models/expressions.py cleanly.
+query with Exists(no OuterRef): pickled ok, 1652 bytes, 0 queries run during pickle
+query with Subquery(no OuterRef): pickled ok, 1692 bytes, 0 queries run during pickle
+query with Exists(OuterRef): pickled ok, 1766 bytes, 0 queries run during pickle
+query with Subquery(OuterRef): pickled ok, 1818 bytes, 0 queries run during pickle
+queryset with filter(Exists(OuterRef)): pickled ok, 2340 bytes, 1 queries run during pickle
+Q(Exists(OuterRef)): pickled ok, 1506 bytes, 0 queries run during pickle
+--- deconstruct paths
+Expression: django.db.models.expressions.Expression | django.db.models.expressions.Expression()
+F: django.db.models.F | models.F('n')
+OuterRef: django.db.models.expressions.OuterRef | django.db.models.expressions.OuterRef('n')
+Func: django.db.models.Func | models.Func(models.F('n'))
+Value: django.db.models.Value | models.Value(1)
+ExpressionList: django.db.models.expressions.ExpressionList | django.db.models.expressions.ExpressionList(models.F('n'))
+ExpressionWrapper: django.db.models.ExpressionWrapper | models.ExpressionWrapper(models.F('n'), output_field=models.IntegerField())
+When: django.db.models.When | models.When(n=1, then=models.Value(2))
+Case: django.db.models.Case | models.Case(models.When(n=1, then=models.Value(2)))
+Subquery: no deconstruct
+Exists: no deconstruct
+OrderBy: django.db.models.OrderBy | models.OrderBy(models.F('n'))
+Window: ValueError: Expression 'Func' isn't compatible with OVER clauses.
+WindowFrame: django.db.models.expressions.WindowFrame | django.db.models.expressions.WindowFrame()
+RowRange: django.db.models.expressions.RowRange | django.db.models.expressions.RowRange()
+ValueRange: django.db.models.expressions.ValueRange | django.db.models.expressions.ValueRange()
+Col(not exported): django.db.models.expressions.Col | django.db.models.expressions.Col('t', models.IntegerField())

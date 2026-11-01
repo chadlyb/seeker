@@ -1,0 +1,6 @@
+{
+  "dataset": "/home/agent/eval/data/swe-bench-verified-new-78f471bf655a3137b2e8a75af1501690ec009ec3/verified.jsonl",
+  "split": "test",
+  "task_repo": null,
+  "created_at": "2026-11-01T11:38:11+00:00"
+}

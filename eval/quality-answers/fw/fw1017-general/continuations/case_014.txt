@@ -1,0 +1,5 @@
+# Perché la cache KV su disco aiuta nelle sessioni agentiche
+
+## Cos'è la cache KV
+
+Durante l'inferenza di un LL

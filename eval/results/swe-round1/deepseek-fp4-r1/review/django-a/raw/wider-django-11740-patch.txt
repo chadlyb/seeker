@@ -1,0 +1,6 @@
+### django-11740 mode=patch hidden=1 py=Python 3.6.13 :: Anaconda, Inc. head=865203abc4
+ M django/db/migrations/autodetector.py
+ M tests/migrations/test_autodetector.py
+System check identified no issues (0 silenced).
+Ran 582 tests in 0.811s
+OK

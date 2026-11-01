@@ -1,0 +1,5 @@
+# Latency vs. Throughput
+
+These are two fundamental but distinct performance metrics, and confusing them is one of the most common mistakes in systems engineering.
+
+##

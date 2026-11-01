@@ -1,0 +1,4 @@
+# Checklist per Validare un Modello Quantizzato sul Seguire le Istruzioni
+
+## 1. Preparazione del Test
+- [ ] Definire

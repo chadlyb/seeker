@@ -1,0 +1,22 @@
+{
+  "qwen3.8-mac8": {
+    "key": "qwen3.8-27b-mlx-medium",
+    "defaults": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0}
+  },
+  "qwen3.8-mac4": {
+    "key": "qwen3.8-27b-medium",
+    "defaults": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0}
+  },
+  "laguna-mac": {
+    "key": "laguna-s-2.1-oq4e",
+    "defaults": {"temperature": 1.0, "top_p": 1.0, "top_k": 20, "min_p": 0}
+  },
+  "deepseek-flash-mac": {
+    "key": "deepseek-v4.1-flash-1017",
+    "defaults": {"temperature": 1.0, "top_p": 1.0}
+  },
+  "nanbeige-mac8": {
+    "key": "nanbeige4.3-33b-mlx",
+    "defaults": {"temperature": 1.0, "top_p": 0.95}
+  }
+}

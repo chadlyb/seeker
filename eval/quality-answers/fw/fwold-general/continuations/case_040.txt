@@ -1,0 +1,5 @@
+# First Five Measurements for "Generation Slows at Long Context"
+
+Ordered to isolate where the latency actually lives, cheapest/most-diagnostic first:
+
+1

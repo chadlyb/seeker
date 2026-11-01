@@ -1,0 +1,4 @@
+      1 (Pdb) TEARDOWN-Fail
+      1 1 failed, 4 skipped
+/opt/miniconda3/envs/testbed/bin/python: No module named mypy
+/opt/miniconda3/envs/testbed/bin/python: No module named mypy

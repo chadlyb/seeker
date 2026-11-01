@@ -1,0 +1,36 @@
+issue scalar x,y -> EXC IndexError list index out of range
+x DA, y scalar -> {'attrs': {'who': 'x'}}
+x scalar, y DA -> {'attrs': {'who': 'y'}}
+all DA -> {'attrs': {'who': 'x'}}
+np cond,DA,DA -> {'attrs': {'who': 'y'}}
+np cond,DA,scalar -> EXC IndexError list index out of range
+np cond,scalar,DA -> EXC IndexError list index out of range
+DA cond, Variable x, DA y -> {'attrs': {'who': 'y'}}
+DA cond, np x, DA y -> {'attrs': {'who': 'y'}}
+Variable cond, Variable x, y scalar -> {'attrs': {'who': 'vx'}}
+Variable cond, DA x, DA y -> {'attrs': {'who': 'y'}}
+DA cond, ds x, ds y -> {'attrs': {'who': 'dsy'}, 'a.attrs': {'who': 'x.a'}}
+DA cond, ds x, scalar -> EXC IndexError list index out of range
+np cond, ds x, ds y -> {'attrs': {'who': 'dsy'}, 'a.attrs': {'who': 'y.a'}}
+ds cond, ds x, ds y -> {'attrs': {'who': 'dsx'}, 'a.attrs': {'who': 'x.a'}}
+ds cond, DA x, ds y -> {'attrs': {'who': 'dsy'}, 'a.attrs': {'who': 'x'}}
+DA cond, scalar, ds y -> EXC IndexError list index out of range
+coords all -> EXC IndexError list index out of range
+coords scalar y -> EXC IndexError list index out of range
+coords scalar x -> {'who': 'y'} {'t': {'who': 'y.t'}}
+Traceback (most recent call last):
+  File "/rv/x.py", line 45, in <module>
+    print('global option',xr.where(cond,1,0).attrs)
+  File "/testbed/xarray/core/computation.py", line 1835, in where
+    return apply_ufunc(
+  File "/testbed/xarray/core/computation.py", line 1179, in apply_ufunc
+    return apply_dataarray_vfunc(
+  File "/testbed/xarray/core/computation.py", line 293, in apply_dataarray_vfunc
+    result_var = func(*data_vars)
+  File "/testbed/xarray/core/computation.py", line 763, in apply_variable_ufunc
+    attrs = merge_attrs(
+  File "/testbed/xarray/core/merge.py", line 611, in merge_attrs
+    return combine_attrs(variable_attrs, context=context)
+  File "/testbed/xarray/core/computation.py", line 1832, in <lambda>
+    keep_attrs = lambda attrs, context: attrs[1]
+IndexError: list index out of range

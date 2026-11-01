@@ -1,0 +1,3 @@
+# How a Trie Represents a Set of Strings
+
+A **trie** (prefix tree) is a tree-structured data structure that stores a set of strings

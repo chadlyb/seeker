@@ -1,0 +1,1 @@
+python bin/test sympy/core/tests/test_evalf.py sympy/core/tests/test_function.py sympy/utilities/tests/test_lambdify.py sympy/core/tests/test_numbers.py sympy/functions/elementary/tests/test_miscellaneous.py 2>&1 | tail -60

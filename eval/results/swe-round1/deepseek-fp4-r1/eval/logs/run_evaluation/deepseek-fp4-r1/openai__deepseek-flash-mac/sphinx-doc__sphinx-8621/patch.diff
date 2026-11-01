@@ -1,0 +1,89 @@
+diff --git a/sphinx/builders/html/transforms.py b/sphinx/builders/html/transforms.py
+index c91da57e9..ff4448061 100644
+--- a/sphinx/builders/html/transforms.py
++++ b/sphinx/builders/html/transforms.py
+@@ -9,7 +9,7 @@
+ """
+ 
+ import re
+-from typing import Any, Dict
++from typing import Any, Dict, List
+ 
+ from docutils import nodes
+ 
+@@ -37,26 +37,59 @@ class KeyboardTransform(SphinxPostTransform):
+     """
+     default_priority = 400
+     builders = ('html',)
+-    pattern = re.compile(r'(-|\+|\^|\s+)')
+ 
+     def run(self, **kwargs: Any) -> None:
+         matcher = NodeMatcher(nodes.literal, classes=["kbd"])
+         for node in self.document.traverse(matcher):  # type: nodes.literal
+-            parts = self.pattern.split(node[-1].astext())
+-            if len(parts) == 1:
+-                continue
+-
+-            node.pop()
+-            while parts:
+-                key = parts.pop(0)
+-                node += nodes.literal('', key, classes=["kbd"])
+-
+-                try:
+-                    # key separator (ex. -, +, ^)
+-                    sep = parts.pop(0)
+-                    node += nodes.Text(sep)
+-                except IndexError:
+-                    pass
++            if self.is_compound(node.astext()):
++                parts = self.split_keys(node.astext())
++
++                node.pop()
++                for i, part in enumerate(parts):
++                    if i % 2 == 0:
++                        node += nodes.literal('', part, classes=["kbd"])
++                    else:
++                        node += nodes.Text(part)
++
++    def is_compound(self, text: str) -> bool:
++        """Check if the text represents a compound keystroke."""
++        return bool(re.search(r'(?<=.)[-+^](?=.)|(?<=.)\s+|\s+(?=.)', text))
++
++    def split_keys(self, text: str) -> List[str]:
++        """Split the text into keystrokes and separators."""
++        parts = []  # type: List[str]
++        key = []
++        sep = []
++
++        for char in text:
++            if sep:
++                # we are in a separator; only whitespace can extend a separator
++                if sep[0].isspace() and char.isspace():
++                    sep.append(char)
++                else:
++                    parts.append(''.join(sep))
++                    sep = []
++                    if char in '-+^' or char.isspace():
++                        sep = [char]
++                    else:
++                        key.append(char)
++            elif char in '-+^' or char.isspace():
++                if not key:
++                    # a lone separator at the beginning is part of the key
++                    key.append(char)
++                else:
++                    parts.append(''.join(key))
++                    key = []
++                    sep = [char]
++            else:
++                key.append(char)
++
++        if key:
++            parts.append(''.join(key))
++        if sep:
++            parts.append(''.join(sep))
++
++        return parts
+ 
+ 
+ def setup(app: Sphinx) -> Dict[str, Any]:

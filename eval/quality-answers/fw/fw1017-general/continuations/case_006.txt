@@ -1,0 +1,3 @@
+# Top-p Sampling vs. Temperature-0 (Greedy) Decoding
+
+These are two very different strategies for choosing the next token, and the trade

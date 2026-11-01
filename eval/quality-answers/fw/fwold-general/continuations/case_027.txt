@@ -1,0 +1,3 @@
+# Importance Matrix in Low-Bit Quantization
+
+An **importance matrix** (often called an **imatrix** or **Hessian-based importance matrix**)

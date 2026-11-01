@@ -1,0 +1,6 @@
+# Simple SQL Query: Count Rows per Category
+
+Here's a basic query using `GROUP BY` and `COUNT()`:
+
+```sql
+SELECT category,

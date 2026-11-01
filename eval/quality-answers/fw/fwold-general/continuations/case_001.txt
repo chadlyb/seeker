@@ -1,0 +1,4 @@
+# TCP Echo Server for Slow Clients — Design
+
+## Goal
+Accept TCP connections, echo bytes back, and remain responsive when clients are slow (slow senders

@@ -1,0 +1,23 @@
+            if sys.version_info < (3, 8):
+                if isinstance(node, ast.Ellipsis):
+                    return [addnodes.desc_sig_punctuation('', "...")]
+                elif isinstance(node, ast.NameConstant):
+                    return [nodes.Text(node.value)]
+
+            raise SyntaxError  # unsupported syntax
+List['Fwd']                  XREF(List) desc_sig_punctuation:[ XREF('Fwd') desc_sig_punctuation:]
+'Fwd'                        XREF('Fwd')
+Callable[[int], 'Fwd']       XREF(Callable) desc_sig_punctuation:[ desc_sig_punctuation:[ XREF(int) desc_sig_punctuation:] desc_sig_punctuation:,  XREF('Fwd') desc_sig_punctuation:]
+Dict[str, 'Fwd']             XREF(Dict) desc_sig_punctuation:[ XREF(str) desc_sig_punctuation:,  XREF('Fwd') desc_sig_punctuation:]
+Optional['Fwd']              XREF(Optional) desc_sig_punctuation:[ XREF('Fwd') desc_sig_punctuation:]
+Literal['a']                 XREF(Literal) desc_sig_punctuation:[ Text:'a' desc_sig_punctuation:]
+Literal[True]                XREF(Literal) desc_sig_punctuation:[ Text:True desc_sig_punctuation:]
+Literal[1]                   XREF(Literal) desc_sig_punctuation:[ Text:1 desc_sig_punctuation:]
+Literal[None]                XREF(Literal) desc_sig_punctuation:[ Text:None desc_sig_punctuation:]
+Literal[1.5]                 XREF(Literal) desc_sig_punctuation:[ Text:1.5 desc_sig_punctuation:]
+Literal[Color.RED]           XREF(Literal) desc_sig_punctuation:[ Text:Color.RED desc_sig_punctuation:]
+typing.Literal[Color.RED]    XREF(typing.Literal) desc_sig_punctuation:[ Text:Color.RED desc_sig_punctuation:]
+Annotated[int, 'meta']       XREF(Annotated) desc_sig_punctuation:[ XREF(int) desc_sig_punctuation:,  XREF('meta') desc_sig_punctuation:]
+Literal['a'] | int           XREF(Literal) desc_sig_punctuation:[ Text:'a' desc_sig_punctuation:] Text:  desc_sig_punctuation:| Text:  XREF(int)
+List[None]                   XREF(List) desc_sig_punctuation:[ XREF(None) desc_sig_punctuation:]
+None                         XREF(None)

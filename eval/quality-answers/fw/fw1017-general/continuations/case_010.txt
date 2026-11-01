@@ -1,0 +1,3 @@
+# Inserimento in un B-tree
+
+Il B-tree è un albero di ricerca bilanciato in cui ogni nodo può contenere più chiavi

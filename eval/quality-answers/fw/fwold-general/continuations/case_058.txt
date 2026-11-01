@@ -1,0 +1,3 @@
+# Checklist per Validare un Modello Quantizzato: Instruction Following
+
+Ecco una checklist strutturata per verificare che un modello quantizzato (GGUF

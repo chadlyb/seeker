@@ -1,0 +1,7 @@
+# Mutex vs. Atomic Counter
+
+These are two different synchronization primitives that solve overlapping but distinct problems. Here's the breakdown:
+
+## Atomic Counter
+
+An

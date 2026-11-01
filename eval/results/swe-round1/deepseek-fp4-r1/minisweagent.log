@@ -1,0 +1,159 @@
+2026-11-01 07:31:41,263 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 07:31:41,293 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 07:31:41,294 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 07:31:41,294 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 07:31:42,558 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-f648a621 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-15851:latest sleep 4h
+2026-11-01 07:31:42,667 - minisweagent.environment - INFO - Started container minisweagent-f648a621 with ID 975ea87de33aa799fe24c1822892f590dded64813b03bba363c41cd94157aca6
+2026-11-01 07:35:44,897 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-15851/django__django-15851.traj.json'
+2026-11-01 07:35:46,084 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 07:35:46,115 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 07:35:46,116 - minisweagent - INFO - Skipping 1 existing instances
+2026-11-01 07:35:46,117 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 07:35:46,117 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 07:35:47,108 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-545c961b -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-15741:latest sleep 4h
+2026-11-01 07:35:47,207 - minisweagent.environment - INFO - Started container minisweagent-545c961b with ID 137ae82501c856ce2dcc7034c1b08b53814fd830b11d114d6f9d57cce98644ef
+2026-11-01 07:40:08,956 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-15741/django__django-15741.traj.json'
+2026-11-01 07:40:10,214 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 07:40:10,245 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 07:40:10,246 - minisweagent - INFO - Skipping 2 existing instances
+2026-11-01 07:40:10,247 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 07:40:10,247 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 07:40:11,282 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-14647aad -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-14787:latest sleep 4h
+2026-11-01 07:40:11,387 - minisweagent.environment - INFO - Started container minisweagent-14647aad with ID 458be54e33cfa6c7c3e2ec38b8b1f807b086617aa72ea76fcec4cbf08afafd85
+2026-11-01 07:45:51,727 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-14787/django__django-14787.traj.json'
+2026-11-01 07:45:52,830 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 07:45:52,858 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 07:45:52,859 - minisweagent - INFO - Skipping 3 existing instances
+2026-11-01 07:45:52,859 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 07:45:52,859 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 07:45:53,774 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-49f3e4d9 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-17029:latest sleep 4h
+2026-11-01 07:45:53,874 - minisweagent.environment - INFO - Started container minisweagent-49f3e4d9 with ID 249eb6b1ca0ad9f05ec3ef17c2b1140f77815ea4d7a9ec79a01911c0885de03b
+2026-11-01 07:48:38,017 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-17029/django__django-17029.traj.json'
+2026-11-01 07:48:39,170 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 07:48:39,199 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 07:48:39,200 - minisweagent - INFO - Skipping 4 existing instances
+2026-11-01 07:48:39,200 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 07:48:39,200 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 07:48:40,130 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-b5ac1363 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-11999:latest sleep 4h
+2026-11-01 07:48:40,233 - minisweagent.environment - INFO - Started container minisweagent-b5ac1363 with ID 401039fa21ed1401e5bd85bbf1a06b4ab7162c84237321a36eb2a81950546ca1
+2026-11-01 07:54:10,762 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-11999/django__django-11999.traj.json'
+2026-11-01 07:54:11,910 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 07:54:11,939 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 07:54:11,940 - minisweagent - INFO - Skipping 5 existing instances
+2026-11-01 07:54:11,940 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 07:54:11,940 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 07:54:12,874 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-0cd59a93 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-11299:latest sleep 4h
+2026-11-01 07:54:12,976 - minisweagent.environment - INFO - Started container minisweagent-0cd59a93 with ID 9a0bb856e1421b0fc19b7c6077d29ac8caf3c48d77fc0891cbbd81f447cea815
+2026-11-01 07:58:20,231 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-11299/django__django-11299.traj.json'
+2026-11-01 07:58:21,333 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 07:58:21,362 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 07:58:21,362 - minisweagent - INFO - Skipping 6 existing instances
+2026-11-01 07:58:21,363 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 07:58:21,363 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 07:58:22,293 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-b5dabddf -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-13512:latest sleep 4h
+2026-11-01 07:58:22,388 - minisweagent.environment - INFO - Started container minisweagent-b5dabddf with ID f0da52e94e3a27cf85735ccab862dbeabc38c1087e06327e3c07413d39138947
+2026-11-01 08:03:33,424 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-13512/django__django-13512.traj.json'
+2026-11-01 08:03:34,543 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 08:03:34,572 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 08:03:34,573 - minisweagent - INFO - Skipping 7 existing instances
+2026-11-01 08:03:34,573 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 08:03:34,574 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 08:03:35,519 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-ce33f0b8 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-11740:latest sleep 4h
+2026-11-01 08:03:35,617 - minisweagent.environment - INFO - Started container minisweagent-ce33f0b8 with ID 55e8d7e8ed7c7dfbf9a250a32df8ad8d68104a47cec08dff824cc7c8413ac038
+2026-11-01 08:14:18,089 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-11740/django__django-11740.traj.json'
+2026-11-01 08:14:19,236 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 08:14:19,266 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 08:14:19,267 - minisweagent - INFO - Skipping 8 existing instances
+2026-11-01 08:14:19,267 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 08:14:19,267 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 08:14:20,200 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-c088c42a -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-10081:latest sleep 4h
+2026-11-01 08:14:20,296 - minisweagent.environment - INFO - Started container minisweagent-c088c42a with ID d8f67379653e32024502db1af4b899d14c0d1a1ab9dff23968cc5a1a0ea723cc
+2026-11-01 08:22:22,632 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/pytest-dev__pytest-10081/pytest-dev__pytest-10081.traj.json'
+2026-11-01 08:22:23,834 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 08:22:23,864 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 08:22:23,864 - minisweagent - INFO - Skipping 9 existing instances
+2026-11-01 08:22:23,865 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 08:22:23,865 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 08:22:24,795 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-d1ac5b24 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.astropy_1776_astropy-13453:latest sleep 4h
+2026-11-01 08:22:24,897 - minisweagent.environment - INFO - Started container minisweagent-d1ac5b24 with ID 8966695d8a2e22cc12f16b44e5bcf6c20be27405249558c860c23168f659a22d
+2026-11-01 08:34:43,936 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/astropy__astropy-13453/astropy__astropy-13453.traj.json'
+2026-11-01 08:34:45,124 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 08:34:45,155 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 08:34:45,155 - minisweagent - INFO - Skipping 10 existing instances
+2026-11-01 08:34:45,156 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 08:34:45,156 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 08:34:46,103 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-e72dab30 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.psf_1776_requests-6028:latest sleep 4h
+2026-11-01 08:34:46,204 - minisweagent.environment - INFO - Started container minisweagent-e72dab30 with ID d54e1e158b36ad6e815593784c1e2d1c73136178dd2d64a338e816966f828999
+2026-11-01 09:05:29,919 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/psf__requests-6028/psf__requests-6028.traj.json'
+2026-11-01 09:05:31,082 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 09:05:31,111 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 09:05:31,111 - minisweagent - INFO - Skipping 11 existing instances
+2026-11-01 09:05:31,112 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 09:05:31,112 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 09:05:32,055 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-f7a5e6a1 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.pydata_1776_xarray-6461:latest sleep 4h
+2026-11-01 09:05:32,164 - minisweagent.environment - INFO - Started container minisweagent-f7a5e6a1 with ID 67c798e3ab395a0ef66dbb68d406e939e63e9aec1ac7bcf15b370098cd307cfd
+2026-11-01 09:25:38,706 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/pydata__xarray-6461/pydata__xarray-6461.traj.json'
+2026-11-01 09:25:39,898 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 09:25:39,927 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 09:25:39,928 - minisweagent - INFO - Skipping 12 existing instances
+2026-11-01 09:25:39,928 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 09:25:39,929 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 09:25:40,867 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-2dedf9b9 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-15161:latest sleep 4h
+2026-11-01 09:25:40,967 - minisweagent.environment - INFO - Started container minisweagent-2dedf9b9 with ID eb9b15ce017c2814764317cdad87a3a3774b77245f5c305c224b80d770e01e26
+2026-11-01 09:46:58,229 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-15161/django__django-15161.traj.json'
+2026-11-01 09:46:59,369 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 09:46:59,399 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 09:46:59,399 - minisweagent - INFO - Skipping 13 existing instances
+2026-11-01 09:46:59,400 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 09:46:59,400 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 09:47:00,335 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-ed4e0a88 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8621:latest sleep 4h
+2026-11-01 09:47:00,434 - minisweagent.environment - INFO - Started container minisweagent-ed4e0a88 with ID c35dbacccba1ae9d6405bc197655ab665c02da5e4e229cff377414689f49413e
+2026-11-01 09:58:52,359 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/sphinx-doc__sphinx-8621/sphinx-doc__sphinx-8621.traj.json'
+2026-11-01 09:58:53,488 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 09:58:53,519 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 09:58:53,520 - minisweagent - INFO - Skipping 14 existing instances
+2026-11-01 09:58:53,520 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 09:58:53,520 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 09:58:54,455 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-aba94246 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-25311:latest sleep 4h
+2026-11-01 09:58:54,562 - minisweagent.environment - INFO - Started container minisweagent-aba94246 with ID f6978c66197ed252843e76e23b4214ee479c73c4a50be9900385e76a32852e67
+2026-11-01 10:21:05,360 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/matplotlib__matplotlib-25311/matplotlib__matplotlib-25311.traj.json'
+2026-11-01 10:21:06,552 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 10:21:06,582 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 10:21:06,582 - minisweagent - INFO - Skipping 15 existing instances
+2026-11-01 10:21:06,583 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 10:21:06,583 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 10:21:07,524 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-ad550222 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-15022:latest sleep 4h
+2026-11-01 10:21:07,640 - minisweagent.environment - INFO - Started container minisweagent-ad550222 with ID 75b935ca023ebf695c27be15f49191ab7bb37811e671df84264515eabd4d9109
+2026-11-01 10:40:58,729 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-15022/django__django-15022.traj.json'
+2026-11-01 10:40:59,884 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 10:40:59,914 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 10:40:59,914 - minisweagent - INFO - Skipping 16 existing instances
+2026-11-01 10:40:59,915 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 10:40:59,915 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 10:41:00,851 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-88b33bd1 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.sympy_1776_sympy-12096:latest sleep 4h
+2026-11-01 10:41:00,952 - minisweagent.environment - INFO - Started container minisweagent-88b33bd1 with ID c011fce98f83da7fd8819bd339d56c4bc6ea95b5b8dbbb561ba0207c77aa44ee
+2026-11-01 10:57:38,333 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/sympy__sympy-12096/sympy__sympy-12096.traj.json'
+2026-11-01 10:57:39,494 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 10:57:39,523 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 10:57:39,524 - minisweagent - INFO - Skipping 17 existing instances
+2026-11-01 10:57:39,524 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 10:57:39,525 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 10:57:40,481 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-8170bda1 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9602:latest sleep 4h
+2026-11-01 10:57:40,588 - minisweagent.environment - INFO - Started container minisweagent-8170bda1 with ID 4405da59e4fb0c07238f2fa05d8504f11c566385fda0e9a64c7111da924860a5
+2026-11-01 11:19:06,038 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/sphinx-doc__sphinx-9602/sphinx-doc__sphinx-9602.traj.json'
+2026-11-01 11:19:07,190 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 11:19:07,220 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 11:19:07,221 - minisweagent - INFO - Skipping 18 existing instances
+2026-11-01 11:19:07,222 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 11:19:07,222 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 11:19:08,167 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-d7645462 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-7490:latest sleep 4h
+2026-11-01 11:19:08,270 - minisweagent.environment - INFO - Started container minisweagent-d7645462 with ID 674ca48c018fbea5355cda0677dcf6a33c26aff324b921819f2a595f58a4d98d
+2026-11-01 11:29:52,124 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/pytest-dev__pytest-7490/pytest-dev__pytest-7490.traj.json'
+2026-11-01 11:29:53,286 - minisweagent - INFO - Loading dataset /home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4a/hf, split test...
+2026-11-01 11:29:53,316 - minisweagent - INFO - Instance filter: 500 -> 1 instances
+2026-11-01 11:29:53,316 - minisweagent - INFO - Skipping 19 existing instances
+2026-11-01 11:29:53,317 - minisweagent - INFO - Running on 1 instances...
+2026-11-01 11:29:53,317 - minisweagent - INFO - Building agent config from specs: ['swebench.yaml', '/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']
+2026-11-01 11:29:54,254 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-b3743e69 -w /testbed --rm --network none --pull never docker.io/swebench/sweb.eval.x86_64.django_1776_django-13112:latest sleep 4h
+2026-11-01 11:29:54,352 - minisweagent.environment - INFO - Started container minisweagent-b3743e69 with ID 4b52a5d3778f8557777289addf74fe6774c646b3231f4c287876d2d2bbf7e48b
+2026-11-01 11:38:09,906 - minisweagent - INFO - Saved trajectory to '/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-13112/django__django-13112.traj.json'

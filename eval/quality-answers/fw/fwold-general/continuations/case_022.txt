@@ -1,0 +1,5 @@
+# Mutex vs. Atomic Counter
+
+Both are synchronization primitives, but they solve different problems at very different costs.
+
+## Mutex (Mutual Exclusion Lock

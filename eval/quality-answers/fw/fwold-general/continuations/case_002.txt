@@ -1,0 +1,3 @@
+# Memory-Mapped vs. Private-Buffer Model Weights on macOS
+
+This is a practical tradeoff that shows up whenever you load a large model (LL

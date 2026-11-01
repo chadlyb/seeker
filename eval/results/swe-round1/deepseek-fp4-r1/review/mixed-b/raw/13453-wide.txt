@@ -1,0 +1,57 @@
+=== base
+
+                    raise ValueError(f'Column {col.name} failed to convert: {last_err}')
+        # Keep a trace of all failed guesses kwarg
+        failed_kwargs = []
+        # keep track of the failed guess and move on.
+                failed_kwargs.append(guess_kwargs)
+        # Keep a trace of all failed guesses kwarg
+        failed_kwargs = []
+        # keep track of the failed guess and move on.
+                failed_kwargs.append(guess_kwargs)
+                failed_kwargs.append(read_kwargs)
+                for kwargs in failed_kwargs:
+                    raise ValueError(f'Column {col.name} failed to convert: {last_err}')
+FAILED astropy/io/ascii/tests/test_c_reader.py::test_int_out_of_order[True]
+FAILED astropy/io/ascii/tests/test_c_reader.py::test_int_out_of_order[False]
+FAILED astropy/io/ascii/tests/test_html.py::test_write_table_formatted_columns
+FAILED astropy/io/ascii/tests/test_read.py::test_convert_overflow[False] - Fa...
+4 failed, 1139 passed, 150 skipped, 7 xfailed in 7.52s
+=== patch
+Applied patch astropy/io/ascii/html.py cleanly.
+
+                    raise ValueError(f'Column {col.name} failed to convert: {last_err}')
+        # Keep a trace of all failed guesses kwarg
+        failed_kwargs = []
+        # keep track of the failed guess and move on.
+                failed_kwargs.append(guess_kwargs)
+        # Keep a trace of all failed guesses kwarg
+        failed_kwargs = []
+        # keep track of the failed guess and move on.
+                failed_kwargs.append(guess_kwargs)
+                failed_kwargs.append(read_kwargs)
+                for kwargs in failed_kwargs:
+                    raise ValueError(f'Column {col.name} failed to convert: {last_err}')
+FAILED astropy/io/ascii/tests/test_c_reader.py::test_int_out_of_order[True]
+FAILED astropy/io/ascii/tests/test_c_reader.py::test_int_out_of_order[False]
+FAILED astropy/io/ascii/tests/test_read.py::test_convert_overflow[False] - Fa...
+3 failed, 1140 passed, 150 skipped, 7 xfailed in 6.99s
+=== gold
+Applied patch astropy/io/ascii/html.py cleanly.
+
+                    raise ValueError(f'Column {col.name} failed to convert: {last_err}')
+        # Keep a trace of all failed guesses kwarg
+        failed_kwargs = []
+        # keep track of the failed guess and move on.
+                failed_kwargs.append(guess_kwargs)
+        # Keep a trace of all failed guesses kwarg
+        failed_kwargs = []
+        # keep track of the failed guess and move on.
+                failed_kwargs.append(guess_kwargs)
+                failed_kwargs.append(read_kwargs)
+                for kwargs in failed_kwargs:
+                    raise ValueError(f'Column {col.name} failed to convert: {last_err}')
+FAILED astropy/io/ascii/tests/test_c_reader.py::test_int_out_of_order[True]
+FAILED astropy/io/ascii/tests/test_c_reader.py::test_int_out_of_order[False]
+FAILED astropy/io/ascii/tests/test_read.py::test_convert_overflow[False] - Fa...
+3 failed, 1140 passed, 150 skipped, 7 xfailed in 6.97s

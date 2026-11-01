@@ -1,0 +1,3 @@
+# Raw KV Rows vs. Compressed KV Rows
+
+In TiKV (and TiDB's storage layer), the distinction matters for how data is laid

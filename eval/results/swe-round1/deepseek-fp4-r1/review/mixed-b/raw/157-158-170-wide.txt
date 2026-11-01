@@ -1,0 +1,43 @@
+=== django__django-15741 base
+AssertionError: PermissionError not raised
+FAIL: test_permissions_error (template_tests.test_loaders.FileSystemLoaderTests)
+FAILED (failures=1, skipped=105)
+Ran 3302 tests in 3.519s
+=== django__django-15741 patch
+Applied patch django/utils/formats.py cleanly.
+AssertionError: PermissionError not raised
+FAIL: test_permissions_error (template_tests.test_loaders.FileSystemLoaderTests)
+FAILED (failures=1, skipped=105)
+Ran 3302 tests in 3.490s
+=== django__django-15741 gold
+Applied patch django/utils/formats.py cleanly.
+AssertionError: PermissionError not raised
+FAIL: test_permissions_error (template_tests.test_loaders.FileSystemLoaderTests)
+FAILED (failures=1, skipped=105)
+Ran 3302 tests in 3.495s
+=== django__django-15851 base
+OK (skipped=43)
+Ran 64 tests in 0.037s
+=== django__django-15851 patch
+Applied patch django/db/backends/postgresql/client.py cleanly.
+AssertionError: Tuples differ: (['psql', '--help', 'dbname'], None) != (['psql', 'dbname', '--help'], None)
+FAIL: test_parameters (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)
+FAILED (failures=1, skipped=43)
+Ran 64 tests in 0.039s
+=== django__django-15851 gold
+Applied patch django/db/backends/postgresql/client.py cleanly.
+AssertionError: Tuples differ: (['psql', '--help', 'dbname'], None) != (['psql', 'dbname', '--help'], None)
+FAIL: test_parameters (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)
+FAILED (failures=1, skipped=43)
+Ran 64 tests in 0.036s
+=== django__django-17029 base
+OK (skipped=2)
+Ran 1498 tests in 8.939s
+=== django__django-17029 patch
+Applied patch django/apps/registry.py cleanly.
+OK (skipped=2)
+Ran 1498 tests in 8.921s
+=== django__django-17029 gold
+Applied patch django/apps/registry.py cleanly.
+OK (skipped=2)
+Ran 1498 tests in 9.061s

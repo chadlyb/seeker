@@ -1,0 +1,3 @@
+# Completing the Comment
+
+Since I don't have the surrounding code, I'll offer the most common and idiomatic completions. The right choice depends on

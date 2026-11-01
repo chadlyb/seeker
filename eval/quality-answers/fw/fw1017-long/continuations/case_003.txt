@@ -1,0 +1,9 @@
+## Bounds Bug Explanation
+
+The function has an **off-by-one error** in its bounds check:
+
+```c
+if (index > n) return -1;
+```
+
+For an array of `n` elements, the valid indices are `0` through `n-1`. The check `index > n`

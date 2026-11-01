@@ -1,0 +1,7 @@
+### django-11999 mode=base hidden=1 py=Python 3.6.13 :: Anaconda, Inc. head=8ed1a64c74
+ M tests/model_fields/tests.py
+System check identified no issues (2 silenced).
+FAIL: test_overriding_FIELD_display (model_fields.tests.GetFieldDisplayTests)
+AssertionError: 'foo' != 'something'
+Ran 736 tests in 0.413s
+FAILED (failures=1, skipped=3)

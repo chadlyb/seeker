@@ -1,0 +1,7 @@
+# Race Condition Example in C
+
+Here's a classic example using two threads that both increment a shared counter:
+
+```c
+#include <pthread.h>
+#include

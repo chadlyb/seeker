@@ -1,0 +1,3 @@
+# Why Quantization Error Hurts Rare Experts More Than Common Experts
+
+This is a well-known failure mode in Mixture-of-Experts (MoE) models

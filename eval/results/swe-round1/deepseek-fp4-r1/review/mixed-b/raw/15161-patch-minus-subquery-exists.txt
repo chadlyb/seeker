@@ -1,0 +1,5 @@
+Applied patch django/db/models/expressions.py cleanly.
+ django/db/models/expressions.py | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+OK (skipped=17, expected failures=3)
+Ran 1588 tests in 1.377s

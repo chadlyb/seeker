@@ -1,0 +1,16 @@
+import numpy as np, xarray as xr
+K=dict(keep_attrs=True)
+c=xr.DataArray([True,False],dims='a')
+x=xr.DataArray([1,1],dims='a',attrs={'attr':'x'})
+y=xr.DataArray([0,0],dims='a',attrs={'attr':'y'})
+def t(n,f):
+    try: print(n,'->',f())
+    except Exception as e: print(n,'EXC',type(e).__name__,e)
+dx=xr.Dataset({'v':x},attrs={'g':'x'}); dy=xr.Dataset({'v':y},attrs={'g':'y'})
+t('c,dsx,dsy global (expect x)',lambda:xr.where(c,dx,dy,**K).attrs)
+t('c,dsx,dsy var (expect x)',lambda:xr.where(c,dx,dy,**K).v.attrs)
+vx=xr.Variable('a',[1,1],attrs={'attr':'x'})
+t('c,Variable x,0 (expect x)',lambda:xr.where(c,vx,0,**K).attrs)
+cz=xr.DataArray([True,False],dims='a',coords={'a':[0,1],'z':('a',[5,6],{'cz':'cond'})})
+xa=xr.DataArray([1,1],dims='a',coords={'a':[0,1]},attrs={'attr':'x'})
+t('extra coord z only on cond (expect cz)',lambda:xr.where(cz,xa,0,**K).z.attrs)

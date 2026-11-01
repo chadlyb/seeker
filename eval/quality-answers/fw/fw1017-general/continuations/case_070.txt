@@ -1,0 +1,5 @@
+# Mediana di tre numeri in Python
+
+Ecco una funzione semplice ed efficiente per calcolare la mediana di tre numeri:
+
+```python

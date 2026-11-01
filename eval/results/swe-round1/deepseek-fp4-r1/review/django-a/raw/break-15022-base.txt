@@ -1,0 +1,13 @@
+### django-15022 mode=base hidden=0 py=Python 3.9.20 head=a8af90ea59
+--- script t15022.py
+'' len 0 -> rows 1 dup False JOINs 0
+'   ' len 3 -> rows 1 dup True JOINs 0
+'Ann' len 3 -> rows 1 dup True JOINs 1
+'Mary Ann' len 8 -> rows 1 dup True JOINs 2
+'Ann Bob' len 7 -> rows 1 dup True JOINs 2
+'Ann 6' len 5 -> rows 1 dup True JOINs 2
+'Ann 5' len 5 -> rows 1 dup True JOINs 2
+'"Mary" "Ann"' len 12 -> rows 1 dup True JOINs 2
+'Ann Ann Ann Ann Ann ' len 20 -> rows 1 dup True JOINs 5
+'Ann Ann Ann Ann Ann Ann Ann An' len 320 EXC OperationalError at most 64 tables in a join
+'Ann Ann Ann Ann Ann Ann Ann An' len 4800 EXC OperationalError too many FROM clause terms, max: 200

@@ -1,0 +1,8 @@
+speed  ctx~1000   prompt=921    ttft=  1.86s prefill=    496 tok/s  out=344  (reasoning ~263) decode= 14.4 tok/s
+speed  ctx~1000   prompt=921    ttft=  1.28s prefill=    720 tok/s  out=480  (reasoning ~409) decode= 14.4 tok/s
+speed  ctx~8000   prompt=7443   ttft=  8.70s prefill=    855 tok/s  out=421  (reasoning ~296) decode= 14.0 tok/s
+speed  ctx~32000  prompt=30508  ttft= 39.20s prefill=    778 tok/s  out=511  (reasoning ~441) decode= 13.4 tok/s
+speed  ctx~64000  prompt=61046  ttft= 90.15s prefill=    677 tok/s  out=424  (reasoning ~349) decode= 12.4 tok/s
+tools  ok   (4.7s) get_weather({"city": "Lisbon"})
+json   ok   (12.3s) { "creators": [ "Robert Griesemer", "Rob Pike", "Ken Thompson" ] , "language": "Go", "year": 2009 }
+vision ok   (7.1s) "Red is on the left and blue is on the right."

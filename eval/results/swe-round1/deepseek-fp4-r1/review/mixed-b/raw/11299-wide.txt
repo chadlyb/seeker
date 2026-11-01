@@ -1,0 +1,11 @@
+=== django__django-11299 base
+OK (skipped=106, expected failures=2)
+Ran 1556 tests in 1.316s
+=== django__django-11299 patch
+Applied patch django/db/models/sql/query.py cleanly.
+OK (skipped=106, expected failures=2)
+Ran 1556 tests in 1.515s
+=== django__django-11299 gold
+Applied patch django/db/models/sql/query.py cleanly.
+OK (skipped=106, expected failures=2)
+Ran 1556 tests in 1.418s

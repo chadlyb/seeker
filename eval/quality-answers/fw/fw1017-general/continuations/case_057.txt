@@ -1,0 +1,3 @@
+# Differenza tra righe KV raw e righe KV compresse
+
+Nel contesto delle cache KV (Key-Value) utilizzate nei modelli transformer

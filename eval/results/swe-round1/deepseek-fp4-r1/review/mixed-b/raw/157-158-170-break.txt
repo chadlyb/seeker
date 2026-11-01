@@ -1,0 +1,129 @@
+=== django__django-15741 base
+get_format(lazy DATE_FORMAT) => EXC TypeError getattr(): attribute name must be string
+get_format(str  DATE_FORMAT) => 'j. F Y'
+get_format(lazy SHORT_DATE_FORMAT) => EXC TypeError getattr(): attribute name must be string
+get_format(str  SHORT_DATE_FORMAT) => 'd.m.Y'
+get_format(lazy DECIMAL_SEPARATOR) => EXC TypeError getattr(): attribute name must be string
+get_format(str  DECIMAL_SEPARATOR) => ','
+get_format(lazy DATE_INPUT_FORMATS) => EXC TypeError getattr(): attribute name must be string
+get_format(str  DATE_INPUT_FORMATS) => ['%d.%m.%Y', '%d.%m.%y', '%Y-%m-%d']
+get_format(lazy NOT_A_FORMAT) => EXC TypeError getattr(): attribute name must be string
+get_format(str  NOT_A_FORMAT) => 'NOT_A_FORMAT'
+get_format(lazy Y-m-d) => EXC TypeError getattr(): attribute name must be string
+get_format(str  Y-m-d) => 'Y-m-d'
+date_format lazy Y-m-d => EXC TypeError getattr(): attribute name must be string
+time_format lazy H:i => EXC TypeError getattr(): attribute name must be string
+gettext_lazy format => '1. Juni 2022'
+SafeString => 'j. F Y'
+None => EXC TypeError getattr(): attribute name must be string
+{{ d|date:_("Y-m-d") }} => EXC TypeError getattr(): attribute name must be string
+{{ d|date:_("DATE_FORMAT") }} => '1. Juni 2022'
+{{ d|time:_("H:i") }} => '14:30'
+{{ d|date:f }} => EXC TypeError getattr(): attribute name must be string
+{{ d|date:"SHORT_DATE_FORMAT" }} => '01.06.2022'
+cache key types => ['str']
+en lazy DATE_FORMAT => EXC TypeError getattr(): attribute name must be string
+=== django__django-15741 patch
+Applied patch django/utils/formats.py cleanly.
+get_format(lazy DATE_FORMAT) => 'j. F Y'
+get_format(str  DATE_FORMAT) => 'j. F Y'
+get_format(lazy SHORT_DATE_FORMAT) => 'd.m.Y'
+get_format(str  SHORT_DATE_FORMAT) => 'd.m.Y'
+get_format(lazy DECIMAL_SEPARATOR) => ','
+get_format(str  DECIMAL_SEPARATOR) => ','
+get_format(lazy DATE_INPUT_FORMATS) => ['%d.%m.%Y', '%d.%m.%y', '%Y-%m-%d']
+get_format(str  DATE_INPUT_FORMATS) => ['%d.%m.%Y', '%d.%m.%y', '%Y-%m-%d']
+get_format(lazy NOT_A_FORMAT) => 'NOT_A_FORMAT'
+get_format(str  NOT_A_FORMAT) => 'NOT_A_FORMAT'
+get_format(lazy Y-m-d) => 'Y-m-d'
+get_format(str  Y-m-d) => 'Y-m-d'
+date_format lazy Y-m-d => '2022-06-01'
+time_format lazy H:i => '14:30'
+gettext_lazy format => '1. Juni 2022'
+SafeString => 'j. F Y'
+None => 'None'
+{{ d|date:_("Y-m-d") }} => '2022-06-01'
+{{ d|date:_("DATE_FORMAT") }} => '1. Juni 2022'
+{{ d|time:_("H:i") }} => '14:30'
+{{ d|date:f }} => '2022'
+{{ d|date:"SHORT_DATE_FORMAT" }} => '01.06.2022'
+cache key types => ['str']
+en lazy DATE_FORMAT => 'N j, Y'
+=== django__django-15741 gold
+Applied patch django/utils/formats.py cleanly.
+get_format(lazy DATE_FORMAT) => 'j. F Y'
+get_format(str  DATE_FORMAT) => 'j. F Y'
+get_format(lazy SHORT_DATE_FORMAT) => 'd.m.Y'
+get_format(str  SHORT_DATE_FORMAT) => 'd.m.Y'
+get_format(lazy DECIMAL_SEPARATOR) => ','
+get_format(str  DECIMAL_SEPARATOR) => ','
+get_format(lazy DATE_INPUT_FORMATS) => ['%d.%m.%Y', '%d.%m.%y', '%Y-%m-%d']
+get_format(str  DATE_INPUT_FORMATS) => ['%d.%m.%Y', '%d.%m.%y', '%Y-%m-%d']
+get_format(lazy NOT_A_FORMAT) => 'NOT_A_FORMAT'
+get_format(str  NOT_A_FORMAT) => 'NOT_A_FORMAT'
+get_format(lazy Y-m-d) => 'Y-m-d'
+get_format(str  Y-m-d) => 'Y-m-d'
+date_format lazy Y-m-d => '2022-06-01'
+time_format lazy H:i => '14:30'
+gettext_lazy format => '1. Juni 2022'
+SafeString => 'j. F Y'
+None => 'None'
+{{ d|date:_("Y-m-d") }} => '2022-06-01'
+{{ d|date:_("DATE_FORMAT") }} => '1. Juni 2022'
+{{ d|time:_("H:i") }} => '14:30'
+{{ d|date:f }} => '2022'
+{{ d|date:"SHORT_DATE_FORMAT" }} => '01.06.2022'
+cache key types => ['str']
+en lazy DATE_FORMAT => 'N j, Y'
+=== django__django-15851 base
+{'NAME': 'db'} ['-c', 'select 1'] => (['psql', 'db', '-c', 'select 1'], None)
+{'NAME': 'db', 'USER': 'u', 'HOST': 'h', 'PORT': '5'} ['-c', 'select 1'] => (['psql', '-U', 'u', '-h', 'h', '-p', '5', 'db', '-c', 'select 1'], None)
+{'NAME': 'db'} [] => (['psql', 'db'], None)
+{'OPTIONS': {'service': 'svc'}} ['-c', 'select 1'] => (['psql', '-c', 'select 1'], {'PGSERVICE': 'svc'})
+{} ['-c', 'select 1'] => (['psql', 'postgres', '-c', 'select 1'], None)
+{'NAME': 'db'} ['--', 'x'] => (['psql', 'db', '--', 'x'], None)
+{'NAME': 'db', 'OPTIONS': {'passfile': '/p', 'sslmode': 'require'}, 'PASSWORD': 'pw'} ['-X'] => (['psql', 'db', '-X'], {'PGPASSWORD': 'pw', 'PGSSLMODE': 'require', 'PGPASSFILE': '/p'})
+=== django__django-15851 patch
+Applied patch django/db/backends/postgresql/client.py cleanly.
+{'NAME': 'db'} ['-c', 'select 1'] => (['psql', '-c', 'select 1', 'db'], None)
+{'NAME': 'db', 'USER': 'u', 'HOST': 'h', 'PORT': '5'} ['-c', 'select 1'] => (['psql', '-U', 'u', '-h', 'h', '-p', '5', '-c', 'select 1', 'db'], None)
+{'NAME': 'db'} [] => (['psql', 'db'], None)
+{'OPTIONS': {'service': 'svc'}} ['-c', 'select 1'] => (['psql', '-c', 'select 1'], {'PGSERVICE': 'svc'})
+{} ['-c', 'select 1'] => (['psql', '-c', 'select 1', 'postgres'], None)
+{'NAME': 'db'} ['--', 'x'] => (['psql', '--', 'x', 'db'], None)
+{'NAME': 'db', 'OPTIONS': {'passfile': '/p', 'sslmode': 'require'}, 'PASSWORD': 'pw'} ['-X'] => (['psql', '-X', 'db'], {'PGPASSWORD': 'pw', 'PGSSLMODE': 'require', 'PGPASSFILE': '/p'})
+=== django__django-15851 gold
+Applied patch django/db/backends/postgresql/client.py cleanly.
+{'NAME': 'db'} ['-c', 'select 1'] => (['psql', '-c', 'select 1', 'db'], None)
+{'NAME': 'db', 'USER': 'u', 'HOST': 'h', 'PORT': '5'} ['-c', 'select 1'] => (['psql', '-U', 'u', '-h', 'h', '-p', '5', '-c', 'select 1', 'db'], None)
+{'NAME': 'db'} [] => (['psql', 'db'], None)
+{'OPTIONS': {'service': 'svc'}} ['-c', 'select 1'] => (['psql', '-c', 'select 1'], {'PGSERVICE': 'svc'})
+{} ['-c', 'select 1'] => (['psql', '-c', 'select 1', 'postgres'], None)
+{'NAME': 'db'} ['--', 'x'] => (['psql', '--', 'x', 'db'], None)
+{'NAME': 'db', 'OPTIONS': {'passfile': '/p', 'sslmode': 'require'}, 'PASSWORD': 'pw'} ['-X'] => (['psql', '-X', 'db'], {'PGPASSWORD': 'pw', 'PGSSLMODE': 'require', 'PGPASSFILE': '/p'})
+=== django__django-17029 base
+first AUTH_USER_MODEL cache size 1
+after clear, cache size 1
+auth.user / auth.group AUTH_USER_MODEL None
+setting changed, no clear: AUTH_USER_MODEL None
+setting changed, after clear: AUTH_USER_MODEL None
+fresh Apps before ready: clear ok, lookup None
+fresh Apps size after clear 3
+=== django__django-17029 patch
+Applied patch django/apps/registry.py cleanly.
+first AUTH_USER_MODEL cache size 1
+after clear, cache size 0
+auth.user / auth.group AUTH_USER_MODEL None
+setting changed, no clear: AUTH_USER_MODEL None
+setting changed, after clear: AUTH_USER_MODEL AUTH_USER_MODEL
+fresh Apps before ready: clear ok, lookup None
+fresh Apps size after clear 0
+=== django__django-17029 gold
+Applied patch django/apps/registry.py cleanly.
+first AUTH_USER_MODEL cache size 1
+after clear, cache size 0
+auth.user / auth.group AUTH_USER_MODEL None
+setting changed, no clear: AUTH_USER_MODEL None
+setting changed, after clear: AUTH_USER_MODEL AUTH_USER_MODEL
+fresh Apps before ready: clear ok, lookup None
+fresh Apps size after clear 0

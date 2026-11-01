@@ -1,0 +1,1 @@
+Checksums catch accidental corruption because they condense the entire data into a short fixed-size value (like a fingerprint) computed through a deterministic algorithm, so that

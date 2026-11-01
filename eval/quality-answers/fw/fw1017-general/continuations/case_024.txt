@@ -1,0 +1,3 @@
+# Safe Format for Model Checkpoint Headers
+
+A checkpoint header is the small metadata block that tells a loader what's inside a checkpoint file. Because headers are

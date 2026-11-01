@@ -1,0 +1,96 @@
+=== django__django-11299 base
+issue            qualified=True
+   (("t1"."a" IS NOT NULL AND "t1"."flag" = 1) OR "flag" = 0)
+   OperationalError: no such column: t1.a
+and_only_nested  qualified=True
+   ("t2"."a" = 1 AND "t2"."b" = 2)
+   OperationalError: no such column: t2.a
+deep             qualified=True
+   (("t3"."a" = 1 AND ("t3"."b" = 2 OR ("t3"."b" = 3 AND "t3"."flag" = 1))) OR "flag" = 0)
+   OperationalError: no such column: t3.a
+negated          qualified=True
+   (NOT ("t4"."a" = 1 AND "t4"."a" IS NOT NULL AND "t4"."b" = 2 AND "t4"."b" IS NOT NULL) OR "flag" = 1)
+   OperationalError: no such column: t4.a
+neg_or           qualified=True
+   NOT ((("t5"."a" = 1 AND "t5"."a" IS NOT NULL) OR ("t5"."b" = 2 AND "t5"."b" IS NOT NULL)))
+   OperationalError: no such column: t5.a
+F_rhs            qualified=True
+   (("t6"."a" > "t6"."b" AND "t6"."flag" = 1) OR "flag" = 0)
+   OperationalError: no such column: t6.a
+range            qualified=True
+   (("t7"."a" BETWEEN 1 AND 5 AND "t7"."b" IN (1, 2)) OR "flag" = 0)
+   OperationalError: no such column: t7.a
+str              qualified=True
+   (("t8"."s" LIKE 'x%' ESCAPE '\' AND "t8"."flag" = 1) OR "s" IS NULL)
+   OperationalError: no such column: t8.s
+=== django__django-11299 patch
+Applied patch django/db/models/sql/query.py cleanly.
+issue            qualified=False
+   (("a" IS NOT NULL AND "flag" = 1) OR "flag" = 0)
+   add_constraint ok; schema:  "c1" CHECK ((("a" IS NOT NULL AND "flag" = 1) OR "flag" = 0)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL ok] [NULL,99,1,NULL REJECTED] [2,2,0,'xx' ok] 
+and_only_nested  qualified=False
+   ("a" = 1 AND "b" = 2)
+   add_constraint ok; schema:  "c2" CHECK (("a" = 1 AND "b" = 2)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL REJECTED] [NULL,99,1,NULL REJECTED] [2,2,0,'xx' REJECTED] 
+deep             qualified=False
+   (("a" = 1 AND ("b" = 2 OR ("b" = 3 AND "flag" = 1))) OR "flag" = 0)
+   add_constraint ok; schema:  "c3" CHECK ((("a" = 1 AND ("b" = 2 OR ("b" = 3 AND "flag" = 1))) OR "flag" = 0)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL ok] [NULL,99,1,NULL REJECTED] [2,2,0,'xx' ok] 
+negated          qualified=False
+   (NOT ("a" = 1 AND "a" IS NOT NULL AND "b" = 2 AND "b" IS NOT NULL) OR "flag" = 1)
+   add_constraint ok; schema:  "c4" CHECK ((NOT ("a" = 1 AND "a" IS NOT NULL AND "b" = 2 AND "b" IS NOT NULL) OR "flag" = 1)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL ok] [NULL,99,1,NULL ok] [2,2,0,'xx' ok] 
+neg_or           qualified=False
+   NOT ((("a" = 1 AND "a" IS NOT NULL) OR ("b" = 2 AND "b" IS NOT NULL)))
+   add_constraint ok; schema:  "c5" CHECK (NOT ((("a" = 1 AND "a" IS NOT NULL) OR ("b" = 2 AND "b" IS NOT NULL)))))
+   inserts: [1,2,1,NULL REJECTED] [99,99,0,NULL ok] [NULL,99,1,NULL ok] [2,2,0,'xx' REJECTED] 
+F_rhs            qualified=False
+   (("a" > "b" AND "flag" = 1) OR "flag" = 0)
+   add_constraint ok; schema:  "c6" CHECK ((("a" > "b" AND "flag" = 1) OR "flag" = 0)))
+   inserts: [1,2,1,NULL REJECTED] [99,99,0,NULL ok] [NULL,99,1,NULL ok] [2,2,0,'xx' ok] 
+range            qualified=False
+   (("a" BETWEEN 1 AND 5 AND "b" IN (1, 2)) OR "flag" = 0)
+   add_constraint ok; schema:  "c7" CHECK ((("a" BETWEEN 1 AND 5 AND "b" IN (1, 2)) OR "flag" = 0)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL ok] [NULL,99,1,NULL REJECTED] [2,2,0,'xx' ok] 
+str              qualified=False
+   (("s" LIKE 'x%' ESCAPE '\' AND "flag" = 1) OR "s" IS NULL)
+   add_constraint ok; schema:  "c8" CHECK ((("s" LIKE 'x%' ESCAPE '\' AND "flag" = 1) OR "s" IS NULL)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL ok] [NULL,99,1,NULL ok] [2,2,0,'xx' REJECTED] 
+=== django__django-11299 gold
+Applied patch django/db/models/sql/query.py cleanly.
+issue            qualified=False
+   (("a" IS NOT NULL AND "flag" = 1) OR "flag" = 0)
+   add_constraint ok; schema:  "c1" CHECK ((("a" IS NOT NULL AND "flag" = 1) OR "flag" = 0)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL ok] [NULL,99,1,NULL REJECTED] [2,2,0,'xx' ok] 
+and_only_nested  qualified=False
+   ("a" = 1 AND "b" = 2)
+   add_constraint ok; schema:  "c2" CHECK (("a" = 1 AND "b" = 2)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL REJECTED] [NULL,99,1,NULL REJECTED] [2,2,0,'xx' REJECTED] 
+deep             qualified=False
+   (("a" = 1 AND ("b" = 2 OR ("b" = 3 AND "flag" = 1))) OR "flag" = 0)
+   add_constraint ok; schema:  "c3" CHECK ((("a" = 1 AND ("b" = 2 OR ("b" = 3 AND "flag" = 1))) OR "flag" = 0)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL ok] [NULL,99,1,NULL REJECTED] [2,2,0,'xx' ok] 
+negated          qualified=False
+   (NOT ("a" = 1 AND "a" IS NOT NULL AND "b" = 2 AND "b" IS NOT NULL) OR "flag" = 1)
+   add_constraint ok; schema:  "c4" CHECK ((NOT ("a" = 1 AND "a" IS NOT NULL AND "b" = 2 AND "b" IS NOT NULL) OR "flag" = 1)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL ok] [NULL,99,1,NULL ok] [2,2,0,'xx' ok] 
+neg_or           qualified=False
+   NOT ((("a" = 1 AND "a" IS NOT NULL) OR ("b" = 2 AND "b" IS NOT NULL)))
+   add_constraint ok; schema:  "c5" CHECK (NOT ((("a" = 1 AND "a" IS NOT NULL) OR ("b" = 2 AND "b" IS NOT NULL)))))
+   inserts: [1,2,1,NULL REJECTED] [99,99,0,NULL ok] [NULL,99,1,NULL ok] [2,2,0,'xx' REJECTED] 
+F_rhs            qualified=False
+   (("a" > "b" AND "flag" = 1) OR "flag" = 0)
+   add_constraint ok; schema:  "c6" CHECK ((("a" > "b" AND "flag" = 1) OR "flag" = 0)))
+   inserts: [1,2,1,NULL REJECTED] [99,99,0,NULL ok] [NULL,99,1,NULL ok] [2,2,0,'xx' ok] 
+range            qualified=False
+   (("a" BETWEEN 1 AND 5 AND "b" IN (1, 2)) OR "flag" = 0)
+   add_constraint ok; schema:  "c7" CHECK ((("a" BETWEEN 1 AND 5 AND "b" IN (1, 2)) OR "flag" = 0)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL ok] [NULL,99,1,NULL REJECTED] [2,2,0,'xx' ok] 
+str              qualified=False
+   (("s" LIKE 'x%' ESCAPE '\' AND "flag" = 1) OR "s" IS NULL)
+   add_constraint ok; schema:  "c8" CHECK ((("s" LIKE 'x%' ESCAPE '\' AND "flag" = 1) OR "s" IS NULL)))
+   inserts: [1,2,1,NULL ok] [99,99,0,NULL ok] [NULL,99,1,NULL ok] [2,2,0,'xx' REJECTED] 
+Applied patch django/db/models/expressions.py cleanly.
+--- Window with a real aggregate
+django.db.models.Window | models.Window(django.db.models.aggregates.Sum('n'), frame=models.RowRange(start=-1), order_by=models.OrderBy(models.F('n'), descending=True), partition_by=models.F('n'))

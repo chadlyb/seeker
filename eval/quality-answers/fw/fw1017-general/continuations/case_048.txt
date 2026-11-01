@@ -1,0 +1,4 @@
+# Checklist: Validating That a Quantized Model Still Follows Instructions
+
+## 1. Baseline & Setup
+- [ ] Freeze the original (un

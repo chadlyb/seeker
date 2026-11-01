@@ -1,0 +1,16 @@
+### run A: fresh session, 5 turns
+agent  session=4242 ctx~30000 turns=5
+agent  turn=1 prompt=28362  ttft= 33.22s  effective prefill=     854 tok/s  out=299  decode= 17.4 tok/s
+agent  turn=2 prompt=28378  ttft=  2.92s  effective prefill=    9714 tok/s  out=299  decode= 17.3 tok/s
+agent  turn=3 prompt=28394  ttft=  2.59s  effective prefill=   10966 tok/s  out=299  decode= 17.3 tok/s
+agent  turn=4 prompt=28409  ttft=  2.61s  effective prefill=   10886 tok/s  out=299  decode= 17.3 tok/s
+agent  turn=5 prompt=28424  ttft=  2.67s  effective prefill=   10659 tok/s  out=299  decode= 17.3 tok/s
+### run B: same session again, model still loaded
+agent  session=4242 ctx~30000 turns=2
+agent  turn=1 prompt=28362  ttft=  0.40s  effective prefill=   70050 tok/s  out=299  decode= 17.4 tok/s
+agent  turn=2 prompt=28378  ttft=  2.60s  effective prefill=   10895 tok/s  out=299  decode= 17.3 tok/s
+### reload model
+### run C: same session after unload and reload
+agent  session=4242 ctx~30000 turns=2
+agent  turn=1 prompt=28362  ttft=  1.58s  effective prefill=   18006 tok/s  out=299  decode= 17.4 tok/s
+agent  turn=2 prompt=28378  ttft=  2.61s  effective prefill=   10876 tok/s  out=299  decode= 17.3 tok/s

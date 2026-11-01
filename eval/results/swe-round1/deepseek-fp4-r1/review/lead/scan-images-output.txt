@@ -1,0 +1,59 @@
+== django__django-11740 (django)
+== django__django-11999 (django)
+== django__django-13112 (django)
+== django__django-13512 (django)
+== django__django-14787 (django)
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__pycache__/__editable___django_4_1_dev20211020091547_finder.cpython-39.pyc
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable__.django-4.1.dev20211020091547.pth
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable___django_4_1_dev20211020091547_finder.py
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/django-4.1.dev20211020091547.dist-info
+== django__django-15022 (django)
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__pycache__/__editable___django_4_1_dev20211214191944_finder.cpython-39.pyc
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/django-4.1.dev20211214191944.dist-info
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable___django_4_1_dev20211214191944_finder.py
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable__.django-4.1.dev20211214191944.pth
+== django__django-11299 (django)
+== django__django-15161 (django)
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__pycache__/__editable___django_4_1_dev20220107092922_finder.cpython-39.pyc
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable__.django-4.1.dev20220107092922.pth
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable___django_4_1_dev20220107092922_finder.py
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/django-4.1.dev20220107092922.dist-info
+== django__django-15741 (django)
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__pycache__/__editable___django_4_2_dev20220526083951_finder.cpython-39.pyc
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable___django_4_2_dev20220526083951_finder.py
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable__.django-4.2.dev20220526083951.pth
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/django-4.2.dev20220526083951.dist-info
+== django__django-15851 (django)
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__pycache__/__editable___django_4_2_dev20220717112353_finder.cpython-39.pyc
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable__.django-4.2.dev20220717112353.pth
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable___django_4_2_dev20220717112353_finder.py
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/django-4.2.dev20220717112353.dist-info
+== django__django-17029 (django)
+/opt/miniconda3/envs/testbed/lib/python3.11/site-packages/__pycache__/__editable___django_5_0_dev20230630040308_finder.cpython-311.pyc
+/opt/miniconda3/envs/testbed/lib/python3.11/site-packages/__editable__.django-5.0.dev20230630040308.pth
+/opt/miniconda3/envs/testbed/lib/python3.11/site-packages/django-5.0.dev20230630040308.dist-info
+/opt/miniconda3/envs/testbed/lib/python3.11/site-packages/__editable___django_5_0_dev20230630040308_finder.py
+== astropy__astropy-13453 (astropy)
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__pycache__/__editable___astropy_5_2_dev266_g19cc80471_d20260813_finder.cpython-39.pyc
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable___astropy_5_2_dev266_g19cc80471_d20260813_finder.py
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/astropy-5.2.dev266+g19cc80471.d20260813.dist-info
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/__editable__.astropy-5.2.dev266+g19cc80471.d20260813.pth
+== psf__requests-6028 (requests)
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/requests
+/opt/miniconda3/lib/python3.11/site-packages/requests-2.31.0.dist-info
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/requests-2.27.0.dist-info
+== matplotlib__matplotlib-25311 (matplotlib)
+/root/.cache/matplotlib
+/opt/miniconda3/envs/testbed/lib/python3.11/site-packages/matplotlib-3.8.0.dev441+g430fb1db8.d20260815.dist-info
+/opt/miniconda3/envs/testbed/lib/python3.11/site-packages/__editable__.matplotlib-3.8.0.dev441+g430fb1db8.d20260815.pth
+== pydata__xarray-6461 (xarray)
+/opt/miniconda3/envs/testbed/lib/python3.10/site-packages/__pycache__/__editable___xarray_2022_3_1_dev43_g851dadeb0_finder.cpython-310.pyc
+/opt/miniconda3/envs/testbed/lib/python3.10/site-packages/__editable__.xarray-2022.3.1.dev43+g851dadeb0.pth
+/opt/miniconda3/envs/testbed/lib/python3.10/site-packages/__editable___xarray_2022_3_1_dev43_g851dadeb0_finder.py
+/opt/miniconda3/envs/testbed/lib/python3.10/site-packages/xarray-2022.3.1.dev43+g851dadeb0.dist-info
+== pytest-dev__pytest-10081 (_pytest)
+== pytest-dev__pytest-7490 (_pytest)
+== sphinx-doc__sphinx-8621 (sphinx)
+== sphinx-doc__sphinx-9602 (sphinx)
+== sympy__sympy-12096 (sympy)
+/opt/miniconda3/envs/testbed/lib/python3.9/site-packages/sympy.egg-link

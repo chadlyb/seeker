@@ -1,0 +1,7 @@
+# Funzione C per limitare un intero a un intervallo
+
+```c
+#include <stdio.h>
+
+/**
+ * Limita un valore intero all

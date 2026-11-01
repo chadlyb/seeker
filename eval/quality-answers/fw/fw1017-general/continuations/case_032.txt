@@ -1,0 +1,5 @@
+# Mutex vs Contatore Atomico
+
+Sono due strumenti di sincronizzazione, ma con scopi e costi molto diversi.
+
+## Mutex

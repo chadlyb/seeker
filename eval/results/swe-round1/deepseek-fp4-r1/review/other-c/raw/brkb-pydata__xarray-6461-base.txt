@@ -1,0 +1,3 @@
+E   ImportError: cannot import name 'UndefinedVariableError' from 'pandas.core.computation.ops' (/opt/miniconda3/envs/testbed/lib/python3.10/site-packages/pandas/core/computation/ops.py)
+cond no coords, x,y coords -> EXC ValueError cannot align objects with join='exact' where index/labels/sizes are not equal along these coordinates (dimensions): 't' ('t',)
+cond no coords, x coords, scalar y -> {'who': 'x'} {'t': {'who': 'x.t'}}

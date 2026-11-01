@@ -1,0 +1,701 @@
+This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+07:31:42 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+07:31:42 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-f648a621 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-15851:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-f648a621 with ID 
+975ea87de33aa799fe24c1822892f590dded64813b03bba363c41cd94157aca6                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-15851/django__django-1
+5851.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:04:03 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-15851                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 1 existing instances                               
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+07:35:47 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+07:35:47 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-545c961b -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-15741:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-545c961b with ID 
+137ae82501c856ce2dcc7034c1b08b53814fd830b11d114d6f9d57cce98644ef                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-15741/django__django-1
+5741.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:04:22 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-15741                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 2 existing instances                               
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+07:40:11 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+07:40:11 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-14647aad -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-14787:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-14647aad with ID 
+458be54e33cfa6c7c3e2ec38b8b1f807b086617aa72ea76fcec4cbf08afafd85                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-14787/django__django-1
+4787.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:05:41 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-14787                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 3 existing instances                               
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+07:45:53 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+07:45:53 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-49f3e4d9 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-17029:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-49f3e4d9 with ID 
+249eb6b1ca0ad9f05ec3ef17c2b1140f77815ea4d7a9ec79a01911c0885de03b                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-17029/django__django-1
+7029.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:02:45 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-17029                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 4 existing instances                               
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+07:48:40 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+07:48:40 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-b5ac1363 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-11999:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-b5ac1363 with ID 
+401039fa21ed1401e5bd85bbf1a06b4ab7162c84237321a36eb2a81950546ca1                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-11999/django__django-1
+1999.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:05:31 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-11999                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 5 existing instances                               
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+07:54:12 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+07:54:12 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-0cd59a93 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-11299:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-0cd59a93 with ID 
+9a0bb856e1421b0fc19b7c6077d29ac8caf3c48d77fc0891cbbd81f447cea815                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-11299/django__django-1
+1299.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:04:08 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-11299                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 6 existing instances                               
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+07:58:22 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+07:58:22 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-b5dabddf -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-13512:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-b5dabddf with ID 
+f0da52e94e3a27cf85735ccab862dbeabc38c1087e06327e3c07413d39138947                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-13512/django__django-1
+3512.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:05:12 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-13512                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 7 existing instances                               
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+08:03:35 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+08:03:35 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-ce33f0b8 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-11740:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-ce33f0b8 with ID 
+55e8d7e8ed7c7dfbf9a250a32df8ad8d68104a47cec08dff824cc7c8413ac038                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-11740/django__django-1
+1740.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:10:43 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-11740                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 8 existing instances                               
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+08:14:20 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+08:14:20 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-c088c42a -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-10081:latest sleep 4h
+minisweagent.environment: INFO: Started container minisweagent-c088c42a with ID 
+d8f67379653e32024502db1af4b899d14c0d1a1ab9dff23968cc5a1a0ea723cc                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/pytest-dev__pytest-10081/pytest-dev__
+pytest-10081.traj.json'                                                         
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:08:03 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ pytest-dev__pytest-10081                               │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 9 existing instances                               
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+08:22:24 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+08:22:24 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-d1ac5b24 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.astropy_1776_astropy-13453:latest sleep 4h  
+minisweagent.environment: INFO: Started container minisweagent-d1ac5b24 with ID 
+8966695d8a2e22cc12f16b44e5bcf6c20be27405249558c860c23168f659a22d                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/astropy__astropy-13453/astropy__astro
+py-13453.traj.json'                                                             
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:12:20 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ astropy__astropy-13453                                 │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 10 existing instances                              
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+08:34:46 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+08:34:46 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-e72dab30 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.psf_1776_requests-6028:latest sleep 4h      
+minisweagent.environment: INFO: Started container minisweagent-e72dab30 with ID 
+d54e1e158b36ad6e815593784c1e2d1c73136178dd2d64a338e816966f828999                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/psf__requests-6028/psf__requests-6028
+.traj.json'                                                                     
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:30:44 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ psf__requests-6028                                     │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 11 existing instances                              
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+09:05:32 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+09:05:32 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-f7a5e6a1 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.pydata_1776_xarray-6461:latest sleep 4h     
+minisweagent.environment: INFO: Started container minisweagent-f7a5e6a1 with ID 
+67c798e3ab395a0ef66dbb68d406e939e63e9aec1ac7bcf15b370098cd307cfd                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/pydata__xarray-6461/pydata__xarray-64
+61.traj.json'                                                                   
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:20:07 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ pydata__xarray-6461                                    │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 12 existing instances                              
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+09:25:40 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+09:25:40 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-2dedf9b9 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-15161:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-2dedf9b9 with ID 
+eb9b15ce017c2814764317cdad87a3a3774b77245f5c305c224b80d770e01e26                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-15161/django__django-1
+5161.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:21:18 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-15161                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 13 existing instances                              
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+09:47:00 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+09:47:00 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-ed4e0a88 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8621:latest sleep 4h 
+minisweagent.environment: INFO: Started container minisweagent-ed4e0a88 with ID 
+c35dbacccba1ae9d6405bc197655ab665c02da5e4e229cff377414689f49413e                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/sphinx-doc__sphinx-8621/sphinx-doc__s
+phinx-8621.traj.json'                                                           
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:11:52 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ sphinx-doc__sphinx-8621                                │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 14 existing instances                              
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+09:58:54 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+09:58:54 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-aba94246 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-25311:latest     
+sleep 4h                                                                        
+minisweagent.environment: INFO: Started container minisweagent-aba94246 with ID 
+f6978c66197ed252843e76e23b4214ee479c73c4a50be9900385e76a32852e67                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/matplotlib__matplotlib-25311/matplotl
+ib__matplotlib-25311.traj.json'                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:22:11 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ matplotlib__matplotlib-25311                           │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 15 existing instances                              
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+10:21:07 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+10:21:07 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-ad550222 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-15022:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-ad550222 with ID 
+75b935ca023ebf695c27be15f49191ab7bb37811e671df84264515eabd4d9109                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-15022/django__django-1
+5022.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:19:52 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-15022                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 16 existing instances                              
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+10:41:00 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+10:41:00 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-88b33bd1 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.sympy_1776_sympy-12096:latest sleep 4h      
+minisweagent.environment: INFO: Started container minisweagent-88b33bd1 with ID 
+c011fce98f83da7fd8819bd339d56c4bc6ea95b5b8dbbb561ba0207c77aa44ee                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/sympy__sympy-12096/sympy__sympy-12096
+.traj.json'                                                                     
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:16:38 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ sympy__sympy-12096                                     │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 17 existing instances                              
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+10:57:40 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+10:57:40 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-8170bda1 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9602:latest sleep 4h 
+minisweagent.environment: INFO: Started container minisweagent-8170bda1 with ID 
+4405da59e4fb0c07238f2fa05d8504f11c566385fda0e9a64c7111da924860a5                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/sphinx-doc__sphinx-9602/sphinx-doc__s
+phinx-9602.traj.json'                                                           
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:21:26 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ sphinx-doc__sphinx-9602                                │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 18 existing instances                              
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+11:19:08 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+11:19:08 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-d7645462 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-7490:latest sleep 4h 
+minisweagent.environment: INFO: Started container minisweagent-d7645462 with ID 
+674ca48c018fbea5355cda0677dcf6a33c26aff324b921819f2a595f58a4d98d                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/pytest-dev__pytest-7490/pytest-dev__p
+ytest-7490.traj.json'                                                           
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:10:44 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ pytest-dev__pytest-7490                                │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘This is mini-swe-agent version 2.4.6.
+Check the v2 migration guide at https://klieret.short.gy/mini-v2-migration
+Loading global config from '/home/agent/.config/mini-swe-agent/.env'
+minisweagent: INFO: Results will be saved to                                    
+/home/agent/eval/runs/swe/deepseek-fp4-r1                                       
+Logging to '/home/agent/eval/runs/swe/deepseek-fp4-r1/minisweagent.log'
+minisweagent: INFO: Loading dataset                                             
+/home/agent/eval/data/swe-bench-verified-c104f840cc67f8b6eec6f759ebc8b2693d585d4
+a/hf, split test...                                                             
+minisweagent: INFO: Instance filter: 500 -> 1 instances                         
+minisweagent: INFO: Skipping 19 existing instances                              
+minisweagent: INFO: Running on 1 instances...                                   
+minisweagent: INFO: Building agent config from specs: ['swebench.yaml',         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/override.yaml']                      
+11:29:54 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+11:29:54 - LiteLLM:WARNING: utils.py:3262 - register_model: model=deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+
+[1;31mProvider List: https://docs.litellm.ai/docs/providers[0m
+
+minisweagent.environment: DEBUG: Starting container with command: docker run -d 
+--name minisweagent-b3743e69 -w /testbed --rm --network none --pull never       
+docker.io/swebench/sweb.eval.x86_64.django_1776_django-13112:latest sleep 4h    
+minisweagent.environment: INFO: Started container minisweagent-b3743e69 with ID 
+4b52a5d3778f8557777289addf74fe6774c646b3231f4c287876d2d2bbf7e48b                
+minisweagent: INFO: Saved trajectory to                                         
+'/home/agent/eval/runs/swe/deepseek-fp4-r1/django__django-13112/django__django-1
+3112.traj.json'                                                                 
+  Overall Progress ($0.00) ━━━━━━━━━━━━━━━━━━━━━━━ 1/1 100% 0:08:16 eta: 0:00:00
+┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Exit Status ┃ Count ┃ Most recent instances                                  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Submitted   │     1 │ django__django-13112                                   │
+└─────────────┴───────┴────────────────────────────────────────────────────────┘

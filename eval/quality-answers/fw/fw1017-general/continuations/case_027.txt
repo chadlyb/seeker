@@ -1,0 +1,3 @@
+# Importance Matrix in Low-Bit Quantization
+
+An **importance matrix** is a per-weight (or per-row/column) measure of how much each parameter

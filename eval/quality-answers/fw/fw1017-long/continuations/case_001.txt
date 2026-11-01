@@ -1,0 +1,1 @@
+Because TCP is a byte stream, not a message stream: a single `write()`/`send()` may be accepted only partially when the socket send buffer fills because the client is reading slowly. The server must remember how many bytes of that reply have already been written and continue from that offset (e.g., by buff

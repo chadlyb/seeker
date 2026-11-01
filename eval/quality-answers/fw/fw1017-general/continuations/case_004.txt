@@ -1,0 +1,3 @@
+# Why KV Cache Checkpointing Helps Agentic Sessions
+
+Agentic sessions differ from single-turn chat in ways that make KV cache checkpointing especially valuable. Here

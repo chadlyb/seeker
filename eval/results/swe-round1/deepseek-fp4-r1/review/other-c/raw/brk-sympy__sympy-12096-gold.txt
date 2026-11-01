@@ -1,0 +1,58 @@
+no numpy
+f(2)                         4.00000000000000 Float 53
+g(2)                         4.00000000000000 Float 53
+f(g(2))                      16.0000000000000 Float 53
+f(g(g(2)))                   64.0000000000000 Float 53
+f(g(2)).evalf(50)            16.000000000000000000000000000000000000000000000000 Float 169
+f(pi).evalf(30)              9.86960440108935861883449099988 Float 103
+f(g(pi)).evalf(50)           39.478417604357434475337963999504604541254797628963 Float 169
+f(S(1)/3).evalf(40)          0.1111111111111111111111111111111111111111 Float 136
+f(Rational(1,3)).evalf(5)    0.11111 Float 20
+f(x)                         f(x) f 
+f(g(x))                      f(g(x)) f 
+f(x).evalf(subs={x:2})       4.00000000000000 Float 53
+f(g(x)).evalf(subs={x:2})    16.0000000000000 Float 53
+N(f(g(2)))                   16.0000000000000 Float 53
+f(g(2))+1.0                  17.0000000000000 Float 53
+(f(g(2))+x).evalf()          x + 16.0 Add 
+sin(f(g(0.5))).evalf()       0.841470984807897 Float 53
+f(g(2))>3                    True BooleanTrue 
+sgn(g(2))                    1.00000000000000 Float 53
+sgn(2)                       1.00000000000000 Float 53
+sgn(pi)                      1.00000000000000 Float 53
+sgn(sqrt(2))                 1.00000000000000 Float 53
+iseq(g(2))                   1.00000000000000 Float 53
+iseq(4)                      1.00000000000000 Float 53
+sinc(g(0))                   1.00000000000000 Float 53
+sinc(0)                      1.00000000000000 Float 53
+msin(g(2))                   -0.756802495307928 Float 53
+msin(2)                      0.909297426825682 Float 53
+msin(pi).evalf(30)           1.22464679914735320717376402946e-16 Float 103
+msq(f(3))                    3.00000000000000 Float 53
+ifl(g(1))                    2.00000000000000 Float 53
+idx(g(1))                    30.0000000000000 Float 53
+rng(g(2))                    6.00000000000000 Float 53
+mps(g(1))                    0.909297426825682 Float 53
+mps(1)                       0.841470984807897 Float 53
+mps(pi).evalf(30)            -1.31556233428835629012083162878e-108 Float 103
+fmt(g(1))                    2.00000000000000 Float 53
+fmn(g(2),3)                  4.00000000000000 Float 53
+fmn(2,g(2))                  4.00000000000000 Float 53
+fu(u(2))                     fu(u(2)) fu 
+fu(2)                        4.00000000000000 Float 53
+selfref(2)                   EXC RecursionError
+recur(2)                     EXC RecursionError
+cpl(2)                       cpl(2) cpl 
+cplS(2)                      cplS(2) cplS 
+cplS(g(2))                   cplS(g(2)) cplS 
+tr(2)                        tr(2) tr 
+non(2)                       non(2) non 
+st(2)                        st(2) st 
+inff(2)                      +inf Float 53
+nanf(2)                      nan NaN -1
+f(I)                         -1.00000000000000 Float 53
+f(1+I)                       f(1 + I) f 
+f(oo)                        +inf Float 53
+f(zoo)                       f(zoo) f 
+f(nan)                       f(nan) f 
+36

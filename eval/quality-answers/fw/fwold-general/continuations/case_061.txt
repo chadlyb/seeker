@@ -1,0 +1,5 @@
+# Why Sorted Arrays Make Membership Tests Faster with Binary Search
+
+## The Core Idea
+
+A **sorted array** lets you exploit **order** to eliminate huge

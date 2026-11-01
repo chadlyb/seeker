@@ -1,0 +1,246 @@
+
+##### 2 user
+<pr_description>
+Consider the following PR description:
+Apps.clear_cache() does not clear get_swappable_settings_name cache.
+Description
+	
+We use apps.clear_cache() in django-stubs to be able to reset the previous state on consequential mypy runs.
+Code: ​https://github.com/typeddjango/django-stubs/pull/1601/files#diff-c49d8fe2cd0a58fad3c36ab3a88c7745e9622f3098e60cd512953eb17b8a1994R63-R64
+But, looks like we don't clear all the object's cache this way, because get_swappable_settings_name (which is a functools._lru_cache_wrapper) is not cleared.
+I think that this is not correct. .clear_cache doc states: Clear all internal caches, for methods that alter the app registry.
+Looks like that is not the case.
+I propose to add: self.get_swappable_settings_name.cache_clear() line to def clear_cache.
+If others agree, I will make a PR.
+Original discussion: ​https://github.com/typeddjango/django-stubs/pull/1601#discussion_r1246344533
+
+</pr_description>
+
+<instructions>
+# Task Instructions
+
+## Overview
+
+You're a software engineer interacting continuously with a computer by submitting commands.
+You'll be helping implement necessary changes to meet requirements in the PR description.
+Your task is specifically to make changes to non-test files in the current directory in order to fix the issue described in the PR description in a way that is general and consistent with the codebase.
+<IMPORTANT>This is an interactive process where you will think and issue AT LEAST ONE command, see the result, th ...[cut 3869]
+
+##### 3 assistant
+I'll start by exploring the codebase to find the relevant files.
+[call] {"command": "cd /testbed && grep -rn \"get_swappable_settings_name\\|def clear_cache\" django/apps/ django/ | head -50"}
+[call] {"command": "cd /testbed && sed -n '1,320p' django/apps/registry.py"}
+
+##### 4 tool
+<returncode>0</returncode>
+<output>
+django/apps/registry.py:284:    def get_swappable_settings_name(self, to_string):
+django/apps/registry.py:370:    def clear_cache(self):
+django/db/models/fields/related.py:436:            return apps.get_swappable_settings_name(to_string)
+django/test/signals.py:28:def clear_cache_handlers(*, setting, **kwargs):
+django/contrib/contenttypes/models.py:123:    def clear_cache(self):
+django/contrib/sites/models.py:70:    def clear_cache(self):
+django/apps/registry.py:284:    def get_swappable_settings_name(self, to_string):
+django/apps/registry.py:370:    def clear_cache(self):
+</output>
+
+##### 5 tool
+<returncode>0</returncode>
+<warning>
+The output of your last command was too long.
+Please try a different command that produces less output.
+If you're looking at a file you can try use head, tail or sed to view a smaller number of lines selectively.
+If you're using grep or find and it produced too much output, you can use a more selective search pattern.
+If you really need to see something from the full command's output, you can redirect output to a file and then search in that file.
+</warning><output_head>
+import functools
+import sys
+import threading
+import warnings
+from collections import Counter, defaultdict
+from functools import partial
+
+from django.core.exceptions import AppRegistryNotReady, ImproperlyConfigured
+
+from .config import AppConfig
+
+
+class Apps:
+    """
+    A registry that stores the configuration of installed applications.
+
+    It also keeps track of models, e.g. to provide reverse relations.
+    """
+
+    def __init__(self, installed_apps=()):
+        # installed_apps is set to None when creating the main registry
+        # because it cannot be populated at that point. Other registries must
+        # provide a list of installed apps and are populated immediately.
+        if installed_apps is None and hasattr(sys.modules[__name__], "apps"):
+            raise RuntimeError("You must supply an installed_apps argument.")
+
+        # Mapping of app labels => model names => model classes. Every time a
+        # model is imported, ModelBase.__new__ calls apps.register ...[cut 9112]
+
+##### 6 assistant
+Now let me view the clear_cache method specifically.
+[call] {"command": "cd /testbed && sed -n '360,395p' django/apps/registry.py"}
+
+##### 7 tool
+<returncode>0</returncode>
+<output>
+        self.apps_ready = self.models_ready = self.loading = self.ready = False
+        self.clear_cache()
+        self.populate(installed)
+
+    def unset_installed_apps(self):
+        """Cancel a previous call to set_installed_apps()."""
+        self.app_configs = self.stored_app_configs.pop()
+        self.apps_ready = self.models_ready = self.ready = True
+        self.clear_cache()
+
+    def clear_cache(self):
+        """
+        Clear all internal caches, for methods that alter the app registry.
+
+        This is mostly used in tests.
+        """
+        # Call expire cache on each model. This will purge
+        # the relation tree and the fields cache.
+        self.get_models.cache_clear()
+        if self.ready:
+            # Circumvent self.get_models() to prevent that the cache is refilled.
+            # This particularly prevents that an empty value is cached while cloning.
+            for app_config in self.app_configs.values():
+                for model in app_config.get_models(include_auto_created=True):
+                    model._meta._expire_cache()
+
+    def lazy_model_operation(self, function, *model_keys):
+        """
+        Take a function and a number of ("app_label", "modelname") tuples, and
+        when all the corresponding models have been imported and registered,
+        call the function with the model classes as its arguments.
+
+        The function passed to this method must accept exactly n models as
+        arguments ...[cut 110]
+
+##### 8 assistant
+I'll add the cache_clear call for get_swappable_settings_name.
+[call] {"command": "cd /testbed && python - <<'EOF'\np='django/apps/registry.py'\ns=open(p).read()\nold=\"        self.get_models.cache_clear()\\n\"\nnew=\"        self.get_models.cache_clear()\\n        self.get_swappable_settings_name.cache_clear()\\n\"\ns=s.replace(old,new,1)\nopen(p,'w').write(s)\nEOF\nsed -n '370,382p' django/apps/registry.py"}
+
+##### 9 tool
+<returncode>0</returncode>
+<output>
+    def clear_cache(self):
+        """
+        Clear all internal caches, for methods that alter the app registry.
+
+        This is mostly used in tests.
+        """
+        # Call expire cache on each model. This will purge
+        # the relation tree and the fields cache.
+        self.get_models.cache_clear()
+        self.get_swappable_settings_name.cache_clear()
+        if self.ready:
+            # Circumvent self.get_models() to prevent that the cache is refilled.
+            # This particularly prevents that an empty value is cached while cloning.
+</output>
+
+##### 10 assistant
+Now let me verify the fix with a quick reproduction script.
+[call] {"command": "cd /testbed && python -c \"\nimport django\nfrom django.conf import settings\nsettings.configure(INSTALLED_APPS=['django.contrib.contenttypes','django.contrib.auth'], DATABASES={})\ndjango.setup()\nfrom django.apps import apps\napps.get_swappable_settings_name('auth.User')\nprint('cache after call:', apps.get_swappable_settings_name.cache_info())\napps.clear_cache()\nprint('cache after clear:', apps.get_swappable_settings_name.cache_info())\n\""}
+
+##### 11 tool
+<returncode>0</returncode>
+<output>
+cache after call: CacheInfo(hits=0, misses=1, maxsize=None, currsize=1)
+cache after clear: CacheInfo(hits=0, misses=0, maxsize=None, currsize=0)
+</output>
+
+##### 12 assistant
+The cache is cleared. Let me run the relevant apps tests to ensure no regressions.
+[call] {"command": "cd /testbed && python tests/runtests.py apps_tests -v1 2>&1 | tail -15"}
+
+##### 13 tool
+<returncode>0</returncode>
+<output>
+======================================================================
+ERROR: apps_tests (unittest.loader._FailedTest.apps_tests)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: apps_tests
+Traceback (most recent call last):
+  File "/opt/miniconda3/envs/testbed/lib/python3.11/unittest/loader.py", line 162, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'apps_tests'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (errors=1)
+</output>
+
+##### 14 assistant
+
+[call] {"command": "cd /testbed && ls tests | grep -i app | head && python tests/runtests.py apps -v1 2>&1 | tail -8"}
+
+##### 15 tool
+<returncode>0</returncode>
+<output>
+app_loading
+apps
+httpwrappers
+swappable_models
+test_runner_apps
+Testing against Django installed in '/testbed/django' with up to 12 processes
+Found 43 test(s).
+System check identified no issues (0 silenced).
+...........................................
+----------------------------------------------------------------------
+Ran 43 tests in 0.022s
+
+OK
+</output>
+
+##### 16 assistant
+Tests pass. Now create and verify the patch.
+[call] {"command": "cd /testbed && git diff -- django/apps/registry.py > patch.txt && cat patch.txt"}
+
+##### 17 tool
+<returncode>0</returncode>
+<output>
+diff --git a/django/apps/registry.py b/django/apps/registry.py
+index 0683f3ad3c..481dd1fc86 100644
+--- a/django/apps/registry.py
++++ b/django/apps/registry.py
+@@ -376,6 +376,7 @@ class Apps:
+         # Call expire cache on each model. This will purge
+         # the relation tree and the fields cache.
+         self.get_models.cache_clear()
++        self.get_swappable_settings_name.cache_clear()
+         if self.ready:
+             # Circumvent self.get_models() to prevent that the cache is refilled.
+             # This particularly prevents that an empty value is cached while cloning.
+</output>
+
+##### 18 assistant
+The patch is clean and contains only the intended source change.
+[call] {"command": "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt"}
+
+##### 19 exit
+diff --git a/django/apps/registry.py b/django/apps/registry.py
+index 0683f3ad3c..481dd1fc86 100644
+--- a/django/apps/registry.py
++++ b/django/apps/registry.py
+@@ -376,6 +376,7 @@ class Apps:
+         # Call expire cache on each model. This will purge
+         # the relation tree and the fields cache.
+         self.get_models.cache_clear()
++        self.get_swappable_settings_name.cache_clear()
+         if self.ready:
+             # Circumvent self.get_models() to prevent that the cache is refilled.
+             # This particularly prevents that an empty value is cached while cloning.
+
+
+##### info exit=Submitted stats={"api_calls":8,"instance_cost":0}

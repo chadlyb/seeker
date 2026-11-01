@@ -1,0 +1,85 @@
+### django-13112 patch
+=== S1 issue: default config, makemigrations (no label arg) + migrate
+Migrations for 'dj_reglogin':
+  DJ_RegLogin/migrations/0001_initial.py
+    - Create model Category
+    - Create model Content
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying dj_reglogin.0001_initial... OK
+label= dj_reglogin table= dj_reglogin_content labels= ['dj_reglogin']
+--- generated migration refs:
+11:    dependencies = [
+27:                ('category', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='dj_reglogin.category')),
+28:                ('cats', models.ManyToManyField(related_name='m', to='dj_reglogin.Category')),
+=== S2 makemigrations DJ_RegLogin (by the name the user knows)
+No installed app with label 'DJ_RegLogin'. Did you mean 'dj_reglogin'?
+=== S3 explicit AppConfig.label = 'DJ_RegLogin'
+SystemCheckError: System check identified some issues:
+
+ERRORS:
+DJ_RegLogin.Content.category: (fields.E307) The field DJ_RegLogin.Content.category was declared with a lazy reference to 'DJ_RegLogin.category', but app 'DJ_RegLogin' doesn't provide model 'category'.
+DJ_RegLogin.Content.cats: (fields.E307) The field DJ_RegLogin.Content.cats was declared with a lazy reference to 'DJ_RegLogin.category', but app 'DJ_RegLogin' doesn't provide model 'category'.
+DJ_RegLogin.Content_cats.category: (fields.E307) The field DJ_RegLogin.Content_cats.category was declared with a lazy reference to 'DJ_RegLogin.category', but app 'DJ_RegLogin' doesn't provide model 'category'.
+SystemCheckError: System check identified some issues:
+
+ERRORS:
+DJ_RegLogin.Content.category: (fields.E307) The field DJ_RegLogin.Content.category was declared with a lazy reference to 'DJ_RegLogin.category', but app 'DJ_RegLogin' doesn't provide model 'category'.
+DJ_RegLogin.Content.cats: (fields.E307) The field DJ_RegLogin.Content.cats was declared with a lazy reference to 'DJ_RegLogin.category', but app 'DJ_RegLogin' doesn't provide model 'category'.
+DJ_RegLogin.Content_cats.category: (fields.E307) The field DJ_RegLogin.Content_cats.category was declared with a lazy reference to 'DJ_RegLogin.category', but app 'DJ_RegLogin' doesn't provide model 'category'.
+=== S4 string reference ForeignKey('DJ_RegLogin.Category')
+SystemCheckError: System check identified some issues:
+
+ERRORS:
+dj_reglogin.Content.category: (fields.E300) Field defines a relation with model 'DJ_RegLogin.Category', which is either not installed, or is abstract.
+dj_reglogin.Content.category: (fields.E307) The field dj_reglogin.Content.category was declared with a lazy reference to 'DJ_RegLogin.category', but app 'DJ_RegLogin' isn't installed.
+
+ERRORS:
+dj_reglogin.Content.category: (fields.E300) Field defines a relation with model 'DJ_RegLogin.Category', which is either not installed, or is abstract.
+dj_reglogin.Content.category: (fields.E307) The field dj_reglogin.Content.category was declared with a lazy reference to 'DJ_RegLogin.category', but app 'DJ_RegLogin' isn't installed.
+
+System check identified 2 issues (0 silenced).
+=== S5 upgrade path: project already migrated with label DJ_RegLogin (hand-written existing migrations and DB)
+    [n.raise_error() for n in self.node_map.values() if isinstance(n, DummyNode)]
+  File "/testbed/django/db/migrations/graph.py", line 195, in <listcomp>
+    [n.raise_error() for n in self.node_map.values() if isinstance(n, DummyNode)]
+  File "/testbed/django/db/migrations/graph.py", line 58, in raise_error
+    raise NodeNotFoundError(self.error_message, self.key, origin=self.origin)
+django.db.migrations.exceptions.NodeNotFoundError: Migration dj_reglogin.0002_second dependencies reference nonexistent parent node ('DJ_RegLogin', '0001_initial')
+    [n.raise_error() for n in self.node_map.values() if isinstance(n, DummyNode)]
+  File "/testbed/django/db/migrations/graph.py", line 195, in <listcomp>
+    [n.raise_error() for n in self.node_map.values() if isinstance(n, DummyNode)]
+  File "/testbed/django/db/migrations/graph.py", line 58, in raise_error
+    raise NodeNotFoundError(self.error_message, self.key, origin=self.origin)
+django.db.migrations.exceptions.NodeNotFoundError: Migration dj_reglogin.0002_second dependencies reference nonexistent parent node ('DJ_RegLogin', '0001_initial')
+=== S5b get_app_config with original label
+  File "/testbed/django/apps/registry.py", line 162, in get_app_config
+    raise LookupError(message)
+LookupError: No installed app with label 'DJ_RegLogin'. Did you mean 'dj_reglogin'?
+=== S6 Meta.app_label mixed case on a model in the app
+SystemCheckError: System check identified some issues:
+
+ERRORS:
+DJ_RegLogin.Content.category: (fields.E307) The field DJ_RegLogin.Content.category was declared with a lazy reference to 'DJ_RegLogin.category', but app 'DJ_RegLogin' isn't installed.
+SystemCheckError: System check identified some issues:
+
+ERRORS:
+DJ_RegLogin.Content.category: (fields.E307) The field DJ_RegLogin.Content.category was declared with a lazy reference to 'DJ_RegLogin.category', but app 'DJ_RegLogin' isn't installed.
+
+System check identified 1 issue (0 silenced).
+=== S7 AUTH_USER_MODEL style reference to mixed-case app
+    app_config.ready()
+  File "/testbed/django/contrib/auth/apps.py", line 22, in ready
+    last_login_field = getattr(get_user_model(), 'last_login', None)
+  File "/testbed/django/contrib/auth/__init__.py", line 162, in get_user_model
+    "AUTH_USER_MODEL refers to model '%s' that has not been installed" % settings.AUTH_USER_MODEL
+django.core.exceptions.ImproperlyConfigured: AUTH_USER_MODEL refers to model 'DJ_RegLogin.MyUser' that has not been installed
+    app_config.ready()
+  File "/testbed/django/contrib/auth/apps.py", line 22, in ready
+    last_login_field = getattr(get_user_model(), 'last_login', None)
+  File "/testbed/django/contrib/auth/__init__.py", line 162, in get_user_model
+    "AUTH_USER_MODEL refers to model '%s' that has not been installed" % settings.AUTH_USER_MODEL
+django.core.exceptions.ImproperlyConfigured: AUTH_USER_MODEL refers to model 'DJ_RegLogin.MyUser' that has not been installed

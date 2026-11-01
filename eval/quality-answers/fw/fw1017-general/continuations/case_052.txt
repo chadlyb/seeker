@@ -1,0 +1,5 @@
+# Online Softmax nell'attenzione (spiegazione semplice)
+
+## Il problema di partenza
+
+Nell'attenzione classica, per ogni query

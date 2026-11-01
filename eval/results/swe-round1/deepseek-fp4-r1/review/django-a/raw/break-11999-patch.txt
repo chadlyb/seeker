@@ -1,0 +1,9 @@
+### django-11999 mode=patch hidden=0 py=Python 3.6.13 :: Anaconda, Inc. head=8ed1a64c74
+ M django/db/models/fields/__init__.py
+--- script t11999.py
+A override (expect something): 'something'
+B abstract parent, child adds choice C (expect output3): 'C'
+B2 value A (expect output1): 'output1'
+C child relabels A (expect child): 'parent'
+D plain mixin override (expect mixin): 'mixin'
+E abstract parent override, inherited field (expect custom:x): 'custom:x'

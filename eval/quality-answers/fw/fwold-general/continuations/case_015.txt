@@ -1,0 +1,3 @@
+# Pseudocodice: Inserimento in un Heap Binario
+
+L'inserimento in un heap binario (min-heap o max-heap

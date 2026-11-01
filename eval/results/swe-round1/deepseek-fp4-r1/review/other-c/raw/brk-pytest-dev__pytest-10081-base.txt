@@ -1,0 +1,9 @@
+      1 -> def tearDown(self): print("TEARDOWN-A"); xxx
+      1 1 skipped, 1 error
+      1 >   def tearDown(self): print("TEARDOWN-A"); xxx
+      1 E   NameError: name 'xxx' is not defined
+      1 ERROR test_a.py::A::test_one - NameError: name 'xxx' is not defined
+      1 sTEARDOWN-A
+      1 test_a.py:6: NameError
+/opt/miniconda3/envs/testbed/bin/python: No module named mypy
+/opt/miniconda3/envs/testbed/bin/python: No module named mypy

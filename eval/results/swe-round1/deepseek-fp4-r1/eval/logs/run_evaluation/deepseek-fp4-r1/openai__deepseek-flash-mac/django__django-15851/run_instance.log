@@ -1,0 +1,50 @@
+2026-11-01 11:39:56,515 - INFO - Creating container for django__django-15851...
+2026-11-01 11:39:56,542 - INFO - Container for django__django-15851 created: daf9d0e5c615b38b65b5e881e2f50e3c9a517e0988c07ecb9ad143feed5369e0
+2026-11-01 11:39:56,627 - INFO - Container for django__django-15851 started: daf9d0e5c615b38b65b5e881e2f50e3c9a517e0988c07ecb9ad143feed5369e0
+2026-11-01 11:39:56,627 - INFO - Intermediate patch for django__django-15851 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/django__django-15851/patch.diff, now applying to container...
+2026-11-01 11:39:56,679 - INFO - >>>>> Applied Patch:
+Checking patch django/db/backends/postgresql/client.py...
+Applied patch django/db/backends/postgresql/client.py cleanly.
+
+2026-11-01 11:39:57,050 - INFO - Git diff before:
+diff --git a/django/db/backends/postgresql/client.py b/django/db/backends/postgresql/client.py
+index 4c9bd63546..3b5ddafaca 100755
+--- a/django/db/backends/postgresql/client.py
++++ b/django/db/backends/postgresql/client.py
+@@ -32,9 +32,9 @@ class DatabaseClient(BaseDatabaseClient):
+             args += ["-h", host]
+         if port:
+             args += ["-p", str(port)]
++        args.extend(parameters)
+         if dbname:
+             args += [dbname]
+-        args.extend(parameters)
+ 
+         env = {}
+         if passwd:
+2026-11-01 11:39:57,050 - INFO - Eval script for django__django-15851 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/django__django-15851/eval.sh; copying to container...
+2026-11-01 11:40:00,290 - INFO - Test runtime: 3.21 seconds
+2026-11-01 11:40:00,291 - INFO - Test output for django__django-15851 written to logs/run_evaluation/deepseek-fp4-r1/openai__deepseek-flash-mac/django__django-15851/test_output.txt
+2026-11-01 11:40:00,319 - INFO - Git diff after:
+diff --git a/django/db/backends/postgresql/client.py b/django/db/backends/postgresql/client.py
+index 4c9bd63546..3b5ddafaca 100755
+--- a/django/db/backends/postgresql/client.py
++++ b/django/db/backends/postgresql/client.py
+@@ -32,9 +32,9 @@ class DatabaseClient(BaseDatabaseClient):
+             args += ["-h", host]
+         if port:
+             args += ["-p", str(port)]
++        args.extend(parameters)
+         if dbname:
+             args += [dbname]
+-        args.extend(parameters)
+ 
+         env = {}
+         if passwd:
+2026-11-01 11:40:00,319 - INFO - Grading answer for django__django-15851...
+2026-11-01 11:40:00,323 - INFO - report: {'django__django-15851': {'patch_is_None': False, 'patch_exists': True, 'patch_successfully_applied': True, 'resolved': True, 'infra_failure': False, 'tests_status': {'FAIL_TO_PASS': {'success': ['test_parameters (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)'], 'failure': []}, 'PASS_TO_PASS': {'success': ['test_accent (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)', 'test_basic (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)', 'test_column (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)', 'test_crash_password_does_not_leak (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)', 'test_nopass (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)', 'test_passfile (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)', 'test_service (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)', 'test_ssl_certificate (dbshell.test_postgresql.PostgreSqlDbshellCommandTestCase)'], 'failure': []}, 'FAIL_TO_FAIL': {'success': [], 'failure': []}, 'PASS_TO_FAIL': {'success': [], 'failure': []}}}}
+Result for django__django-15851: resolved: True
+2026-11-01 11:40:00,323 - INFO - Attempting to stop container sweb.eval.django__django-15851.deepseek-fp4-r1...
+2026-11-01 11:40:15,456 - INFO - Container sweb.eval.django__django-15851.deepseek-fp4-r1 stopped successfully.
+2026-11-01 11:40:15,456 - INFO - Attempting to remove container sweb.eval.django__django-15851.deepseek-fp4-r1...
+2026-11-01 11:40:15,480 - INFO - Container sweb.eval.django__django-15851.deepseek-fp4-r1 removed successfully.

@@ -1,0 +1,4 @@
+# Binary Heap Push (Insert) Operation
+
+## Overview
+A binary heap is a complete binary tree stored in an array. For a **min-heap**,

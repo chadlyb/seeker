@@ -1,0 +1,1 @@
+The key point is that a "greedy continuation" is a sequence of locally optimal choices, not a globally optimized plan. A small change in the log

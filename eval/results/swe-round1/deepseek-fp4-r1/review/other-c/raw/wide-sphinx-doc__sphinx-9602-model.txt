@@ -1,0 +1,75 @@
+.........F.............................................................. [ 23%]
+........................................................................ [ 46%]
+..................s............s........................................ [ 69%]
+ssssss..................................................s.......F....... [ 92%]
+..s.....................                                                 [100%]
+=============================== warnings summary ===============================
+sphinx/util/docutils.py:44
+  /testbed/sphinx/util/docutils.py:44: DeprecationWarning: distutils Version classes are deprecated. Use packaging.version instead.
+    __version_info__ = tuple(LooseVersion(docutils.__version__).version)
+
+sphinx/highlighting.py:67
+  /testbed/sphinx/highlighting.py:67: DeprecationWarning: distutils Version classes are deprecated. Use packaging.version instead.
+    if tuple(LooseVersion(pygmentsversion).version) <= (2, 7, 4):
+
+sphinx/registry.py:24
+  /testbed/sphinx/registry.py:24: DeprecationWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html
+    from pkg_resources import iter_entry_points
+
+../opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pkg_resources/__init__.py:3154
+../opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pkg_resources/__init__.py:3154
+../opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pkg_resources/__init__.py:3154
+../opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pkg_resources/__init__.py:3154
+  /opt/miniconda3/envs/testbed/lib/python3.9/site-packages/pkg_resources/__init__.py:3154: DeprecationWarning: Deprecated call to `pkg_resources.declare_namespace('sphinxcontrib')`.
+  Implementing implicit namespace packages (as specified in PEP 420) is preferred to `pkg_resources.declare_namespace`. See https://setuptools.pypa.io/en/latest/references/keywords.html#keyword-namespace-packages
+    declare_namespace(pkg)
+
+tests/test_domain_py.py: 33 warnings
+  /opt/miniconda3/envs/testbed/lib/python3.9/site-packages/alabaster/layout.html:114: DeprecationWarning: 'soft_unicode' has been renamed to 'soft_str'. The old name will be removed in MarkupSafe 2.1.
+    _gaq.push(['_setAllowLinker', true]);
+
+tests/test_domain_py.py: 33 warnings
+  /opt/miniconda3/envs/testbed/lib/python3.9/site-packages/alabaster/about.html:70: DeprecationWarning: 'soft_unicode' has been renamed to 'soft_str'. The old name will be removed in MarkupSafe 2.1.
+
+tests/test_domain_py.py: 33 warnings
+  /opt/miniconda3/envs/testbed/lib/python3.9/site-packages/alabaster/about.html:99: DeprecationWarning: 'soft_unicode' has been renamed to 'soft_str'. The old name will be removed in MarkupSafe 2.1.
+
+tests/test_domain_py.py: 33 warnings
+  /opt/miniconda3/envs/testbed/lib/python3.9/site-packages/alabaster/layout.html:215: DeprecationWarning: 'soft_unicode' has been renamed to 'soft_str'. The old name will be removed in MarkupSafe 2.1.
+
+tests/test_domain_py.py: 33 warnings
+  /opt/miniconda3/envs/testbed/lib/python3.9/site-packages/alabaster/layout.html:238: DeprecationWarning: 'soft_unicode' has been renamed to 'soft_str'. The old name will be removed in MarkupSafe 2.1.
+
+tests/test_domain_py.py::test_domain_py_xrefs_abbreviations
+tests/test_domain_py.py::test_resolve_xref_for_properties
+tests/test_domain_py.py::test_domain_py_canonical
+tests/test_domain_py.py::test_python_python_use_unqualified_type_names
+tests/test_domain_py.py::test_python_python_use_unqualified_type_names_disabled
+  <template>:33: DeprecationWarning: 'soft_unicode' has been renamed to 'soft_str'. The old name will be removed in MarkupSafe 2.1.
+
+tests/test_domain_py.py::test_domain_py_xrefs_abbreviations
+tests/test_domain_py.py::test_resolve_xref_for_properties
+tests/test_domain_py.py::test_domain_py_canonical
+tests/test_domain_py.py::test_python_python_use_unqualified_type_names
+tests/test_domain_py.py::test_python_python_use_unqualified_type_names_disabled
+  <template>:224: DeprecationWarning: 'soft_unicode' has been renamed to 'soft_str'. The old name will be removed in MarkupSafe 2.1.
+
+tests/test_domain_py.py::test_domain_py_xrefs_abbreviations
+tests/test_domain_py.py::test_resolve_xref_for_properties
+tests/test_domain_py.py::test_domain_py_canonical
+tests/test_domain_py.py::test_python_python_use_unqualified_type_names
+tests/test_domain_py.py::test_python_python_use_unqualified_type_names_disabled
+  <template>:386: DeprecationWarning: 'soft_unicode' has been renamed to 'soft_str'. The old name will be removed in MarkupSafe 2.1.
+
+tests/test_domain_py.py::test_domain_py_xrefs_abbreviations
+tests/test_domain_py.py::test_resolve_xref_for_properties
+tests/test_domain_py.py::test_domain_py_canonical
+tests/test_domain_py.py::test_python_python_use_unqualified_type_names
+tests/test_domain_py.py::test_python_python_use_unqualified_type_names_disabled
+  <template>:401: DeprecationWarning: 'soft_unicode' has been renamed to 'soft_str'. The old name will be removed in MarkupSafe 2.1.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_domain_py.py::test_parse_annotation_Literal - AssertionErro...
+FAILED tests/test_build_latex.py::test_latex_images - AssertionError: assert ...
+2 failed, 300 passed, 10 skipped, 192 warnings in 7.11s

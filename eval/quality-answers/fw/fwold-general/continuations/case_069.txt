@@ -1,0 +1,3 @@
+# PR Review Checklist: Memory Lifetimes
+
+- [ ] **Ownership is explicit** — Every new pointer/reference/handle has a clear owner. No

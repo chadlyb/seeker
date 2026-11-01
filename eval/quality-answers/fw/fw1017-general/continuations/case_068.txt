@@ -1,0 +1,1 @@
+To understand why quantization error can affect rare experts more than common experts, you need to look at how quantization works, how experts are used, and what "rare

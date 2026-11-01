@@ -1,0 +1,7 @@
+### django-13112 mode=base hidden=1 py=Python 3.6.13 :: Anaconda, Inc. head=00602b2683
+ M tests/migrations/test_state.py
+System check identified no issues (0 silenced).
+ERROR: test_reference_mixed_case_app_label (migrations.test_state.StateTests)
+ValueError: The field MiXedCase_migrations.Book.author was declared with a lazy reference to 'mixedcase_migrations.author', but app 'mixedcase_migrations' isn't installed.
+Ran 1815 tests in 10.537s
+FAILED (errors=1, skipped=17)

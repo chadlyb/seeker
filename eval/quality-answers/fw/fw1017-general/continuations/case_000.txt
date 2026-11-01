@@ -1,0 +1,3 @@
+# B-Tree Insertion
+
+A B-tree of order *m* (or minimum degree *t*) is a balanced search tree where every node holds **

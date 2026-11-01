@@ -1,0 +1,92 @@
+### django-11740 patch
+
+=== S1 the issue: alpha.Book.author UUID -> FK(zeta.Author). Fresh DB: makemigrations v1, v2, then migrate.
+    - Create model Book
+Migrations for 'zeta':
+  zeta/migrations/0001_initial.py
+    - Create model Author
+Migrations for 'alpha':
+  alpha/migrations/0002_auto_20261101_0552.py
+    - Alter field author on book
+alpha/migrations/0002_auto_20261101_0552.py:
+    dependencies = [
+        ('zeta', '0001_initial'),
+        ('alpha', '0001_initial'),
+    ]
+--- migrate alpha only (no zeta yet)
+Running migrations:
+  Applying zeta.0001_initial... OK
+  Applying alpha.0001_initial... OK
+  Applying alpha.0002_auto_20261101_0552... OK
+
+=== S2 same target: FK(zeta.Author) -> FK(zeta.Author, to_field='slug'), with slug added in the same run.
+    - Create model Author
+Migrations for 'alpha':
+  alpha/migrations/0001_initial.py
+    - Create model Book
+  Apply all migrations: alpha, zeta
+Running migrations:
+  Applying zeta.0001_initial... OK
+  Applying alpha.0001_initial... OK
+    - Alter field author on book
+Migrations for 'zeta':
+  zeta/migrations/0002_author_slug.py
+    - Add field slug to author
+alpha/migrations/0002_auto_20261101_0552.py:
+    dependencies = [
+        ('alpha', '0001_initial'),
+    ]
+zeta/migrations/0002_author_slug.py:
+    dependencies = [
+        ('zeta', '0001_initial'),
+    ]
+--- migrate (both apps pending)
+  File "/testbed/django/db/models/fields/related.py", line 619, in related_fields
+    self._related_fields = self.resolve_related_fields()
+  File "/testbed/django/db/models/fields/related.py", line 612, in resolve_related_fields
+    else self.remote_field.model._meta.get_field(to_field_name))
+  File "/testbed/django/db/models/options.py", line 583, in get_field
+    raise FieldDoesNotExist("%s has no field named '%s'" % (self.object_name, field_name))
+django.core.exceptions.FieldDoesNotExist: Author has no field named 'slug'
+  Applying alpha.0002_auto_20261101_0552...[exit 1]
+--- sqlmigrate-free check of a fresh DB:
+  File "/testbed/django/db/models/fields/related.py", line 619, in related_fields
+    self._related_fields = self.resolve_related_fields()
+  File "/testbed/django/db/models/fields/related.py", line 612, in resolve_related_fields
+    else self.remote_field.model._meta.get_field(to_field_name))
+  File "/testbed/django/db/models/options.py", line 583, in get_field
+    raise FieldDoesNotExist("%s has no field named '%s'" % (self.object_name, field_name))
+django.core.exceptions.FieldDoesNotExist: Author has no field named 'slug'
+  Applying alpha.0002_auto_20261101_0552...[exit 1]
+
+=== S3 same target: through model moves to a new model in the other app.
+  alpha/migrations/0001_initial.py
+    - Create model Book
+    - Create model OldT
+    - Add field authors to book
+  Apply all migrations: alpha, zeta
+Running migrations:
+  Applying zeta.0001_initial... OK
+  Applying alpha.0001_initial... OK
+    - Alter field authors on book
+Migrations for 'zeta':
+  zeta/migrations/0002_newt.py
+    - Create model NewT
+alpha/migrations/0002_auto_20261101_0553.py:
+    dependencies = [
+        ('alpha', '0001_initial'),
+    ]
+zeta/migrations/0002_newt.py:
+    dependencies = [
+        ('alpha', '0002_auto_20261101_0553'),
+        ('zeta', '0001_initial'),
+    ]
+--- migrate
+  File "/testbed/django/db/migrations/operations/fields.py", line 249, in database_forwards
+    schema_editor.alter_field(from_model, from_field, to_field)
+  File "/testbed/django/db/backends/sqlite3/schema.py", line 138, in alter_field
+    super().alter_field(model, old_field, new_field, strict=strict)
+  File "/testbed/django/db/backends/base/schema.py", line 550, in alter_field
+    not new_field.remote_field.through._meta.auto_created):
+AttributeError: 'str' object has no attribute '_meta'
+  Applying alpha.0002_auto_20261101_0553...[exit 1]

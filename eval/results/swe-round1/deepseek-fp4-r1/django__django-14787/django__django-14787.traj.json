@@ -1,0 +1,1250 @@
+{
+  "info": {
+    "model_stats": {
+      "instance_cost": 0.0,
+      "api_calls": 13
+    },
+    "config": {
+      "agent": {
+        "system_template": "You are a helpful assistant that can interact with a computer shell to solve programming tasks.\n",
+        "instance_template": "<pr_description>\nConsider the following PR description:\n{{task}}\n</pr_description>\n\n<instructions>\n# Task Instructions\n\n## Overview\n\nYou're a software engineer interacting continuously with a computer by submitting commands.\nYou'll be helping implement necessary changes to meet requirements in the PR description.\nYour task is specifically to make changes to non-test files in the current directory in order to fix the issue described in the PR description in a way that is general and consistent with the codebase.\n<IMPORTANT>This is an interactive process where you will think and issue AT LEAST ONE command, see the result, then think and issue your next command(s).</important>\n\nFor each response:\n\n1. Include a THOUGHT section explaining your reasoning and what you're trying to accomplish\n2. Provide one or more bash tool calls to execute\n\n## Important Boundaries\n\n- MODIFY: Regular source code files in /testbed (this is the working directory for all your subsequent commands)\n- DO NOT MODIFY: Tests, configuration files (pyproject.toml, setup.cfg, etc.)\n\n## Recommended Workflow\n\n1. Analyze the codebase by finding and reading relevant files\n2. Create a script to reproduce the issue\n3. Edit the source code to resolve the issue\n4. Verify your fix works by running your script again\n5. Test edge cases to ensure your fix is robust\n\n## Command Execution Rules\n\nYou are operating in an environment where\n\n1. You issue at least one command\n2. The system executes the command(s) in a subshell\n3. You see the result(s)\n4. You write your next command(s)\n\nEach response should include:\n\n1. **Reasoning text** where you explain your analysis and plan\n2. At least one tool call with your command\n\n**CRITICAL REQUIREMENTS:**\n\n- Your response SHOULD include reasoning text explaining what you're doing\n- Your response MUST include AT LEAST ONE bash tool call. You can make MULTIPLE tool calls in a single response when the commands are independent (e.g., searching multiple files, reading different parts of the codebase).\n- Directory or environment variable changes are not persistent. Every action is executed in a new subshell.\n- However, you can prefix any action with `MY_ENV_VAR=MY_VALUE cd /path/to/working/dir && ...` or write/load environment variables from files\n\nExample of a CORRECT response:\n<example_response>\nI need to understand the Builder-related code. Let me find relevant files and check the project structure.\n\n[Makes multiple bash tool calls: {\"command\": \"ls -la\"}, {\"command\": \"find src -name '*.java' | grep -i builder\"}, {\"command\": \"cat README.md | head -50\"}]\n</example_response>\n\n## Environment Details\n\n- You have a full Linux shell environment\n- Always use non-interactive flags (-y, -f) for commands\n- Avoid interactive tools like vi, nano, or any that require user input\n- You can use bash commands or invoke any tool that is available in the environment\n- You can also create new tools or scripts to help you with the task\n- If a tool isn't available, you can also install it\n\n## Submission\n\nWhen you've completed your work, you MUST submit your changes as a git patch.\nFollow these steps IN ORDER, with SEPARATE commands:\n\nStep 1: Create the patch file\nRun `git diff -- path/to/file1 path/to/file2 > patch.txt` listing only the source files you modified.\nDo NOT commit your changes.\n\n<IMPORTANT>\nThe patch must only contain changes to the specific source files you modified to fix the issue.\nDo not submit file creations or changes to any of the following files:\n\n- test and reproduction files\n- helper scripts, tests, or tools that you created\n- installation, build, packaging, configuration, or setup scripts unless they are directly part of the issue you were fixing (you can assume that the environment is already set up for your client)\n- binary or compiled files\n</IMPORTANT>\n\nStep 2: Verify your patch\nInspect patch.txt to confirm it only contains your intended changes and headers show `--- a/` and `+++ b/` paths.\n\nStep 3: Submit (EXACT command required)\nYou MUST use this EXACT command to submit:\n\n```bash\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\n```\n\nIf the command fails (nonzero exit status), it will not submit.\n\n<CRITICAL>\n- Creating/viewing the patch and submitting it MUST be separate commands (not combined with &&).\n- If you modify patch.txt after verifying, you SHOULD verify again before submitting.\n- You CANNOT continue working (reading, editing, testing) in any way on this task after submitting.\n</CRITICAL>\n</instructions>\n",
+        "step_limit": 100,
+        "cost_limit": 0.0,
+        "wall_time_limit_seconds": 0,
+        "max_consecutive_format_errors": 3,
+        "output_path": null
+      },
+      "agent_type": "minisweagent.run.benchmarks.utils.common.ProgressTrackingAgent",
+      "model": {
+        "model_name": "openai/deepseek-flash-mac",
+        "model_kwargs": {
+          "drop_params": true,
+          "parallel_tool_calls": true,
+          "api_base": "http://192.168.0.169:8080/v1",
+          "temperature": 1.0,
+          "max_tokens": 16384,
+          "timeout": 1800
+        },
+        "litellm_model_registry": "/home/agent/eval/runs/swe/deepseek-fp4-r1/registry.json",
+        "set_cache_control": null,
+        "cost_tracking": "ignore_errors",
+        "format_error_template": "{% if finish_reason is defined and (finish_reason == \"length\" or (finish_reason == \"tool_calls\" and not has_tool_calls)) -%}\nYour previous response reached the output token limit (finish_reason={{ finish_reason }}) before you produced a tool call, so it was cut off. Respond more concisely and finish with exactly one bash tool call. If you need to think more, do so briefly.\n{%- else -%}\nTool call error:\n\n<error>\n{{error}}\n</error>\n\nHere is general guidance on how to submit correct toolcalls:\n\nEvery response needs to use the 'bash' tool at least once to execute commands.\n\nCall the bash tool with your command as the argument:\n- Tool: bash\n- Arguments: {\"command\": \"your_command_here\"}\n\nIf you have completed your assignment, please consult the first message about how to\nsubmit your solution (you will not be able to continue working on this task after that).\n{%- endif %}\n",
+        "observation_template": "{% if output.exception_info -%}\n<exception>{{output.exception_info}}</exception>\n{% endif -%}\n<returncode>{{output.returncode}}</returncode>\n{% if output.output | length < 10000 -%}\n<output>\n{{ output.output -}}\n</output>\n{%- else -%}\n<warning>\nThe output of your last command was too long.\nPlease try a different command that produces less output.\nIf you're looking at a file you can try use head, tail or sed to view a smaller number of lines selectively.\nIf you're using grep or find and it produced too much output, you can use a more selective search pattern.\nIf you really need to see something from the full command's output, you can redirect output to a file and then search in that file.\n</warning>\n{%- set elided_chars = output.output | length - 10000 -%}\n<output_head>\n{{ output.output[:5000] }}\n</output_head>\n<elided_chars>\n{{ elided_chars }} characters elided\n</elided_chars>\n<output_tail>\n{{ output.output[-5000:] }}\n</output_tail>\n{%- endif -%}\n",
+        "multimodal_regex": ""
+      },
+      "model_type": "minisweagent.models.litellm_model.LitellmModel",
+      "environment": {
+        "image": "docker.io/swebench/sweb.eval.x86_64.django_1776_django-14787:latest",
+        "cwd": "/testbed",
+        "env": {
+          "PAGER": "cat",
+          "MANPAGER": "cat",
+          "LESS": "-R",
+          "PIP_PROGRESS_BAR": "off",
+          "TQDM_DISABLE": "1",
+          "BASH_ENV": "/root/.bashrc"
+        },
+        "forward_env": [],
+        "timeout": 60,
+        "executable": "docker",
+        "run_args": [
+          "--rm",
+          "--network",
+          "none",
+          "--pull",
+          "never"
+        ],
+        "container_timeout": "4h",
+        "pull_timeout": 120,
+        "interpreter": [
+          "bash",
+          "-c"
+        ]
+      },
+      "environment_type": "minisweagent.environments.docker.DockerEnvironment"
+    },
+    "mini_version": "2.4.6",
+    "exit_status": "Submitted",
+    "submission": "diff --git a/django/utils/decorators.py b/django/utils/decorators.py\nindex 5c9a5d01c7..8b9da17e31 100755\n--- a/django/utils/decorators.py\n+++ b/django/utils/decorators.py\n@@ -38,6 +38,7 @@ def _multi_decorate(decorators, method):\n         # 'func'. Also, wrap method.__get__() in a function because new\n         # attributes can't be set on bound method objects, only on functions.\n         bound_method = partial(method.__get__(self, type(self)))\n+        update_wrapper(bound_method, method)\n         for dec in decorators:\n             bound_method = dec(bound_method)\n         return bound_method(*args, **kwargs)\n"
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a helpful assistant that can interact with a computer shell to solve programming tasks."
+    },
+    {
+      "role": "user",
+      "content": "<pr_description>\nConsider the following PR description:\nmethod_decorator() should preserve wrapper assignments\nDescription\n\t\nthe function that is passed to the decorator is a partial object and does not have any of the attributes expected from a function i.e. __name__, __module__ etc...\nconsider the following case\ndef logger(func):\n\t@wraps(func)\n\tdef inner(*args, **kwargs):\n\t\ttry:\n\t\t\tresult = func(*args, **kwargs)\n\t\texcept Exception as e:\n\t\t\tresult = str(e)\n\t\tfinally:\n\t\t\tlogger.debug(f\"{func.__name__} called with args: {args} and kwargs: {kwargs} resulting: {result}\")\n\treturn inner\nclass Test:\n\t@method_decorator(logger)\n\tdef hello_world(self):\n\t\treturn \"hello\"\nTest().test_method()\nThis results in the following exception\nAttributeError: 'functools.partial' object has no attribute '__name__'\n\n</pr_description>\n\n<instructions>\n# Task Instructions\n\n## Overview\n\nYou're a software engineer interacting continuously with a computer by submitting commands.\nYou'll be helping implement necessary changes to meet requirements in the PR description.\nYour task is specifically to make changes to non-test files in the current directory in order to fix the issue described in the PR description in a way that is general and consistent with the codebase.\n<IMPORTANT>This is an interactive process where you will think and issue AT LEAST ONE command, see the result, then think and issue your next command(s).</important>\n\nFor each response:\n\n1. Include a THOUGHT section explaining your reasoning and what you're trying to accomplish\n2. Provide one or more bash tool calls to execute\n\n## Important Boundaries\n\n- MODIFY: Regular source code files in /testbed (this is the working directory for all your subsequent commands)\n- DO NOT MODIFY: Tests, configuration files (pyproject.toml, setup.cfg, etc.)\n\n## Recommended Workflow\n\n1. Analyze the codebase by finding and reading relevant files\n2. Create a script to reproduce the issue\n3. Edit the source code to resolve the issue\n4. Verify your fix works by running your script again\n5. Test edge cases to ensure your fix is robust\n\n## Command Execution Rules\n\nYou are operating in an environment where\n\n1. You issue at least one command\n2. The system executes the command(s) in a subshell\n3. You see the result(s)\n4. You write your next command(s)\n\nEach response should include:\n\n1. **Reasoning text** where you explain your analysis and plan\n2. At least one tool call with your command\n\n**CRITICAL REQUIREMENTS:**\n\n- Your response SHOULD include reasoning text explaining what you're doing\n- Your response MUST include AT LEAST ONE bash tool call. You can make MULTIPLE tool calls in a single response when the commands are independent (e.g., searching multiple files, reading different parts of the codebase).\n- Directory or environment variable changes are not persistent. Every action is executed in a new subshell.\n- However, you can prefix any action with `MY_ENV_VAR=MY_VALUE cd /path/to/working/dir && ...` or write/load environment variables from files\n\nExample of a CORRECT response:\n<example_response>\nI need to understand the Builder-related code. Let me find relevant files and check the project structure.\n\n[Makes multiple bash tool calls: {\"command\": \"ls -la\"}, {\"command\": \"find src -name '*.java' | grep -i builder\"}, {\"command\": \"cat README.md | head -50\"}]\n</example_response>\n\n## Environment Details\n\n- You have a full Linux shell environment\n- Always use non-interactive flags (-y, -f) for commands\n- Avoid interactive tools like vi, nano, or any that require user input\n- You can use bash commands or invoke any tool that is available in the environment\n- You can also create new tools or scripts to help you with the task\n- If a tool isn't available, you can also install it\n\n## Submission\n\nWhen you've completed your work, you MUST submit your changes as a git patch.\nFollow these steps IN ORDER, with SEPARATE commands:\n\nStep 1: Create the patch file\nRun `git diff -- path/to/file1 path/to/file2 > patch.txt` listing only the source files you modified.\nDo NOT commit your changes.\n\n<IMPORTANT>\nThe patch must only contain changes to the specific source files you modified to fix the issue.\nDo not submit file creations or changes to any of the following files:\n\n- test and reproduction files\n- helper scripts, tests, or tools that you created\n- installation, build, packaging, configuration, or setup scripts unless they are directly part of the issue you were fixing (you can assume that the environment is already set up for your client)\n- binary or compiled files\n</IMPORTANT>\n\nStep 2: Verify your patch\nInspect patch.txt to confirm it only contains your intended changes and headers show `--- a/` and `+++ b/` paths.\n\nStep 3: Submit (EXACT command required)\nYou MUST use this EXACT command to submit:\n\n```bash\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\n```\n\nIf the command fails (nonzero exit status), it will not submit.\n\n<CRITICAL>\n- Creating/viewing the patch and submitting it MUST be separate commands (not combined with &&).\n- If you modify patch.txt after verifying, you SHOULD verify again before submitting.\n- You CANNOT continue working (reading, editing, testing) in any way on this task after submitting.\n</CRITICAL>\n</instructions>"
+    },
+    {
+      "content": "I'll start by exploring the repository structure to understand the codebase.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && ls -la && git log --oneline -3\"}",
+            "name": "bash"
+          },
+          "id": "call_d477133e5bbb4a598a6557d1",
+          "type": "function"
+        },
+        {
+          "index": 1,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && grep -rn \\\"def method_decorator\\\" --include=*.py .\"}",
+            "name": "bash"
+          },
+          "id": "call_fffc19b224fc4686915afae6",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && ls -la && git log --oneline -3",
+            "tool_call_id": "call_d477133e5bbb4a598a6557d1"
+          },
+          {
+            "command": "cd /testbed && grep -rn \"def method_decorator\" --include=*.py .",
+            "tool_call_id": "call_fffc19b224fc4686915afae6"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-46d583455a4344a7a02c80e731c4b5aa",
+          "created": 1793518842,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "I'll start by exploring the repository structure to understand the codebase.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && ls -la && git log --oneline -3\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_d477133e5bbb4a598a6557d1",
+                    "type": "function"
+                  },
+                  {
+                    "index": 1,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && grep -rn \\\"def method_decorator\\\" --include=*.py .\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_fffc19b224fc4686915afae6",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 111,
+            "prompt_tokens": 1483,
+            "total_tokens": 1594,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 0
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793518842.3979702
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ntotal 180\ndrwxrwxrwx   1 root root  4096 Aug 15 06:15 .\ndrwxr-xr-x   1 root root  4096 Nov  1 07:40 ..\n-rwxrwxrwx   1 root root   807 Aug 15 06:14 .editorconfig\n-rwxrwxrwx   1 root root   120 Aug 15 06:14 .eslintignore\n-rwxrwxrwx   1 root root  1407 Aug 15 06:14 .eslintrc\ndrwxrwxrwx   1 root root  4096 Nov  1 07:40 .git\n-rwxrwxrwx   1 root root   297 Aug 15 06:14 .gitattributes\ndrwxrwxrwx   3 root root  4096 Aug 15 06:14 .github\n-rwxrwxrwx   1 root root   353 Aug 15 06:14 .gitignore\n-rwxrwxrwx   1 root root   281 Aug 15 06:14 .pre-commit-config.yaml\ndrwxrwxrwx   2 root root  4096 Aug 15 06:14 .tx\n-rwxrwxrwx   1 root root 39730 Aug 15 06:14 AUTHORS\n-rwxrwxrwx   1 root root  1115 Aug 15 06:14 CONTRIBUTING.rst\ndrwxr-xr-x   2 root root  4096 Aug 15 06:15 Django.egg-info\n-rwxrwxrwx   1 root root   369 Aug 15 06:14 Gruntfile.js\n-rwxrwxrwx   1 root root   236 Aug 15 06:14 INSTALL\n-rwxrwxrwx   1 root root  1552 Aug 15 06:14 LICENSE\n-rwxrwxrwx   1 root root 14377 Aug 15 06:14 LICENSE.python\n-rwxrwxrwx   1 root root   276 Aug 15 06:14 MANIFEST.in\n-rwxrwxrwx   1 root root  2122 Aug 15 06:14 README.rst\ndrwxrwxrwx  18 root root  4096 Aug 15 06:15 django\ndrwxrwxrwx  13 root root  4096 Aug 15 06:14 docs\ndrwxrwxrwx   2 root root  4096 Aug 15 06:14 extras\ndrwxrwxrwx   4 root root  4096 Aug 15 06:14 js_tests\n-rwxrwxrwx   1 root root   334 Aug 15 06:14 package.json\n-rwxrwxrwx   1 root root   109 Aug 15 06:14 pyproject.toml\ndrwxrwxrwx   2 root root  4096 Aug 15 06:14 scripts\n-rwxrwxrwx   1 root root  2167 Aug 15 06:14 setup.cfg\n-rwxrwxrwx   1 root root  1611 Aug 15 06:14 setup.py\ndrwxrwxrwx 213 root root 12288 Aug 15 06:14 tests\n-rwxrwxrwx   1 root root  1555 Aug 15 06:14 tox.ini\n1dca5dd962 SWE-bench\n004b4620f6 Fixed #32987 -- Added system check for template tag modules with the same name.\nb98394fa62 Refs #32987 -- Refactored out get_template_tag_modules().\n</output>",
+      "extra": {
+        "raw_output": "total 180\ndrwxrwxrwx   1 root root  4096 Aug 15 06:15 .\ndrwxr-xr-x   1 root root  4096 Nov  1 07:40 ..\n-rwxrwxrwx   1 root root   807 Aug 15 06:14 .editorconfig\n-rwxrwxrwx   1 root root   120 Aug 15 06:14 .eslintignore\n-rwxrwxrwx   1 root root  1407 Aug 15 06:14 .eslintrc\ndrwxrwxrwx   1 root root  4096 Nov  1 07:40 .git\n-rwxrwxrwx   1 root root   297 Aug 15 06:14 .gitattributes\ndrwxrwxrwx   3 root root  4096 Aug 15 06:14 .github\n-rwxrwxrwx   1 root root   353 Aug 15 06:14 .gitignore\n-rwxrwxrwx   1 root root   281 Aug 15 06:14 .pre-commit-config.yaml\ndrwxrwxrwx   2 root root  4096 Aug 15 06:14 .tx\n-rwxrwxrwx   1 root root 39730 Aug 15 06:14 AUTHORS\n-rwxrwxrwx   1 root root  1115 Aug 15 06:14 CONTRIBUTING.rst\ndrwxr-xr-x   2 root root  4096 Aug 15 06:15 Django.egg-info\n-rwxrwxrwx   1 root root   369 Aug 15 06:14 Gruntfile.js\n-rwxrwxrwx   1 root root   236 Aug 15 06:14 INSTALL\n-rwxrwxrwx   1 root root  1552 Aug 15 06:14 LICENSE\n-rwxrwxrwx   1 root root 14377 Aug 15 06:14 LICENSE.python\n-rwxrwxrwx   1 root root   276 Aug 15 06:14 MANIFEST.in\n-rwxrwxrwx   1 root root  2122 Aug 15 06:14 README.rst\ndrwxrwxrwx  18 root root  4096 Aug 15 06:15 django\ndrwxrwxrwx  13 root root  4096 Aug 15 06:14 docs\ndrwxrwxrwx   2 root root  4096 Aug 15 06:14 extras\ndrwxrwxrwx   4 root root  4096 Aug 15 06:14 js_tests\n-rwxrwxrwx   1 root root   334 Aug 15 06:14 package.json\n-rwxrwxrwx   1 root root   109 Aug 15 06:14 pyproject.toml\ndrwxrwxrwx   2 root root  4096 Aug 15 06:14 scripts\n-rwxrwxrwx   1 root root  2167 Aug 15 06:14 setup.cfg\n-rwxrwxrwx   1 root root  1611 Aug 15 06:14 setup.py\ndrwxrwxrwx 213 root root 12288 Aug 15 06:14 tests\n-rwxrwxrwx   1 root root  1555 Aug 15 06:14 tox.ini\n1dca5dd962 SWE-bench\n004b4620f6 Fixed #32987 -- Added system check for template tag modules with the same name.\nb98394fa62 Refs #32987 -- Refactored out get_template_tag_modules().\n",
+        "returncode": 0,
+        "timestamp": 1793518842.7713134,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_d477133e5bbb4a598a6557d1",
+      "role": "tool"
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n./django/utils/decorators.py:53:def method_decorator(decorator, name=''):\n</output>",
+      "extra": {
+        "raw_output": "./django/utils/decorators.py:53:def method_decorator(decorator, name=''):\n",
+        "returncode": 0,
+        "timestamp": 1793518842.7725146,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_fffc19b224fc4686915afae6",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && cat django/utils/decorators.py\"}",
+            "name": "bash"
+          },
+          "id": "call_474829cbc74049c79985466a",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && cat django/utils/decorators.py",
+            "tool_call_id": "call_474829cbc74049c79985466a"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-8479fda48a7045b49c615726caa695fd",
+          "created": 1793518859,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && cat django/utils/decorators.py\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_474829cbc74049c79985466a",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 47,
+            "prompt_tokens": 2446,
+            "total_tokens": 2493,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 1594
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793518859.2982662
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n\"Functions that help with dynamically creating decorators for views.\"\n\nfrom functools import partial, update_wrapper, wraps\n\n\nclass classonlymethod(classmethod):\n    def __get__(self, instance, cls=None):\n        if instance is not None:\n            raise AttributeError(\"This method is available only on the class, not on instances.\")\n        return super().__get__(instance, cls)\n\n\ndef _update_method_wrapper(_wrapper, decorator):\n    # _multi_decorate()'s bound_method isn't available in this scope. Cheat by\n    # using it on a dummy function.\n    @decorator\n    def dummy(*args, **kwargs):\n        pass\n    update_wrapper(_wrapper, dummy)\n\n\ndef _multi_decorate(decorators, method):\n    \"\"\"\n    Decorate `method` with one or more function decorators. `decorators` can be\n    a single decorator or an iterable of decorators.\n    \"\"\"\n    if hasattr(decorators, '__iter__'):\n        # Apply a list/tuple of decorators if 'decorators' is one. Decorator\n        # functions are applied so that the call order is the same as the\n        # order in which they appear in the iterable.\n        decorators = decorators[::-1]\n    else:\n        decorators = [decorators]\n\n    def _wrapper(self, *args, **kwargs):\n        # bound_method has the signature that 'decorator' expects i.e. no\n        # 'self' argument, but it's a closure over self so it can call\n        # 'func'. Also, wrap method.__get__() in a function because new\n        # attributes can't be set on bound method objects, only on functions.\n        bound_method = partial(method.__get__(self, type(self)))\n        for dec in decorators:\n            bound_method = dec(bound_method)\n        return bound_method(*args, **kwargs)\n\n    # Copy any attributes that a decorator adds to the function it decorates.\n    for dec in decorators:\n        _update_method_wrapper(_wrapper, dec)\n    # Preserve any existing attributes of 'method', including the name.\n    update_wrapper(_wrapper, method)\n    return _wrapper\n\n\ndef method_decorator(decorator, name=''):\n    \"\"\"\n    Convert a function decorator into a method decorator\n    \"\"\"\n    # 'obj' can be a class or a function. If 'obj' is a function at the time it\n    # is passed to _dec,  it will eventually be a method of the class it is\n    # defined on. If 'obj' is a class, the 'name' is required to be the name\n    # of the method that will be decorated.\n    def _dec(obj):\n        if not isinstance(obj, type):\n            return _multi_decorate(decorator, obj)\n        if not (name and hasattr(obj, name)):\n            raise ValueError(\n                \"The keyword argument `name` must be the name of a method \"\n                \"of the decorated class: %s. Got '%s' instead.\" % (obj, name)\n            )\n        method = getattr(obj, name)\n        if not callable(method):\n            raise TypeError(\n                \"Cannot decorate '%s' as it isn't a callable attribute of \"\n                \"%s (%s).\" % (name, obj, method)\n            )\n        _wrapper = _multi_decorate(decorator, method)\n        setattr(obj, name, _wrapper)\n        return obj\n\n    # Don't worry about making _dec look similar to a list/tuple as it's rather\n    # meaningless.\n    if not hasattr(decorator, '__iter__'):\n        update_wrapper(_dec, decorator)\n    # Change the name to aid debugging.\n    obj = decorator if hasattr(decorator, '__name__') else decorator.__class__\n    _dec.__name__ = 'method_decorator(%s)' % obj.__name__\n    return _dec\n\n\ndef decorator_from_middleware_with_args(middleware_class):\n    \"\"\"\n    Like decorator_from_middleware, but return a function\n    that accepts the arguments to be passed to the middleware_class.\n    Use like::\n\n         cache_page = decorator_from_middleware_with_args(CacheMiddleware)\n         # ...\n\n         @cache_page(3600)\n         def my_view(request):\n             # ...\n    \"\"\"\n    return make_middleware_decorator(middleware_class)\n\n\ndef decorator_from_middleware(middleware_class):\n    \"\"\"\n    Given a middleware class (not an instance), return a view decorator. This\n    lets you use middleware functionality on a per-view basis. The middleware\n    is created with no params passed.\n    \"\"\"\n    return make_middleware_decorator(middleware_class)()\n\n\ndef make_middleware_decorator(middleware_class):\n    def _make_decorator(*m_args, **m_kwargs):\n        def _decorator(view_func):\n            middleware = middleware_class(view_func, *m_args, **m_kwargs)\n\n            @wraps(view_func)\n            def _wrapped_view(request, *args, **kwargs):\n                if hasattr(middleware, 'process_request'):\n                    result = middleware.process_request(request)\n                    if result is not None:\n                        return result\n                if hasattr(middleware, 'process_view'):\n                    result = middleware.process_view(request, view_func, args, kwargs)\n                    if result is not None:\n                        return result\n                try:\n                    response = view_func(request, *args, **kwargs)\n                except Exception as e:\n                    if hasattr(middleware, 'process_exception'):\n                        result = middleware.process_exception(request, e)\n                        if result is not None:\n                            return result\n                    raise\n                if hasattr(response, 'render') and callable(response.render):\n                    if hasattr(middleware, 'process_template_response'):\n                        response = middleware.process_template_response(request, response)\n                    # Defer running of process_response until after the template\n                    # has been rendered:\n                    if hasattr(middleware, 'process_response'):\n                        def callback(response):\n                            return middleware.process_response(request, response)\n                        response.add_post_render_callback(callback)\n                else:\n                    if hasattr(middleware, 'process_response'):\n                        return middleware.process_response(request, response)\n                return response\n            return _wrapped_view\n        return _decorator\n    return _make_decorator\n\n\ndef sync_and_async_middleware(func):\n    \"\"\"\n    Mark a middleware factory as returning a hybrid middleware supporting both\n    types of request.\n    \"\"\"\n    func.sync_capable = True\n    func.async_capable = True\n    return func\n\n\ndef sync_only_middleware(func):\n    \"\"\"\n    Mark a middleware factory as returning a sync middleware.\n    This is the default.\n    \"\"\"\n    func.sync_capable = True\n    func.async_capable = False\n    return func\n\n\ndef async_only_middleware(func):\n    \"\"\"Mark a middleware factory as returning an async middleware.\"\"\"\n    func.sync_capable = False\n    func.async_capable = True\n    return func\n</output>",
+      "extra": {
+        "raw_output": "\"Functions that help with dynamically creating decorators for views.\"\n\nfrom functools import partial, update_wrapper, wraps\n\n\nclass classonlymethod(classmethod):\n    def __get__(self, instance, cls=None):\n        if instance is not None:\n            raise AttributeError(\"This method is available only on the class, not on instances.\")\n        return super().__get__(instance, cls)\n\n\ndef _update_method_wrapper(_wrapper, decorator):\n    # _multi_decorate()'s bound_method isn't available in this scope. Cheat by\n    # using it on a dummy function.\n    @decorator\n    def dummy(*args, **kwargs):\n        pass\n    update_wrapper(_wrapper, dummy)\n\n\ndef _multi_decorate(decorators, method):\n    \"\"\"\n    Decorate `method` with one or more function decorators. `decorators` can be\n    a single decorator or an iterable of decorators.\n    \"\"\"\n    if hasattr(decorators, '__iter__'):\n        # Apply a list/tuple of decorators if 'decorators' is one. Decorator\n        # functions are applied so that the call order is the same as the\n        # order in which they appear in the iterable.\n        decorators = decorators[::-1]\n    else:\n        decorators = [decorators]\n\n    def _wrapper(self, *args, **kwargs):\n        # bound_method has the signature that 'decorator' expects i.e. no\n        # 'self' argument, but it's a closure over self so it can call\n        # 'func'. Also, wrap method.__get__() in a function because new\n        # attributes can't be set on bound method objects, only on functions.\n        bound_method = partial(method.__get__(self, type(self)))\n        for dec in decorators:\n            bound_method = dec(bound_method)\n        return bound_method(*args, **kwargs)\n\n    # Copy any attributes that a decorator adds to the function it decorates.\n    for dec in decorators:\n        _update_method_wrapper(_wrapper, dec)\n    # Preserve any existing attributes of 'method', including the name.\n    update_wrapper(_wrapper, method)\n    return _wrapper\n\n\ndef method_decorator(decorator, name=''):\n    \"\"\"\n    Convert a function decorator into a method decorator\n    \"\"\"\n    # 'obj' can be a class or a function. If 'obj' is a function at the time it\n    # is passed to _dec,  it will eventually be a method of the class it is\n    # defined on. If 'obj' is a class, the 'name' is required to be the name\n    # of the method that will be decorated.\n    def _dec(obj):\n        if not isinstance(obj, type):\n            return _multi_decorate(decorator, obj)\n        if not (name and hasattr(obj, name)):\n            raise ValueError(\n                \"The keyword argument `name` must be the name of a method \"\n                \"of the decorated class: %s. Got '%s' instead.\" % (obj, name)\n            )\n        method = getattr(obj, name)\n        if not callable(method):\n            raise TypeError(\n                \"Cannot decorate '%s' as it isn't a callable attribute of \"\n                \"%s (%s).\" % (name, obj, method)\n            )\n        _wrapper = _multi_decorate(decorator, method)\n        setattr(obj, name, _wrapper)\n        return obj\n\n    # Don't worry about making _dec look similar to a list/tuple as it's rather\n    # meaningless.\n    if not hasattr(decorator, '__iter__'):\n        update_wrapper(_dec, decorator)\n    # Change the name to aid debugging.\n    obj = decorator if hasattr(decorator, '__name__') else decorator.__class__\n    _dec.__name__ = 'method_decorator(%s)' % obj.__name__\n    return _dec\n\n\ndef decorator_from_middleware_with_args(middleware_class):\n    \"\"\"\n    Like decorator_from_middleware, but return a function\n    that accepts the arguments to be passed to the middleware_class.\n    Use like::\n\n         cache_page = decorator_from_middleware_with_args(CacheMiddleware)\n         # ...\n\n         @cache_page(3600)\n         def my_view(request):\n             # ...\n    \"\"\"\n    return make_middleware_decorator(middleware_class)\n\n\ndef decorator_from_middleware(middleware_class):\n    \"\"\"\n    Given a middleware class (not an instance), return a view decorator. This\n    lets you use middleware functionality on a per-view basis. The middleware\n    is created with no params passed.\n    \"\"\"\n    return make_middleware_decorator(middleware_class)()\n\n\ndef make_middleware_decorator(middleware_class):\n    def _make_decorator(*m_args, **m_kwargs):\n        def _decorator(view_func):\n            middleware = middleware_class(view_func, *m_args, **m_kwargs)\n\n            @wraps(view_func)\n            def _wrapped_view(request, *args, **kwargs):\n                if hasattr(middleware, 'process_request'):\n                    result = middleware.process_request(request)\n                    if result is not None:\n                        return result\n                if hasattr(middleware, 'process_view'):\n                    result = middleware.process_view(request, view_func, args, kwargs)\n                    if result is not None:\n                        return result\n                try:\n                    response = view_func(request, *args, **kwargs)\n                except Exception as e:\n                    if hasattr(middleware, 'process_exception'):\n                        result = middleware.process_exception(request, e)\n                        if result is not None:\n                            return result\n                    raise\n                if hasattr(response, 'render') and callable(response.render):\n                    if hasattr(middleware, 'process_template_response'):\n                        response = middleware.process_template_response(request, response)\n                    # Defer running of process_response until after the template\n                    # has been rendered:\n                    if hasattr(middleware, 'process_response'):\n                        def callback(response):\n                            return middleware.process_response(request, response)\n                        response.add_post_render_callback(callback)\n                else:\n                    if hasattr(middleware, 'process_response'):\n                        return middleware.process_response(request, response)\n                return response\n            return _wrapped_view\n        return _decorator\n    return _make_decorator\n\n\ndef sync_and_async_middleware(func):\n    \"\"\"\n    Mark a middleware factory as returning a hybrid middleware supporting both\n    types of request.\n    \"\"\"\n    func.sync_capable = True\n    func.async_capable = True\n    return func\n\n\ndef sync_only_middleware(func):\n    \"\"\"\n    Mark a middleware factory as returning a sync middleware.\n    This is the default.\n    \"\"\"\n    func.sync_capable = True\n    func.async_capable = False\n    return func\n\n\ndef async_only_middleware(func):\n    \"\"\"Mark a middleware factory as returning an async middleware.\"\"\"\n    func.sync_capable = False\n    func.async_capable = True\n    return func\n",
+        "returncode": 0,
+        "timestamp": 1793518859.3882923,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_474829cbc74049c79985466a",
+      "role": "tool"
+    },
+    {
+      "content": "The issue is that inside `_wrapper`, `bound_method = partial(method.__get__(self, type(self)))` creates a partial object without `__name__`. Let me reproduce the issue first.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && cat > /tmp/repro.py <<'EOF'\\nimport logging\\nfrom functools import wraps\\nfrom django.utils.decorators import method_decorator\\n\\nlogger = logging.getLogger('test')\\n\\ndef logger_decorator(func):\\n    @wraps(func)\\n    def inner(*args, **kwargs):\\n        try:\\n            result = func(*args, **kwargs)\\n        except Exception as e:\\n            result = str(e)\\n        finally:\\n            print(f\\\"{func.__name__} called with args: {args} and kwargs: {kwargs} resulting: {result}\\\")\\n        return result\\n    return inner\\n\\nclass Test:\\n    @method_decorator(logger_decorator)\\n    def hello_world(self):\\n        return \\\"hello\\\"\\n\\nprint(Test().hello_world())\\nEOF\\npython /tmp/repro.py\"}",
+            "name": "bash"
+          },
+          "id": "call_8b56016d6dc54d71a7702929",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && cat > /tmp/repro.py <<'EOF'\nimport logging\nfrom functools import wraps\nfrom django.utils.decorators import method_decorator\n\nlogger = logging.getLogger('test')\n\ndef logger_decorator(func):\n    @wraps(func)\n    def inner(*args, **kwargs):\n        try:\n            result = func(*args, **kwargs)\n        except Exception as e:\n            result = str(e)\n        finally:\n            print(f\"{func.__name__} called with args: {args} and kwargs: {kwargs} resulting: {result}\")\n        return result\n    return inner\n\nclass Test:\n    @method_decorator(logger_decorator)\n    def hello_world(self):\n        return \"hello\"\n\nprint(Test().hello_world())\nEOF\npython /tmp/repro.py",
+            "tool_call_id": "call_8b56016d6dc54d71a7702929"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-c84622ca584a44059da9e17dcab93ccd",
+          "created": 1793518901,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "The issue is that inside `_wrapper`, `bound_method = partial(method.__get__(self, type(self)))` creates a partial object without `__name__`. Let me reproduce the issue first.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && cat > /tmp/repro.py <<'EOF'\\nimport logging\\nfrom functools import wraps\\nfrom django.utils.decorators import method_decorator\\n\\nlogger = logging.getLogger('test')\\n\\ndef logger_decorator(func):\\n    @wraps(func)\\n    def inner(*args, **kwargs):\\n        try:\\n            result = func(*args, **kwargs)\\n        except Exception as e:\\n            result = str(e)\\n        finally:\\n            print(f\\\"{func.__name__} called with args: {args} and kwargs: {kwargs} resulting: {result}\\\")\\n        return result\\n    return inner\\n\\nclass Test:\\n    @method_decorator(logger_decorator)\\n    def hello_world(self):\\n        return \\\"hello\\\"\\n\\nprint(Test().hello_world())\\nEOF\\npython /tmp/repro.py\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_8b56016d6dc54d71a7702929",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 249,
+            "prompt_tokens": 4048,
+            "total_tokens": 4297,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 2493
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793518901.308634
+      }
+    },
+    {
+      "content": "<returncode>1</returncode>\n<output>\nTraceback (most recent call last):\n  File \"/tmp/repro.py\", line 24, in <module>\n    print(Test().hello_world())\n  File \"/testbed/django/utils/decorators.py\", line 43, in _wrapper\n    return bound_method(*args, **kwargs)\n  File \"/tmp/repro.py\", line 15, in inner\n    print(f\"{func.__name__} called with args: {args} and kwargs: {kwargs} resulting: {result}\")\nAttributeError: 'functools.partial' object has no attribute '__name__'\n</output>",
+      "extra": {
+        "raw_output": "Traceback (most recent call last):\n  File \"/tmp/repro.py\", line 24, in <module>\n    print(Test().hello_world())\n  File \"/testbed/django/utils/decorators.py\", line 43, in _wrapper\n    return bound_method(*args, **kwargs)\n  File \"/tmp/repro.py\", line 15, in inner\n    print(f\"{func.__name__} called with args: {args} and kwargs: {kwargs} resulting: {result}\")\nAttributeError: 'functools.partial' object has no attribute '__name__'\n",
+        "returncode": 1,
+        "timestamp": 1793518901.4254937,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_8b56016d6dc54d71a7702929",
+      "role": "tool"
+    },
+    {
+      "content": "Reproduced. Now let me check if there's a `@wraps` style approach. The fix is to wrap the partial with `update_wrapper` so it gets `__name__` etc. Let me look at how Django actually fixed this (adding `__wrapped__` awareness). The likely fix: use `functools.wraps` on the bound method by wrapping it in a function, or use `partial` and then `update_wrapper(bound_method, method)`.\n\nLet me implement by making the partial get updated with the method's attributes.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && python -c \\\"\\nfrom functools import partial\\nclass C:\\n    def f(self): pass\\nc = C()\\np = partial(c.f)\\ntry:\\n    from functools import update_wrapper\\n    update_wrapper(p, c.f)\\n    print(p.__name__)\\nexcept Exception as e:\\n    print('err', e)\\n\\\"\"}",
+            "name": "bash"
+          },
+          "id": "call_e6ff4b49b47c4aa986e24b26",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python -c \"\nfrom functools import partial\nclass C:\n    def f(self): pass\nc = C()\np = partial(c.f)\ntry:\n    from functools import update_wrapper\n    update_wrapper(p, c.f)\n    print(p.__name__)\nexcept Exception as e:\n    print('err', e)\n\"",
+            "tool_call_id": "call_e6ff4b49b47c4aa986e24b26"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-db1c2689dd6b4a00a734cd655f69e574",
+          "created": 1793518931,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "Reproduced. Now let me check if there's a `@wraps` style approach. The fix is to wrap the partial with `update_wrapper` so it gets `__name__` etc. Let me look at how Django actually fixed this (adding `__wrapped__` awareness). The likely fix: use `functools.wraps` on the bound method by wrapping it in a function, or use `partial` and then `update_wrapper(bound_method, method)`.\n\nLet me implement by making the partial get updated with the method's attributes.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && python -c \\\"\\nfrom functools import partial\\nclass C:\\n    def f(self): pass\\nc = C()\\np = partial(c.f)\\ntry:\\n    from functools import update_wrapper\\n    update_wrapper(p, c.f)\\n    print(p.__name__)\\nexcept Exception as e:\\n    print('err', e)\\n\\\"\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_e6ff4b49b47c4aa986e24b26",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 228,
+            "prompt_tokens": 4447,
+            "total_tokens": 4675,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 4297
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793518931.8914022
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\nf\n</output>",
+      "extra": {
+        "raw_output": "f\n",
+        "returncode": 0,
+        "timestamp": 1793518931.9949355,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_e6ff4b49b47c4aa986e24b26",
+      "role": "tool"
+    },
+    {
+      "content": "`update_wrapper` works on partial objects. Let me update `_wrapper` to set the wrapper attributes on the bound_method.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && python - <<'EOF'\\nfrom functools import partial, update_wrapper\\nclass C:\\n    def f(self): pass\\nc = C()\\np = partial(c.f)\\nupdate_wrapper(p, c.f)\\nprint(p.__name__, p.__module__, p.__wrapped__)\\nEOF\"}",
+            "name": "bash"
+          },
+          "id": "call_2c1ee9124bd44a5bbf320a5f",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python - <<'EOF'\nfrom functools import partial, update_wrapper\nclass C:\n    def f(self): pass\nc = C()\np = partial(c.f)\nupdate_wrapper(p, c.f)\nprint(p.__name__, p.__module__, p.__wrapped__)\nEOF",
+            "tool_call_id": "call_2c1ee9124bd44a5bbf320a5f"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-d4cdff9e6ae84b89b3c7a063e8f8fded",
+          "created": 1793518947,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "`update_wrapper` works on partial objects. Let me update `_wrapper` to set the wrapper attributes on the bound_method.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && python - <<'EOF'\\nfrom functools import partial, update_wrapper\\nclass C:\\n    def f(self): pass\\nc = C()\\np = partial(c.f)\\nupdate_wrapper(p, c.f)\\nprint(p.__name__, p.__module__, p.__wrapped__)\\nEOF\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_2c1ee9124bd44a5bbf320a5f",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 126,
+            "prompt_tokens": 4702,
+            "total_tokens": 4828,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 4675
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793518947.574322
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\nf __main__ <bound method C.f of <__main__.C object at 0x7dc6e2f40fd0>>\n</output>",
+      "extra": {
+        "raw_output": "f __main__ <bound method C.f of <__main__.C object at 0x7dc6e2f40fd0>>\n",
+        "returncode": 0,
+        "timestamp": 1793518947.6774614,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_2c1ee9124bd44a5bbf320a5f",
+      "role": "tool"
+    },
+    {
+      "content": "Now let me update the source code.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && python - <<'EOF'\\nimport re\\npath = 'django/utils/decorators.py'\\ns = open(path).read()\\nold = '''        bound_method = partial(method.__get__(self, type(self)))\\n        for dec in decorators:\\n            bound_method = dec(bound_method)\\n        return bound_method(*args, **kwargs)\\n'''\\nnew = '''        bound_method = partial(method.__get__(self, type(self)))\\n        for dec in decorators:\\n            bound_method = dec(bound_method)\\n        return bound_method(*args, **kwargs)\\n'''\\n# also update the partial to preserve wrapper assignments\\nold2 = '''    def _wrapper(self, *args, **kwargs):\\n        # bound_method has the signature that 'decorator' expects i.e. no\\n        # 'self' argument, but it's a closure over self so it can call\\n        # 'func'. Also, wrap method.__get__() in a function because new\\n        # attributes can't be set on bound method objects, only on functions.\\n        bound_method = partial(method.__get__(self, type(self)))\\n'''\\nnew2 = '''    def _wrapper(self, *args, **kwargs):\\n        # bound_method has the signature that 'decorator' expects i.e. no\\n        # 'self' argument, but it's a closure over self so it can call\\n        # 'func'. Also, wrap method.__get__() in a function because new\\n        # attributes can't be set on bound method objects, only on functions.\\n        bound_method = partial(method.__get__(self, type(self)))\\n        for dec in decorators:\\n            bound_method = partial(dec(bound_method))\\n'''\\nassert old2 in s\\n# Simpler: just update_wrapper the partial with method\\nold3 = '''        bound_method = partial(method.__get__(self, type(self)))\\n        for dec in decorators:\\n'''\\nnew3 = '''        bound_method = partial(method.__get__(self, type(self)))\\n        update_wrapper(bound_method, method)\\n        for dec in decorators:\\n'''\\nassert old3 in s\\ns = s.replace(old3, new3)\\nopen(path, 'w').write(s)\\nprint('done')\\nEOF\\npython /tmp/repro.py\"}",
+            "name": "bash"
+          },
+          "id": "call_c162e3901b0344108657d042",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python - <<'EOF'\nimport re\npath = 'django/utils/decorators.py'\ns = open(path).read()\nold = '''        bound_method = partial(method.__get__(self, type(self)))\n        for dec in decorators:\n            bound_method = dec(bound_method)\n        return bound_method(*args, **kwargs)\n'''\nnew = '''        bound_method = partial(method.__get__(self, type(self)))\n        for dec in decorators:\n            bound_method = dec(bound_method)\n        return bound_method(*args, **kwargs)\n'''\n# also update the partial to preserve wrapper assignments\nold2 = '''    def _wrapper(self, *args, **kwargs):\n        # bound_method has the signature that 'decorator' expects i.e. no\n        # 'self' argument, but it's a closure over self so it can call\n        # 'func'. Also, wrap method.__get__() in a function because new\n        # attributes can't be set on bound method objects, only on functions.\n        bound_method = partial(method.__get__(self, type(self)))\n'''\nnew2 = '''    def _wrapper(self, *args, **kwargs):\n        # bound_method has the signature that 'decorator' expects i.e. no\n        # 'self' argument, but it's a closure over self so it can call\n        # 'func'. Also, wrap method.__get__() in a function because new\n        # attributes can't be set on bound method objects, only on functions.\n        bound_method = partial(method.__get__(self, type(self)))\n        for dec in decorators:\n            bound_method = partial(dec(bound_method))\n'''\nassert old2 in s\n# Simpler: just update_wrapper the partial with method\nold3 = '''        bound_method = partial(method.__get__(self, type(self)))\n        for dec in decorators:\n'''\nnew3 = '''        bound_method = partial(method.__get__(self, type(self)))\n        update_wrapper(bound_method, method)\n        for dec in decorators:\n'''\nassert old3 in s\ns = s.replace(old3, new3)\nopen(path, 'w').write(s)\nprint('done')\nEOF\npython /tmp/repro.py",
+            "tool_call_id": "call_c162e3901b0344108657d042"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-b82659f057134119b22518986d6555e0",
+          "created": 1793519007,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "Now let me update the source code.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && python - <<'EOF'\\nimport re\\npath = 'django/utils/decorators.py'\\ns = open(path).read()\\nold = '''        bound_method = partial(method.__get__(self, type(self)))\\n        for dec in decorators:\\n            bound_method = dec(bound_method)\\n        return bound_method(*args, **kwargs)\\n'''\\nnew = '''        bound_method = partial(method.__get__(self, type(self)))\\n        for dec in decorators:\\n            bound_method = dec(bound_method)\\n        return bound_method(*args, **kwargs)\\n'''\\n# also update the partial to preserve wrapper assignments\\nold2 = '''    def _wrapper(self, *args, **kwargs):\\n        # bound_method has the signature that 'decorator' expects i.e. no\\n        # 'self' argument, but it's a closure over self so it can call\\n        # 'func'. Also, wrap method.__get__() in a function because new\\n        # attributes can't be set on bound method objects, only on functions.\\n        bound_method = partial(method.__get__(self, type(self)))\\n'''\\nnew2 = '''    def _wrapper(self, *args, **kwargs):\\n        # bound_method has the signature that 'decorator' expects i.e. no\\n        # 'self' argument, but it's a closure over self so it can call\\n        # 'func'. Also, wrap method.__get__() in a function because new\\n        # attributes can't be set on bound method objects, only on functions.\\n        bound_method = partial(method.__get__(self, type(self)))\\n        for dec in decorators:\\n            bound_method = partial(dec(bound_method))\\n'''\\nassert old2 in s\\n# Simpler: just update_wrapper the partial with method\\nold3 = '''        bound_method = partial(method.__get__(self, type(self)))\\n        for dec in decorators:\\n'''\\nnew3 = '''        bound_method = partial(method.__get__(self, type(self)))\\n        update_wrapper(bound_method, method)\\n        for dec in decorators:\\n'''\\nassert old3 in s\\ns = s.replace(old3, new3)\\nopen(path, 'w').write(s)\\nprint('done')\\nEOF\\npython /tmp/repro.py\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_c162e3901b0344108657d042",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 522,
+            "prompt_tokens": 4883,
+            "total_tokens": 5405,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 4828
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793519007.911496
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ndone\nhello_world called with args: () and kwargs: {} resulting: hello\nhello\n</output>",
+      "extra": {
+        "raw_output": "done\nhello_world called with args: () and kwargs: {} resulting: hello\nhello\n",
+        "returncode": 0,
+        "timestamp": 1793519008.0345728,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_c162e3901b0344108657d042",
+      "role": "tool"
+    },
+    {
+      "content": "The fix works. But wait \u2014 there's an ordering issue. `update_wrapper` sets `__wrapped__` to `method`, and the decorated function copies attributes from the decorated function. Let me reconsider a cleaner approach matching how upstream Django actually fixed this.\n\nLet me check what upstream did \u2014 they built the partial then updated wrapper after decorating, so the decorator's `@wraps` copies from the partial. Actually the actual upstream fix is in `_multi_decorate`: they create the bound method partial and call `update_wrapper` on it. Let me verify the current implementation handles the decorator applied to a function whose `__name__` is accessed inside. It works now.\n\nLet me also test more edge cases like list of decorators and the `@wraps` introspection.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && python - <<'EOF'\\nfrom functools import wraps\\nfrom django.utils.decorators import method_decorator\\n\\ndef deco(func):\\n    @wraps(func)\\n    def inner(*a, **k):\\n        return func(*a, **k)\\n    return inner\\n\\nclass Test:\\n    @method_decorator([deco, deco])\\n    def a(self):\\n        return 'a'\\n\\nclass Test2:\\n    @method_decorator(deco, name='b')\\n    def b(self):\\n        return 'b'\\n\\nprint(Test().a(), Test2().b(), Test().a.__name__)\\nEOF\"}",
+            "name": "bash"
+          },
+          "id": "call_5d120e6497de44fba35dec11",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python - <<'EOF'\nfrom functools import wraps\nfrom django.utils.decorators import method_decorator\n\ndef deco(func):\n    @wraps(func)\n    def inner(*a, **k):\n        return func(*a, **k)\n    return inner\n\nclass Test:\n    @method_decorator([deco, deco])\n    def a(self):\n        return 'a'\n\nclass Test2:\n    @method_decorator(deco, name='b')\n    def b(self):\n        return 'b'\n\nprint(Test().a(), Test2().b(), Test().a.__name__)\nEOF",
+            "tool_call_id": "call_5d120e6497de44fba35dec11"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-9eff2bec75c54bb5b69bfbede6531f68",
+          "created": 1793519045,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "The fix works. But wait \u2014 there's an ordering issue. `update_wrapper` sets `__wrapped__` to `method`, and the decorated function copies attributes from the decorated function. Let me reconsider a cleaner approach matching how upstream Django actually fixed this.\n\nLet me check what upstream did \u2014 they built the partial then updated wrapper after decorating, so the decorator's `@wraps` copies from the partial. Actually the actual upstream fix is in `_multi_decorate`: they create the bound method partial and call `update_wrapper` on it. Let me verify the current implementation handles the decorator applied to a function whose `__name__` is accessed inside. It works now.\n\nLet me also test more edge cases like list of decorators and the `@wraps` introspection.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && python - <<'EOF'\\nfrom functools import wraps\\nfrom django.utils.decorators import method_decorator\\n\\ndef deco(func):\\n    @wraps(func)\\n    def inner(*a, **k):\\n        return func(*a, **k)\\n    return inner\\n\\nclass Test:\\n    @method_decorator([deco, deco])\\n    def a(self):\\n        return 'a'\\n\\nclass Test2:\\n    @method_decorator(deco, name='b')\\n    def b(self):\\n        return 'b'\\n\\nprint(Test().a(), Test2().b(), Test().a.__name__)\\nEOF\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_5d120e6497de44fba35dec11",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 336,
+            "prompt_tokens": 5450,
+            "total_tokens": 5786,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 5405
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793519045.5332835
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\na b a\n</output>",
+      "extra": {
+        "raw_output": "a b a\n",
+        "returncode": 0,
+        "timestamp": 1793519045.6409986,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_5d120e6497de44fba35dec11",
+      "role": "tool"
+    },
+    {
+      "content": "Now let me review the diff and run the existing decorator tests.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && git diff\"}",
+            "name": "bash"
+          },
+          "id": "call_4fb961286af541faaca57b6e",
+          "type": "function"
+        },
+        {
+          "index": 1,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && python -m pytest tests/decorators/ -q 2>&1 | tail -20\"}",
+            "name": "bash"
+          },
+          "id": "call_49fe235e462d44c48bb419b0",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && git diff",
+            "tool_call_id": "call_4fb961286af541faaca57b6e"
+          },
+          {
+            "command": "cd /testbed && python -m pytest tests/decorators/ -q 2>&1 | tail -20",
+            "tool_call_id": "call_49fe235e462d44c48bb419b0"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-47dad0ac312a47a7974f49767ea65b79",
+          "created": 1793519058,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "Now let me review the diff and run the existing decorator tests.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && git diff\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_4fb961286af541faaca57b6e",
+                    "type": "function"
+                  },
+                  {
+                    "index": 1,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && python -m pytest tests/decorators/ -q 2>&1 | tail -20\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_49fe235e462d44c48bb419b0",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 105,
+            "prompt_tokens": 5815,
+            "total_tokens": 5920,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 5786
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793519058.3177772
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ndiff --git a/django/utils/decorators.py b/django/utils/decorators.py\nindex 5c9a5d01c7..8b9da17e31 100755\n--- a/django/utils/decorators.py\n+++ b/django/utils/decorators.py\n@@ -38,6 +38,7 @@ def _multi_decorate(decorators, method):\n         # 'func'. Also, wrap method.__get__() in a function because new\n         # attributes can't be set on bound method objects, only on functions.\n         bound_method = partial(method.__get__(self, type(self)))\n+        update_wrapper(bound_method, method)\n         for dec in decorators:\n             bound_method = dec(bound_method)\n         return bound_method(*args, **kwargs)\n</output>",
+      "extra": {
+        "raw_output": "diff --git a/django/utils/decorators.py b/django/utils/decorators.py\nindex 5c9a5d01c7..8b9da17e31 100755\n--- a/django/utils/decorators.py\n+++ b/django/utils/decorators.py\n@@ -38,6 +38,7 @@ def _multi_decorate(decorators, method):\n         # 'func'. Also, wrap method.__get__() in a function because new\n         # attributes can't be set on bound method objects, only on functions.\n         bound_method = partial(method.__get__(self, type(self)))\n+        update_wrapper(bound_method, method)\n         for dec in decorators:\n             bound_method = dec(bound_method)\n         return bound_method(*args, **kwargs)\n",
+        "returncode": 0,
+        "timestamp": 1793519058.8661547,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_4fb961286af541faaca57b6e",
+      "role": "tool"
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n/opt/miniconda3/envs/testbed/bin/python: No module named pytest\n</output>",
+      "extra": {
+        "raw_output": "/opt/miniconda3/envs/testbed/bin/python: No module named pytest\n",
+        "returncode": 0,
+        "timestamp": 1793519058.867245,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_49fe235e462d44c48bb419b0",
+      "role": "tool"
+    },
+    {
+      "content": "Let me run the tests using Django's test runner instead.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && python tests/runtests.py decorators --verbosity 1 2>&1 | tail -20\"}",
+            "name": "bash"
+          },
+          "id": "call_aea0518f6bb94913a6e038f7",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python tests/runtests.py decorators --verbosity 1 2>&1 | tail -20",
+            "tool_call_id": "call_aea0518f6bb94913a6e038f7"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-7c32c4ebf9e1405f934790c649930f64",
+          "created": 1793519076,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "Let me run the tests using Django's test runner instead.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && python tests/runtests.py decorators --verbosity 1 2>&1 | tail -20\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_aea0518f6bb94913a6e038f7",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 72,
+            "prompt_tokens": 6157,
+            "total_tokens": 6229,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 5920
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793519076.0132265
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\nTesting against Django installed in '/testbed/django' with up to 12 processes\nFound 20 test(s).\nSystem check identified no issues (0 silenced).\n....................\n----------------------------------------------------------------------\nRan 20 tests in 0.016s\n\nOK\n</output>",
+      "extra": {
+        "raw_output": "Testing against Django installed in '/testbed/django' with up to 12 processes\nFound 20 test(s).\nSystem check identified no issues (0 silenced).\n....................\n----------------------------------------------------------------------\nRan 20 tests in 0.016s\n\nOK\n",
+        "returncode": 0,
+        "timestamp": 1793519076.4765875,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_aea0518f6bb94913a6e038f7",
+      "role": "tool"
+    },
+    {
+      "content": "All existing tests pass. Let me also consider whether when a decorator returns something that isn't a function (like a class), `dec(bound_method)` could still break. But the issue specifically is about the partial's attributes. \n\nLet me also verify with the original PR example using `logger.debug` and the `self` arg presence. Also consider the case where multiple decorators wrap and an inner decorator accesses `__name__`. Let me verify that chained decorators where a second decorator does `@wraps(func)` on the result of first also works.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && python - <<'EOF'\\nfrom functools import wraps\\nfrom django.utils.decorators import method_decorator\\n\\nnames = []\\ndef deco1(func):\\n    @wraps(func)\\n    def inner(*a, **k):\\n        names.append(('d1', func.__name__))\\n        return func(*a, **k)\\n    return inner\\n\\ndef deco2(func):\\n    @wraps(func)\\n    def inner(*a, **k):\\n        names.append(('d2', func.__name__))\\n        return func(*a, **k)\\n    return inner\\n\\nclass T:\\n    @method_decorator([deco1, deco2])\\n    def m(self):\\n        return 'm'\\n\\nprint(T().m())\\nprint(names)\\nEOF\"}",
+            "name": "bash"
+          },
+          "id": "call_44ef1edc92b5484d8659fe21",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python - <<'EOF'\nfrom functools import wraps\nfrom django.utils.decorators import method_decorator\n\nnames = []\ndef deco1(func):\n    @wraps(func)\n    def inner(*a, **k):\n        names.append(('d1', func.__name__))\n        return func(*a, **k)\n    return inner\n\ndef deco2(func):\n    @wraps(func)\n    def inner(*a, **k):\n        names.append(('d2', func.__name__))\n        return func(*a, **k)\n    return inner\n\nclass T:\n    @method_decorator([deco1, deco2])\n    def m(self):\n        return 'm'\n\nprint(T().m())\nprint(names)\nEOF",
+            "tool_call_id": "call_44ef1edc92b5484d8659fe21"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-ece7a3d53dfa40478035fce19d248880",
+          "created": 1793519113,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "All existing tests pass. Let me also consider whether when a decorator returns something that isn't a function (like a class), `dec(bound_method)` could still break. But the issue specifically is about the partial's attributes. \n\nLet me also verify with the original PR example using `logger.debug` and the `self` arg presence. Also consider the case where multiple decorators wrap and an inner decorator accesses `__name__`. Let me verify that chained decorators where a second decorator does `@wraps(func)` on the result of first also works.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && python - <<'EOF'\\nfrom functools import wraps\\nfrom django.utils.decorators import method_decorator\\n\\nnames = []\\ndef deco1(func):\\n    @wraps(func)\\n    def inner(*a, **k):\\n        names.append(('d1', func.__name__))\\n        return func(*a, **k)\\n    return inner\\n\\ndef deco2(func):\\n    @wraps(func)\\n    def inner(*a, **k):\\n        names.append(('d2', func.__name__))\\n        return func(*a, **k)\\n    return inner\\n\\nclass T:\\n    @method_decorator([deco1, deco2])\\n    def m(self):\\n        return 'm'\\n\\nprint(T().m())\\nprint(names)\\nEOF\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_44ef1edc92b5484d8659fe21",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 318,
+            "prompt_tokens": 6304,
+            "total_tokens": 6622,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 6229
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793519113.822593
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\nm\n[('d1', 'm'), ('d2', 'm')]\n</output>",
+      "extra": {
+        "raw_output": "m\n[('d1', 'm'), ('d2', 'm')]\n",
+        "returncode": 0,
+        "timestamp": 1793519113.931795,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_44ef1edc92b5484d8659fe21",
+      "role": "tool"
+    },
+    {
+      "content": "All decorators correctly see `__name__ == 'm'`. Now let me create the patch file as required.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && git diff -- django/utils/decorators.py > patch.txt && cat patch.txt\"}",
+            "name": "bash"
+          },
+          "id": "call_e30184052c564293945bcb16",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && git diff -- django/utils/decorators.py > patch.txt && cat patch.txt",
+            "tool_call_id": "call_e30184052c564293945bcb16"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-7f326ced8e6f4eb7bff90a9d5ac346ac",
+          "created": 1793519125,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "All decorators correctly see `__name__ == 'm'`. Now let me create the patch file as required.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && git diff -- django/utils/decorators.py > patch.txt && cat patch.txt\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_e30184052c564293945bcb16",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 79,
+            "prompt_tokens": 6665,
+            "total_tokens": 6744,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 6622
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793519125.0414903
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ndiff --git a/django/utils/decorators.py b/django/utils/decorators.py\nindex 5c9a5d01c7..8b9da17e31 100755\n--- a/django/utils/decorators.py\n+++ b/django/utils/decorators.py\n@@ -38,6 +38,7 @@ def _multi_decorate(decorators, method):\n         # 'func'. Also, wrap method.__get__() in a function because new\n         # attributes can't be set on bound method objects, only on functions.\n         bound_method = partial(method.__get__(self, type(self)))\n+        update_wrapper(bound_method, method)\n         for dec in decorators:\n             bound_method = dec(bound_method)\n         return bound_method(*args, **kwargs)\n</output>",
+      "extra": {
+        "raw_output": "diff --git a/django/utils/decorators.py b/django/utils/decorators.py\nindex 5c9a5d01c7..8b9da17e31 100755\n--- a/django/utils/decorators.py\n+++ b/django/utils/decorators.py\n@@ -38,6 +38,7 @@ def _multi_decorate(decorators, method):\n         # 'func'. Also, wrap method.__get__() in a function because new\n         # attributes can't be set on bound method objects, only on functions.\n         bound_method = partial(method.__get__(self, type(self)))\n+        update_wrapper(bound_method, method)\n         for dec in decorators:\n             bound_method = dec(bound_method)\n         return bound_method(*args, **kwargs)\n",
+        "returncode": 0,
+        "timestamp": 1793519125.1335104,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_e30184052c564293945bcb16",
+      "role": "tool"
+    },
+    {
+      "content": "The patch contains only the intended source change. Let me verify the header paths are correct and submit.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && grep -E '^(---|\\\\+\\\\+\\\\+)' patch.txt\"}",
+            "name": "bash"
+          },
+          "id": "call_40c66f0e65184a57be8e7631",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && grep -E '^(---|\\+\\+\\+)' patch.txt",
+            "tool_call_id": "call_40c66f0e65184a57be8e7631"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-e5fcb7983909435e810e3b730fb1374b",
+          "created": 1793519141,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "The patch contains only the intended source change. Let me verify the header paths are correct and submit.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && grep -E '^(---|\\\\+\\\\+\\\\+)' patch.txt\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_40c66f0e65184a57be8e7631",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 72,
+            "prompt_tokens": 6942,
+            "total_tokens": 7014,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 6744
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793519141.1924531
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n--- a/django/utils/decorators.py\n+++ b/django/utils/decorators.py\n</output>",
+      "extra": {
+        "raw_output": "--- a/django/utils/decorators.py\n+++ b/django/utils/decorators.py\n",
+        "returncode": 0,
+        "timestamp": 1793519141.2828646,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_40c66f0e65184a57be8e7631",
+      "role": "tool"
+    },
+    {
+      "content": "The patch is correct with proper `a/` and `b/` paths. Submitting now.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "index": 0,
+          "function": {
+            "arguments": "{\"command\": \"echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\"}",
+            "name": "bash"
+          },
+          "id": "call_55df5c0242244993a1bd42b8",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "extra": {
+        "actions": [
+          {
+            "command": "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt",
+            "tool_call_id": "call_55df5c0242244993a1bd42b8"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-130964b5bef4461794412444d365731a",
+          "created": 1793519151,
+          "model": "deepseek-v4.1-flash-1017",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": "The patch is correct with proper `a/` and `b/` paths. Submitting now.",
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "index": 0,
+                    "function": {
+                      "arguments": "{\"command\": \"echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_55df5c0242244993a1bd42b8",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                }
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 74,
+            "prompt_tokens": 7060,
+            "total_tokens": 7134,
+            "completion_tokens_details": null,
+            "prompt_tokens_details": {
+              "audio_tokens": null,
+              "cached_tokens": 7014
+            }
+          },
+          "moderation": null,
+          "service_tier": null
+        },
+        "cost": 0.0,
+        "timestamp": 1793519151.637576
+      }
+    },
+    {
+      "role": "exit",
+      "content": "diff --git a/django/utils/decorators.py b/django/utils/decorators.py\nindex 5c9a5d01c7..8b9da17e31 100755\n--- a/django/utils/decorators.py\n+++ b/django/utils/decorators.py\n@@ -38,6 +38,7 @@ def _multi_decorate(decorators, method):\n         # 'func'. Also, wrap method.__get__() in a function because new\n         # attributes can't be set on bound method objects, only on functions.\n         bound_method = partial(method.__get__(self, type(self)))\n+        update_wrapper(bound_method, method)\n         for dec in decorators:\n             bound_method = dec(bound_method)\n         return bound_method(*args, **kwargs)\n",
+      "extra": {
+        "exit_status": "Submitted",
+        "submission": "diff --git a/django/utils/decorators.py b/django/utils/decorators.py\nindex 5c9a5d01c7..8b9da17e31 100755\n--- a/django/utils/decorators.py\n+++ b/django/utils/decorators.py\n@@ -38,6 +38,7 @@ def _multi_decorate(decorators, method):\n         # 'func'. Also, wrap method.__get__() in a function because new\n         # attributes can't be set on bound method objects, only on functions.\n         bound_method = partial(method.__get__(self, type(self)))\n+        update_wrapper(bound_method, method)\n         for dec in decorators:\n             bound_method = dec(bound_method)\n         return bound_method(*args, **kwargs)\n"
+      }
+    }
+  ],
+  "trajectory_format": "mini-swe-agent-1.1",
+  "instance_id": "django__django-14787"
+}

@@ -1,0 +1,5 @@
+Here's a short C function to clamp an integer to a range:
+
+```c
+int clamp(int value, int min, int max) {
+    if (

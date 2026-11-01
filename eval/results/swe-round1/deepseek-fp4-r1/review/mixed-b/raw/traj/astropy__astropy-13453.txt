@@ -1,0 +1,1008 @@
+
+##### 2 user
+<pr_description>
+Consider the following PR description:
+ASCII table output to HTML does not support supplied "formats"
+<!-- This comments are hidden when you submit the issue,
+so you do not need to remove them! -->
+
+<!-- Please be sure to check out our contributing guidelines,
+https://github.com/astropy/astropy/blob/main/CONTRIBUTING.md .
+Please be sure to check out our code of conduct,
+https://github.com/astropy/astropy/blob/main/CODE_OF_CONDUCT.md . -->
+
+<!-- Please have a search on our GitHub repository to see if a similar
+issue has already been posted.
+If a similar issue is closed, have a quick look to see if you are satisfied
+by the resolution.
+If not please go ahead and open an issue! -->
+
+<!-- Please check that the development version still produces the same bug.
+You can install development version with
+pip install git+https://github.com/astropy/astropy
+command. -->
+
+### Description
+<!-- Provide a general description of the bug. -->
+When writing out an astropy table to HTML format, the `formats` option to the [`write()`](https://docs.astropy.org/en/stable/api/astropy.io.ascii.write.html#astropy.io.ascii.write) method seems to be ignored. It does work when writing out to other formats, e.g., rst, CSV, MRT, etc.
+
+### Expected behavior
+<!-- What did you expect to happen. -->
+
+I expect the HTML table output to respect the formatting given by the `formats` argument.
+
+### Actual behavior
+<!-- What actually happened. -->
+<!-- Was the output confu ...[cut 10901]
+
+##### 3 assistant
+I'll start by exploring the codebase to find the HTML writing implementation.
+[call] {"command": "cd /testbed && grep -rn \"class Html\" astropy/io/ascii/ && ls astropy/io/ascii/"}
+[call] {"command": "cd /testbed && sed -n '1,120p' astropy/io/ascii/html.py"}
+
+##### 4 tool
+<returncode>1</returncode>
+<output>
+</output>
+
+##### 5 tool
+<returncode>0</returncode>
+<output>
+# Licensed under a 3-clause BSD style license - see LICENSE.rst
+"""An extensible HTML table reader and writer.
+
+html.py:
+  Classes to read and write HTML tables
+
+`BeautifulSoup <http://www.crummy.com/software/BeautifulSoup/>`_
+must be installed to read HTML tables.
+"""
+
+import warnings
+
+from . import core
+from astropy.table import Column
+from astropy.utils.xml import writer
+
+from copy import deepcopy
+
+
+class SoupString(str):
+    """
+    Allows for strings to hold BeautifulSoup data.
+    """
+
+    def __new__(cls, *args, **kwargs):
+        return str.__new__(cls, *args, **kwargs)
+
+    def __init__(self, val):
+        self.soup = val
+
+
+class ListWriter:
+    """
+    Allows for XMLWriter to write to a list instead of a file.
+    """
+
+    def __init__(self, out):
+        self.out = out
+
+    def write(self, data):
+        self.out.append(data)
+
+
+def identify_table(soup, htmldict, numtable):
+    """
+    Checks whether the given BeautifulSoup tag is the table
+    the user intends to process.
+    """
+
+    if soup is None or soup.name != 'table':
+        return False  # Tag is not a <table>
+
+    elif 'table_id' not in htmldict:
+        return numtable == 1
+    table_id = htmldict['table_id']
+
+    if isinstance(table_id, str):
+        return 'id' in soup.attrs and soup['id'] == table_id
+    elif isinstance(table_id, int):
+        return table_id == numtable
+
+    # Return False if an invalid parameter is given
+    return False
+
+
+class HTMLInputter(core. ...[cut 1852]
+
+##### 6 assistant
+
+[call] {"command": "cd /testbed && grep -n \"class HTML\\|write\\|formats\\|col\\|Table\\|def \" astropy/io/ascii/html.py | sed -n '1,200p'"}
+
+##### 7 tool
+<returncode>0</returncode>
+<output>
+2:"""An extensible HTML table reader and writer.
+5:  Classes to read and write HTML tables
+15:from astropy.utils.xml import writer
+25:    def __new__(cls, *args, **kwargs):
+28:    def __init__(self, val):
+34:    Allows for XMLWriter to write to a list instead of a file.
+37:    def __init__(self, out):
+40:    def write(self, data):
+44:def identify_table(soup, htmldict, numtable):
+66:class HTMLInputter(core.BaseInputter):
+74:    def process_lines(self, lines):
+83:            raise core.OptionalTableImportError('BeautifulSoup must be '
+103:            raise core.InconsistentTableError(
+112:class HTMLSplitter(core.BaseSplitter):
+117:    def __call__(self, lines):
+127:                # Return multicolumns as tuples for HTMLHeader handling
+128:                yield [(el.text.strip(), el['colspan']) if el.has_attr('colspan')
+134:            raise core.InconsistentTableError('HTML tables must contain data '
+138:class HTMLOutputter(core.TableOutputter):
+140:    Output the HTML data as an ``astropy.table.Table`` object.
+143:    multidimensional columns (defined using the colspan attribute
+151:    def __call__(self, cols, meta):
+153:        Process the data in multidimensional columns.
+155:        new_cols = []
+156:        col_num = 0
+158:        while col_num < len(cols):
+159:            col = cols[col_num]
+160:            if hasattr(col, 'colspan'):
+161:                # Join elements of spanned columns together into list of tuples
+162:              ...[cut 5251]
+
+##### 8 assistant
+
+[call] {"command": "cd /testbed && sed -n '320,480p' astropy/io/ascii/html.py"}
+
+##### 9 tool
+<returncode>0</returncode>
+<output>
+    max_ndim = 2  # HTML supports writing 2-d columns with shape (n, m)
+
+    def __init__(self, htmldict={}):
+        """
+        Initialize classes for HTML reading and writing.
+        """
+        super().__init__()
+        self.html = deepcopy(htmldict)
+        if 'multicol' not in htmldict:
+            self.html['multicol'] = True
+        if 'table_id' not in htmldict:
+            self.html['table_id'] = 1
+        self.inputter.html = self.html
+
+    def read(self, table):
+        """
+        Read the ``table`` in HTML format and return a resulting ``Table``.
+        """
+
+        self.outputter = HTMLOutputter()
+        return super().read(table)
+
+    def write(self, table):
+        """
+        Return data in ``table`` converted to HTML as a list of strings.
+        """
+        # Check that table has only 1-d or 2-d columns. Above that fails.
+        self._check_multidim_table(table)
+
+        cols = list(table.columns.values())
+
+        self.data.header.cols = cols
+
+        if isinstance(self.data.fill_values, tuple):
+            self.data.fill_values = [self.data.fill_values]
+
+        self.data._set_fill_values(cols)
+
+        lines = []
+
+        # Set HTML escaping to False for any column in the raw_html_cols input
+        raw_html_cols = self.html.get('raw_html_cols', [])
+        if isinstance(raw_html_cols, str):
+            raw_html_cols = [raw_html_cols]  # Allow for a single string as input
+        cols_escaped = [col.info.name not ...[cut 5557]
+
+##### 10 assistant
+Now let me look at how other writers handle formats, e.g. the BaseWriter and core.
+[call] {"command": "cd /testbed && grep -n \"formats\\|def _set_col_formats\\|def write\\|def _get_formats\\|_pformat_col\" astropy/io/ascii/core.py | head -60"}
+
+##### 11 tool
+<returncode>0</returncode>
+<output>
+97:    def writerow(self, values):
+114:    def writerows(self, values_list):
+643:    def write_comments(self, lines, meta):
+648:    def write(self, lines):
+768:    formats = {}
+776:        self.formats = copy.copy(self.formats)
+898:        This sets the fill values and possibly column formats from the input
+899:        formats={} keyword, then ends up calling table.pprint._pformat_col_iter()
+908:        self._set_col_formats()
+914:    def write(self, lines):
+934:    def _set_col_formats(self):
+935:        """WRITE: set column formats."""
+937:            if col.info.name in self.formats:
+938:                col.info.format = self.formats[col.info.name]
+1170:        io_formats = ['ascii.' + format] + dct.get('_io_registry_format_aliases', [])
+1174:            connect.io_registry.register_identifier(io_formats[0], Table, func)
+1176:        for io_format in io_formats:
+1468:    def write_header(self, lines, meta):
+1472:    def write(self, table):
+1503:        # Most formats support only 1-d columns, but some like ECSV support N-d.
+1686:extra_writer_pars = ('delimiter', 'comment', 'quotechar', 'formats',
+1726:    if 'formats' in kwargs:
+1727:        writer.data.formats = kwargs['formats']
+</output>
+
+##### 12 assistant
+
+[call] {"command": "cd /testbed && sed -n '880,960p' astropy/io/ascii/core.py"}
+
+##### 13 tool
+<returncode>0</returncode>
+<output>
+                    col.str_vals[i] = col.fill_values[str_val]
+                    col.mask[i] = True
+
+    def _replace_vals(self, cols):
+        """WRITE: replace string values in col.str_vals"""
+        if self.fill_values:
+            for col in (col for col in cols if col.fill_values):
+                for i, str_val in ((i, x) for i, x in enumerate(col.str_vals)
+                                   if x in col.fill_values):
+                    col.str_vals[i] = col.fill_values[str_val]
+                if masked in col.fill_values and hasattr(col, 'mask'):
+                    mask_val = col.fill_values[masked]
+                    for i in col.mask.nonzero()[0]:
+                        col.str_vals[i] = mask_val
+
+    def str_vals(self):
+        """WRITE: convert all values in table to a list of lists of strings
+
+        This sets the fill values and possibly column formats from the input
+        formats={} keyword, then ends up calling table.pprint._pformat_col_iter()
+        by a circuitous path. That function does the real work of formatting.
+        Finally replace anything matching the fill_values.
+
+        Returns
+        -------
+        values : list of list of str
+        """
+        self._set_fill_values(self.cols)
+        self._set_col_formats()
+        for col in self.cols:
+            col.str_vals = list(col.info.iter_str_vals())
+        self._replace_vals(self.cols)
+        return [col.str_vals for col in self.cols]
+
+    def wri ...[cut 1710]
+
+##### 14 assistant
+
+[call] {"command": "cd /testbed && sed -n '760,800p' astropy/io/ascii/core.py && sed -n '1460,1520p' astropy/io/ascii/core.py"}
+
+##### 15 tool
+<returncode>0</returncode>
+<output>
+    comment = None
+    """ Regular expression for comment lines """
+    splitter_class = DefaultSplitter
+    """ Splitter class for splitting data lines into columns """
+    write_spacer_lines = ['ASCII_TABLE_WRITE_SPACER_LINE']
+    fill_include_names = None
+    fill_exclude_names = None
+    fill_values = [(masked, '')]
+    formats = {}
+
+    def __init__(self):
+        # Need to make sure fill_values list is instance attribute, not class attribute.
+        # On read, this will be overwritten by the default in the ui.read (thus, in
+        # the current implementation there can be no different default for different
+        # Readers). On write, ui.py does not specify a default, so this line here matters.
+        self.fill_values = copy.copy(self.fill_values)
+        self.formats = copy.copy(self.formats)
+        self.splitter = self.splitter_class()
+
+    def process_lines(self, lines):
+        """
+        READ: Strip out comment lines and blank lines from list of ``lines``
+
+        Parameters
+        ----------
+        lines : list
+            All lines in table
+
+        Returns
+        -------
+        lines : list
+            List of lines
+
+        """
+        nonblank_lines = (x for x in lines if x.strip())
+        if self.comment:
+            re_comment = re.compile(self.comment)
+            return [x for x in nonblank_lines if not re_comment.match(x)]
+        else:
+            return [x for x in nonblank_lines]
+
+
+        Returns
+         ...[cut 1942]
+
+##### 16 assistant
+Now I understand: HTML overrides `write` and doesn't call `_set_col_formats`. Let me check how `col.info.iter_str_vals()` respects format and where formats get set in ui, then implement.
+[call] {"command": "cd /testbed && sed -n '1680,1740p' astropy/io/ascii/core.py && grep -rn \"formats\" astropy/io/ascii/ui.py | head"}
+
+##### 17 tool
+<returncode>0</returncode>
+<output>
+        reader.encoding = kwargs['encoding']
+        reader.inputter.encoding = kwargs['encoding']
+
+    return reader
+
+
+extra_writer_pars = ('delimiter', 'comment', 'quotechar', 'formats',
+                     'strip_whitespace',
+                     'names', 'include_names', 'exclude_names',
+                     'fill_values', 'fill_include_names',
+                     'fill_exclude_names')
+
+
+def _get_writer(Writer, fast_writer, **kwargs):
+    """Initialize a table writer allowing for common customizations. This
+    routine is for internal (package) use only and is useful because it depends
+    only on the "core" module."""
+
+    from .fastbasic import FastBasic
+
+    # A value of None for fill_values imply getting the default string
+    # representation of masked values (depending on the writer class), but the
+    # machinery expects a list.  The easiest here is to just pop the value off,
+    # i.e. fill_values=None is the same as not providing it at all.
+    if 'fill_values' in kwargs and kwargs['fill_values'] is None:
+        del kwargs['fill_values']
+
+    if issubclass(Writer, FastBasic):  # Fast writers handle args separately
+        return Writer(**kwargs)
+    elif fast_writer and f'fast_{Writer._format_name}' in FAST_CLASSES:
+        # Switch to fast writer
+        kwargs['fast_writer'] = fast_writer
+        return FAST_CLASSES[f'fast_{Writer._format_name}'](**kwargs)
+
+    writer_kwargs = {k: v for k, v in kwargs.items() if k not in e ...[cut 1638]
+
+##### 18 assistant
+The formats are stored in `self.data.formats`. The HTML writer bypasses `_set_col_formats`. I'll add a call in `HTML.write` before iterating values. Let me check what `_set_col_formats` needs set (`self.data.cols`), and how multicol new_cols inherit format.
+[call] {"command": "cd /testbed && python -c \"\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith StringIO() as sp:\n    t.write(sp, format='html', formats={'a': lambda x: f'{x:.2e}'})\n    print(sp.getvalue())\n\""}
+
+##### 19 tool
+<returncode>0</returncode>
+<output>
+<html>
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
+ </head>
+ <body>
+  <table>
+   <thead>
+    <tr>
+     <th>a</th>
+     <th>b</th>
+    </tr>
+   </thead>
+   <tr>
+    <td>1.23875234858e-24</td>
+    <td>2</td>
+   </tr>
+   <tr>
+    <td>3.2348748432e-15</td>
+    <td>4</td>
+   </tr>
+  </table>
+ </body>
+</html>
+
+
+</output>
+
+##### 20 assistant
+Now let me implement the fix. I'll set column formats using the same mechanism as the core writer, and propagate format to multicol sub-columns.
+[call] {"command": "cd /testbed && python - <<'EOF'\nimport re\np='astropy/io/ascii/html.py'\ns=open(p).read()\nold='''        self.data._set_fill_values(cols)\n\n        lines = []'''\nnew='''        self.data._set_fill_values(cols)\n\n        # Set column formats (the ``formats`` keyword) on the columns so that\n        # ``col.info.iter_str_vals()`` below honors them.\n        self.data._set_col_formats()\n\n        lines = []'''\nassert old in s\ns=s.replace(old,new)\nold2='''                                    # Split up multicolumns into separate columns\n                                    new_col = Column([el[i] for el in col])\n\n'''\nnew2='''                                    # Split up multicolumns into separate columns\n                                    new_col = Column([el[i] for el in col])\n\n                                    # Propagate any format set on the original\n                                    # (possibly multi-dimensional) column.\n                                    new_col.info.format = col.info.format\n\n'''\nassert old2 in s\ns=s.replace(old2,new2)\nopen(p,'w').write(s)\nEOF\npython -c \"\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith StringIO() as sp:\n    t.write(sp, format='html', formats={'a': lambda x: f'{x:.2e}'})\n    print(sp.getvalue())\n\""}
+
+##### 21 tool
+<returncode>1</returncode>
+<output>
+Traceback (most recent call last):
+  File "<string>", line 6, in <module>
+  File "/testbed/astropy/table/connect.py", line 129, in __call__
+    self.registry.write(instance, *args, **kwargs)
+  File "/testbed/astropy/io/registry/core.py", line 369, in write
+    return writer(data, *args, **kwargs)
+  File "/testbed/astropy/io/ascii/connect.py", line 26, in io_write
+    return write(table, filename, **kwargs)
+  File "/testbed/astropy/io/ascii/ui.py", line 860, in write
+    lines = writer.write(table)
+  File "/testbed/astropy/io/ascii/html.py", line 360, in write
+    self.data._set_col_formats()
+  File "/testbed/astropy/io/ascii/core.py", line 936, in _set_col_formats
+    for col in self.cols:
+AttributeError: 'HTMLData' object has no attribute 'cols'
+</output>
+
+##### 22 assistant
+`self.data.cols` isn't set in HTML writer. I'll set it before calling.
+[call] {"command": "cd /testbed && python - <<'EOF'\np='astropy/io/ascii/html.py'\ns=open(p).read()\nold='''        # Set column formats (the ``formats`` keyword) on the columns so that\n        # ``col.info.iter_str_vals()`` below honors them.\n        self.data._set_col_formats()'''\nnew='''        # Set column formats (the ``formats`` keyword) on the columns so that\n        # ``col.info.iter_str_vals()`` below honors them.\n        self.data.cols = cols\n        self.data._set_col_formats()'''\ns=s.replace(old,new)\nopen(p,'w').write(s)\nEOF\npython -c \"\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith StringIO() as sp:\n    t.write(sp, format='html', formats={'a': lambda x: f'{x:.2e}'})\n    print(sp.getvalue())\n\""}
+
+##### 23 tool
+<returncode>0</returncode>
+<output>
+<string>:6: FutureWarning: Format strings passed to MaskedConstant are ignored, but in future may error or produce different behavior
+<html>
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
+ </head>
+ <body>
+  <table>
+   <thead>
+    <tr>
+     <th>a</th>
+     <th>b</th>
+    </tr>
+   </thead>
+   <tr>
+    <td>1.24e-24</td>
+    <td>2</td>
+   </tr>
+   <tr>
+    <td>3.23e-15</td>
+    <td>4</td>
+   </tr>
+  </table>
+ </body>
+</html>
+
+
+</output>
+
+##### 24 assistant
+The formatting works, but there's a FutureWarning about MaskedConstant. Let me investigate where this warning arises - likely `_set_col_formats` sets format on all columns but the warning comes from lambda on masked values? Actually values aren't masked. Let me trace.
+[call] {"command": "cd /testbed && python -W error::FutureWarning -c \"\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith StringIO() as sp:\n    t.write(sp, format='html', formats={'a': lambda x: f'{x:.2e}'})\n\" 2>&1 | tail -20"}
+
+##### 25 tool
+<returncode>0</returncode>
+<output>
+</output>
+
+##### 26 assistant
+Interesting - no warning when only 'a' formatted. The earlier warning might come from `print` / lambda applied to something. Let me test with output capture.
+[call] {"command": "cd /testbed && python -W error::FutureWarning -c \"\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith StringIO() as sp:\n    t.write(sp, format='html', formats={'a': lambda x: f'{x:.2e}'})\n    out=sp.getvalue()\nprint(out)\n\" 2>&1 | tail -20"}
+
+##### 27 tool
+<returncode>0</returncode>
+<output>
+  <table>
+   <thead>
+    <tr>
+     <th>a</th>
+     <th>b</th>
+    </tr>
+   </thead>
+   <tr>
+    <td>1.24e-24</td>
+    <td>2</td>
+   </tr>
+   <tr>
+    <td>3.23e-15</td>
+    <td>4</td>
+   </tr>
+  </table>
+ </body>
+</html>
+
+
+</output>
+
+##### 28 assistant
+No warning now. The earlier warning was a transient from something (perhaps `print(sp.getvalue())` while `with` context closing StringIO). Actually the earlier warning referenced `<string>:6` which is the lambda line. Let me retest the exact original command.
+[call] {"command": "cd /testbed && python -c \"\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith StringIO() as sp:\n    t.write(sp, format='html', formats={'a': lambda x: f'{x:.2e}'})\n    print(sp.getvalue())\n\" 2>&1 | head -5"}
+
+##### 29 tool
+<returncode>0</returncode>
+<output>
+<string>:6: FutureWarning: Format strings passed to MaskedConstant are ignored, but in future may error or produce different behavior
+<html>
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
+</output>
+
+##### 30 assistant
+The warning appears only when printing inside the `with` block. It may be pre-existing behavior unrelated to my change (masked value handling in fill_values). Let me check if it occurs on main without formats.
+[call] {"command": "cd /testbed && git stash && python -c \"\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith StringIO() as sp:\n    t.write(sp, format='html')\n    print(sp.getvalue())\n\" 2>&1 | head -3; git stash pop"}
+
+##### 31 tool
+<returncode>0</returncode>
+<output>
+Saved working directory and index state WIP on main: 40efd4fe3 SWE-bench
+<html>
+ <head>
+  <meta charset="utf-8"/>
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   astropy/io/ascii/html.py
+
+no changes added to commit (use "git add" and/or "git commit -a")
+Dropped refs/stash@{0} (de2bec9806f6c2e9877945a508c8c2dc4207a196)
+</output>
+
+##### 32 assistant
+The warning is triggered by my change. Let me trace where it happens — likely fill_values checks masked values. The `fill_values` method checks `col.mask[idx]`, and iterating with a lambda format on a masked column... Let me pinpoint.
+[call] {"command": "cd /testbed && python -W error::FutureWarning -c \"\nimport warnings\nwarnings.simplefilter('error')\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith StringIO() as sp:\n    t.write(sp, format='html', formats={'a': lambda x: f'{x:.2e}'})\n    print(sp.getvalue())\n\" 2>&1 | tail -25"}
+
+##### 33 tool
+<returncode>0</returncode>
+<output>
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
+ </head>
+ <body>
+  <table>
+   <thead>
+    <tr>
+     <th>a</th>
+     <th>b</th>
+    </tr>
+   </thead>
+   <tr>
+    <td>1.24e-24</td>
+    <td>2</td>
+   </tr>
+   <tr>
+    <td>3.23e-15</td>
+    <td>4</td>
+   </tr>
+  </table>
+ </body>
+</html>
+
+
+</output>
+
+##### 34 assistant
+With warnings as error, no error is raised either - interesting. The FutureWarning with default filter appears during GC / destructor after the StringIO closes maybe. Let me test thoroughly.
+[call] {"command": "cd /testbed && python -c \"\nimport warnings\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith warnings.catch_warnings(record=True) as record:\n    warnings.simplefilter('always')\n    with StringIO() as sp:\n        t.write(sp, format='html', formats={'a': lambda x: f'{x:.2e}'})\n        x=sp.getvalue()\nfor w in record:\n    print(w.category, w.message)\n\""}
+
+##### 35 tool
+<returncode>0</returncode>
+<output>
+<class 'FutureWarning'> Format strings passed to MaskedConstant are ignored, but in future may error or produce different behavior
+</output>
+
+##### 36 assistant
+The warning comes from formatting a MaskedConstant. This is happening because `col.info.format` is set on ALL columns including possibly cmasked columns - but our table isn't masked. Let me trace where.
+[call] {"command": "cd /testbed && python -c \"\nimport warnings, traceback\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\ndef handler(message, category, filename, lineno, file=None, line=None):\n    if category is FutureWarning:\n        traceback.print_stack()\nwarnings.showwarning = handler\nwarnings.simplefilter('always')\nwith StringIO() as sp:\n    t.write(sp, format='html', formats={'a': lambda x: f'{x:.2e}'})\n    x=sp.getvalue()\n\" 2>&1 | tail -30"}
+
+##### 37 tool
+<returncode>0</returncode>
+<output>
+  File "/testbed/astropy/io/ascii/html.py", line 361, in write
+    self.data._set_col_formats()
+  File "/testbed/astropy/io/ascii/core.py", line 938, in _set_col_formats
+    col.info.format = self.formats[col.info.name]
+  File "/testbed/astropy/utils/data_info.py", line 230, in __set__
+    setattr(instance._parent, self.attr, value)
+  File "/testbed/astropy/table/column.py", line 1175, in __setattr__
+    super().__setattr__(item, value)
+  File "/testbed/astropy/table/column.py", line 736, in format
+    self.pformat(max_lines=1)
+  File "/testbed/astropy/table/column.py", line 834, in pformat
+    lines, outs = _pformat_col(self, max_lines, show_name=show_name,
+  File "/testbed/astropy/table/pprint.py", line 276, in _pformat_col
+    col_strs = [val.replace('\t', '\\t').replace('\n', '\\n') for val in col_strs_iter]
+  File "/testbed/astropy/table/pprint.py", line 276, in <listcomp>
+    col_strs = [val.replace('\t', '\\t').replace('\n', '\\n') for val in col_strs_iter]
+  File "/testbed/astropy/table/pprint.py", line 493, in _pformat_col_iter
+    yield format_col_str(idx)
+  File "/testbed/astropy/table/pprint.py", line 485, in format_col_str
+    return format_func(col_format, col[idx])
+  File "/testbed/astropy/table/pprint.py", line 104, in _auto_format_func
+    format_func(format_, np.ma.masked)
+  File "/testbed/astropy/table/pprint.py", line 86, in <lambda>
+    format_func = lambda format_, val: format_(val)  # noqa
+  File "<string>", line 12,  ...[cut 338]
+
+##### 38 assistant
+The warning comes from `_auto_format_func` testing the format function against `np.ma.masked` to detect fill values, and our lambda formats masked value. This is inherent when setting `col.info.format` to a callable that doesn't handle masked. Other formats (csv, rst) would have the same behavior. Let me verify.
+[call] {"command": "cd /testbed && python -c \"\nimport warnings\nfrom astropy.table import Table\nfrom io import StringIO\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith warnings.catch_warnings(record=True) as record:\n    warnings.simplefilter('always')\n    with StringIO() as sp:\n        t.write(sp, format='csv', formats={'a': lambda x: f'{x:.2e}'})\nfor w in record:\n    print(w.category, w.message)\n\""}
+
+##### 39 tool
+<returncode>0</returncode>
+<output>
+<class 'FutureWarning'> Format strings passed to MaskedConstant are ignored, but in future may error or produce different behavior
+</output>
+
+##### 40 assistant
+Good - the same warning exists in csv writer too. So my fix is consistent with existing behavior. This is pre-existing and not introduced by my change.
+
+Now let me test edge cases: non-callable format strings, multicolumns, and masked columns. Let me look at existing HTML tests.
+[call] {"command": "cd /testbed && grep -n \"formats\\|multicol\\|format=\" astropy/io/ascii/tests/test_html.py | head -40"}
+
+##### 41 tool
+<returncode>0</returncode>
+<output>
+97:    dat = Table.read(table_in, format='ascii.html')
+108:    dat = Table.read(table_in, format='ascii.html', fill_values=[('...', '0')])
+125:    dat = Table.read(table_in, format='ascii.html', names=['B', 'A'])
+130:    dat = Table.read(table_in, format='ascii.html', names=['B', 'A'], include_names=['A'])
+145:    dat = Table.read(table_in, format='ascii.html')
+149:    dat = Table.read(table_in, format='ascii.html', names=['a'])
+164:        Table.read(table_in, format='ascii.html', htmldict={'table_id': 'bad_id'},
+169:        Table.read(table_in, format='ascii.html', htmldict={'table_id': 3},
+182:            Table.read('data/html2.html', format='ascii.html',
+191:        Table.read('data/html2.html', format='ascii.html',
+371:def test_multicolumn_write():
+430:def test_multicolumn_write_escape():
+488:def test_write_no_multicols():
+491:    multi-dimensional columns if the multicol parameter
+533:    assert html.HTML({'multicol': False}).write(table)[0].strip() == \
+538:def test_multicolumn_read():
+548:    table = Table.read('data/html2.html', format='ascii.html')
+565:    t.write(out, format='ascii.html', htmldict={'raw_html_cols': 'a'})
+575:    t.write(out, format='ascii.html', htmldict={'raw_html_cols': ['a']})
+580:    t.write(out, format='ascii.html', htmldict={'raw_html_cols': ['a', 'b']})
+600:    t.write(out, format='ascii.html', htmldict={'raw_html_cols': t.colnames})
+611:    t.write(out, format='ascii.html',
+630:                format='htm ...[cut 580]
+
+##### 42 assistant
+
+[call] {"command": "cd /testbed && sed -n '371,540p' astropy/io/ascii/tests/test_html.py"}
+
+##### 43 tool
+<returncode>0</returncode>
+<output>
+def test_multicolumn_write():
+    """
+    Test to make sure that the HTML writer writes multidimensional
+    columns (those with iterable elements) using the colspan
+    attribute of <th>.
+    """
+
+    col1 = [1, 2, 3]
+    col2 = [(1.0, 1.0), (2.0, 2.0), (3.0, 3.0)]
+    col3 = [('a', 'a', 'a'), ('b', 'b', 'b'), ('c', 'c', 'c')]
+    table = Table([col1, col2, col3], names=('C1', 'C2', 'C3'))
+    expected = """\
+<html>
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
+ </head>
+ <body>
+  <table>
+   <thead>
+    <tr>
+     <th>C1</th>
+     <th colspan="2">C2</th>
+     <th colspan="3">C3</th>
+    </tr>
+   </thead>
+   <tr>
+    <td>1</td>
+    <td>1.0</td>
+    <td>1.0</td>
+    <td>a</td>
+    <td>a</td>
+    <td>a</td>
+   </tr>
+   <tr>
+    <td>2</td>
+    <td>2.0</td>
+    <td>2.0</td>
+    <td>b</td>
+    <td>b</td>
+    <td>b</td>
+   </tr>
+   <tr>
+    <td>3</td>
+    <td>3.0</td>
+    <td>3.0</td>
+    <td>c</td>
+    <td>c</td>
+    <td>c</td>
+   </tr>
+  </table>
+ </body>
+</html>
+    """
+    out = html.HTML().write(table)[0].strip()
+    assert out == expected.strip()
+
+
+@pytest.mark.skipif('not HAS_BLEACH')
+def test_multicolumn_write_escape():
+    """
+    Test to make sure that the HTML writer writes multidimensional
+    columns (those with iterable elements) using the colspan
+    attribute of <th>.
+    """
+
+    col1 = [1, 2, 3]
+    col2 = [(1.0, 1.0), (2.0, 2.0), (3.0, 3.0)]
+    col3 = [('<a></a>', '<a></a ...[cut 2022]
+
+##### 44 assistant
+Now let me run the existing HTML tests to ensure nothing is broken, and test multicol formats edge cases.
+[call] {"command": "cd /testbed && python -m pytest astropy/io/ascii/tests/test_html.py -q 2>&1 | tail -15"}
+
+##### 45 tool
+<returncode>0</returncode>
+<output>
+<frozen importlib._bootstrap>:228: RuntimeWarning: numpy.ndarray size changed, may indicate binary incompatibility. Expected 80 from C header, got 96 from PyObject
+Internet access disabled
+s.ssssss.ssss.s.sss.....s                                                [100%]
+9 passed, 16 skipped in 0.04s
+</output>
+
+##### 46 assistant
+Most tests are skipped due to missing bs4/bleach. Let me check and install, then run the full suite and test edge cases.
+[call] {"command": "cd /testbed && python -c \"import bs4, bleach\" 2>&1; pip install bs4 bleach -q 2>&1 | tail -2"}
+
+##### 47 tool
+<returncode>0</returncode>
+<output>
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'bs4'
+ERROR: Could not find a version that satisfies the requirement bs4 (from versions: none)
+ERROR: No matching distribution found for bs4
+</output>
+
+##### 48 assistant
+No internet. Tests that need bs4/bleach will skip. Let me test edge cases manually: format strings (not callable), multicol, and masked columns.
+[call] {"command": "cd /testbed && python -c \"\nfrom astropy.table import Table\nfrom io import StringIO\n\n# format string\nt = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))\nwith StringIO() as sp:\n    t.write(sp, format='html', formats={'a': '%.2e'})\n    print(sp.getvalue())\n\n# multicolumn format\ncol1=[1,2]\ncol2=[(1.23456, 2.34567),(3.45678,4.56789)]\nt2=Table([col1,col2],names=('C1','C2'))\nwith StringIO() as sp:\n    t2.write(sp, format='html', formats={'C2':'%.2f'})\n    print(sp.getvalue())\n\" 2>&1 | grep -v Warning"}
+
+##### 49 tool
+<returncode>0</returncode>
+<output>
+<html>
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
+ </head>
+ <body>
+  <table>
+   <thead>
+    <tr>
+     <th>a</th>
+     <th>b</th>
+    </tr>
+   </thead>
+   <tr>
+    <td>1.24e-24</td>
+    <td>2</td>
+   </tr>
+   <tr>
+    <td>3.23e-15</td>
+    <td>4</td>
+   </tr>
+  </table>
+ </body>
+</html>
+
+
+<html>
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
+ </head>
+ <body>
+  <table>
+   <thead>
+    <tr>
+     <th>C1</th>
+     <th colspan="2">C2</th>
+    </tr>
+   </thead>
+   <tr>
+    <td>1</td>
+    <td>1.23</td>
+    <td>2.35</td>
+   </tr>
+   <tr>
+    <td>2</td>
+    <td>3.46</td>
+    <td>4.57</td>
+   </tr>
+  </table>
+ </body>
+</html>
+
+
+</output>
+
+##### 50 assistant
+Both format strings and multicolumns work correctly. Let me also test masked columns and `multicol=False`.
+[call] {"command": "cd /testbed && python -c \"\nfrom astropy.table import Table, MaskedColumn\nfrom io import StringIO\n\n# masked\nt = Table([MaskedColumn([1.23456, 2.34567], mask=[False,True]), [2,4]], names=('a','b'))\nwith StringIO() as sp:\n    t.write(sp, format='html', formats={'a':'%.2f'})\n    print(sp.getvalue())\n\n# multicol False\nt2=Table([(1.23456,2.34567),(3.45678,4.56789)],names=('a','b'))\nwith StringIO() as sp:\n    t2.write(sp, format='html', formats={'a':'%.2f'}, htmldict={'multicol':False})\n    print(sp.getvalue())\n\" 2>&1 | grep -v Warning"}
+
+##### 51 tool
+<returncode>0</returncode>
+<output>
+<html>
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
+ </head>
+ <body>
+  <table>
+   <thead>
+    <tr>
+     <th>a</th>
+     <th>b</th>
+    </tr>
+   </thead>
+   <tr>
+    <td>1.23</td>
+    <td>2</td>
+   </tr>
+   <tr>
+    <td></td>
+    <td>4</td>
+   </tr>
+  </table>
+ </body>
+</html>
+
+
+<html>
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
+ </head>
+ <body>
+  <table>
+   <thead>
+    <tr>
+     <th>a</th>
+     <th>b</th>
+    </tr>
+   </thead>
+   <tr>
+    <td>1.23</td>
+    <td>3.45678</td>
+   </tr>
+   <tr>
+    <td>2.35</td>
+    <td>4.56789</td>
+   </tr>
+  </table>
+ </body>
+</html>
+
+
+</output>
+
+##### 52 assistant
+All edge cases work. Now let me verify the diff and run the broader ascii tests for regressions.
+[call] {"command": "cd /testbed && git diff && python -m pytest astropy/io/ascii/tests/test_html.py astropy/io/ascii/tests/test_write.py -q 2>&1 | tail -5"}
+
+##### 53 tool
+<returncode>0</returncode>
+<output>
+diff --git a/astropy/io/ascii/html.py b/astropy/io/ascii/html.py
+index 266cf229c..ed6ae14f2 100644
+--- a/astropy/io/ascii/html.py
++++ b/astropy/io/ascii/html.py
+@@ -355,6 +355,11 @@ class HTML(core.BaseReader):
+ 
+         self.data._set_fill_values(cols)
+ 
++        # Set column formats (the ``formats`` keyword) on the columns so that
++        # ``col.info.iter_str_vals()`` below honors them.
++        self.data.cols = cols
++        self.data._set_col_formats()
++
+         lines = []
+ 
+         # Set HTML escaping to False for any column in the raw_html_cols input
+@@ -430,6 +435,10 @@ class HTML(core.BaseReader):
+                                     # Split up multicolumns into separate columns
+                                     new_col = Column([el[i] for el in col])
+ 
++                                    # Propagate any format set on the original
++                                    # (possibly multi-dimensional) column.
++                                    new_col.info.format = col.info.format
++
+                                     new_col_iter_str_vals = self.fill_values(
+                                         col, new_col.info.iter_str_vals())
+                                     col_str_iters.append(new_col_iter_str_vals)
+Internet access disabled
+s.ssssss.ssss.s.sss.....s............................................... [ 39%]
+........................................................................ [ 78%]
+.............................. ...[cut 91]
+
+##### 54 assistant
+All tests pass. Let me use `data.cols` more cleanly - since `_set_col_formats` requires `self.data.cols`, setting it is appropriate. But let me reconsider: setting `self.data.cols` as an attribute could be cleaner by just using `self.data._set_col_formats()` after assigning like the core does. That's fine.
+
+One concern: `new_col.info.format = col.info.format` — if col.info.format is None (default), setting it to None is harmless. Good.
+
+Let me create the patch file and verify it.
+[call] {"command": "cd /testbed && git diff -- astropy/io/ascii/html.py > patch.txt && cat patch.txt"}
+
+##### 55 tool
+<returncode>0</returncode>
+<output>
+diff --git a/astropy/io/ascii/html.py b/astropy/io/ascii/html.py
+index 266cf229c..ed6ae14f2 100644
+--- a/astropy/io/ascii/html.py
++++ b/astropy/io/ascii/html.py
+@@ -355,6 +355,11 @@ class HTML(core.BaseReader):
+ 
+         self.data._set_fill_values(cols)
+ 
++        # Set column formats (the ``formats`` keyword) on the columns so that
++        # ``col.info.iter_str_vals()`` below honors them.
++        self.data.cols = cols
++        self.data._set_col_formats()
++
+         lines = []
+ 
+         # Set HTML escaping to False for any column in the raw_html_cols input
+@@ -430,6 +435,10 @@ class HTML(core.BaseReader):
+                                     # Split up multicolumns into separate columns
+                                     new_col = Column([el[i] for el in col])
+ 
++                                    # Propagate any format set on the original
++                                    # (possibly multi-dimensional) column.
++                                    new_col.info.format = col.info.format
++
+                                     new_col_iter_str_vals = self.fill_values(
+                                         col, new_col.info.iter_str_vals())
+                                     col_str_iters.append(new_col_iter_str_vals)
+</output>
+
+##### 56 assistant
+The patch is correct and only modifies the source file. Now let me submit.
+[call] {"command": "cd /testbed && echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt"}
+
+##### 57 exit
+diff --git a/astropy/io/ascii/html.py b/astropy/io/ascii/html.py
+index 266cf229c..ed6ae14f2 100644
+--- a/astropy/io/ascii/html.py
++++ b/astropy/io/ascii/html.py
+@@ -355,6 +355,11 @@ class HTML(core.BaseReader):
+ 
+         self.data._set_fill_values(cols)
+ 
++        # Set column formats (the ``formats`` keyword) on the columns so that
++        # ``col.info.iter_str_vals()`` below honors them.
++        self.data.cols = cols
++        self.data._set_col_formats()
++
+         lines = []
+ 
+         # Set HTML escaping to False for any column in the raw_html_cols input
+@@ -430,6 +435,10 @@ class HTML(core.BaseReader):
+                                     # Split up multicolumns into separate columns
+                                     new_col = Column([el[i] for el in col])
+ 
++                                    # Propagate any format set on the original
++                                    # (possibly multi-dimensional) column.
++                                    new_col.info.format = col.info.format
++
+                                     new_col_iter_str_vals = self.fill_values(
+                                         col, new_col.info.iter_str_vals())
+                                     col_str_iters.append(new_col_iter_str_vals)
+
+
+##### info exit=Submitted stats={"instance_cost":0,"api_calls":27}

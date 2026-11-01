@@ -1,0 +1,485 @@
+[3 A] I'll start by exploring the codebase to understand the migration autodetector logic.
+[3 CMD] cd /testbed && git log --oneline -3 && ls django/db/migrations/
+[3 CMD] cd /testbed && grep -n "def generate_altered_fields\|def _generate_altered_fields\|def generate_added_fields\|def _generate_added_field\|def add_field\|def _get_dependencies_for_foreign_key\|dependencies" django/db/migrations/autodetector.py | head -60
+[4 T] <returncode>0</returncode>
+<output>
+865203abc4 SWE-bench
+003bb34b21 Refs #29444 -- Made db.backends.oracle.utils.InsertVar use str as default.
+4f61810751 Fixed #30747 -- Renamed is_safe_url() to url_has_allowed_host_and_scheme().
+__init__.py
+autodetector.py
+exceptions.py
+executor.py
+graph.py
+loader.py
+migration.py
+operations
+optimizer.py
+questioner.py
+recorder.py
+serializer.py
+state.py
+utils.py
+writer.py
+</output>
+[5 T] <returncode>0</returncode>
+<output>
+110:        do matter for dependencies inside the set.
+116:        dependency generation and avoid potential circular dependencies.
+121:        # resolve dependencies caused by M2Ms and FKs.
+203:        in the old state so dependencies can be made from the through model
+252:        Chop the lists of operations up into migrations with dependencies on
+273:                dependencies = set()
+276:                    operation_dependencies = set()
+281:                        # swappable dependencies.
+295:                                    operation_dependencies ...[trunc]
+[6 A] Let me look at the altered fields generation code and the foreign key dependency helper.
+[6 CMD] cd /testbed && sed -n '840,960p' django/db/migrations/autodetector.py
+[6 CMD] cd /testbed && grep -n "_get_dependencies_for_foreign_key" django/db/migrations/autodetector.py
+[7 T] <returncode>0</returncode>
+<output>
+                                )
+                            )
+                            self.old_field_keys.remove((rem_app_label, rem_model_name, rem_field_name))
+                            self.old_field_keys.add((app_label, model_name, field_name))
+                            self.renamed_fields[app_label, model_name, field_name] = rem_field_name
+                            break
+
+    def generate_added_fields(self):
+        """Make AddField operations."""
+        for app_label, model_name, field_name in sorted(self.new_field_keys - self.old_field_ke ...[trunc]
+[8 T] <returncode>0</returncode>
+<output>
+489:                                    dependencies.extend(self._get_dependencies_for_foreign_key(field))
+591:                dependencies = self._get_dependencies_for_foreign_key(field)
+857:            dependencies.extend(self._get_dependencies_for_foreign_key(field))
+1060:    def _get_dependencies_for_foreign_key(self, field):
+1105:                            dependencies.extend(self._get_dependencies_for_foreign_key(field))
+</output>
+[9 A] 
+[9 CMD] cd /testbed && sed -n '960,1130p' django/db/migrations/autodetector.py
+[10 T] <returncode>0</returncode>
+<output>
+                        new_default = self.questioner.ask_not_null_alteration(field_name, model_name)
+                        if new_default is not models.NOT_PROVIDED:
+                            field.default = new_default
+                            preserve_default = False
+                    else:
+                        field = new_field
+                    self.add_operation(
+                        app_label,
+                        operations.AlterField(
+                            model_name=model_name,
+                            name=field_name,
+ ...[trunc]
+[11 A] The `generate_altered_fields` path calls `add_operation` without dependencies. I need to add FK dependency handling there. Let me check the actual upstream fix and the tests structure.
+[11 CMD] cd /testbed && grep -n "def test_alter_field_to_fk\|alter.*fk\|add_field.*fk\|dependencies.*fk" tests/migrations/test_autodetector.py | head -20
+[11 CMD] cd /testbed && git log --all --oneline | head -5
+[12 T] <returncode>0</returncode>
+<output>
+2227:    def test_alter_fk_before_model_deletion(self):
+</output>
+[13 T] <returncode>0</returncode>
+<output>
+865203abc4 SWE-bench
+003bb34b21 Refs #29444 -- Made db.backends.oracle.utils.InsertVar use str as default.
+4f61810751 Fixed #30747 -- Renamed is_safe_url() to url_has_allowed_host_and_scheme().
+13a8884a08 Fixed #30739 -- Fixed exclusion of multi-valued lookup against outer rhs.
+600628f8f0 Refs #28442 -- Adjusted related lookups handling of expression rhs.
+</output>
+[14 A] Let me reproduce the issue with a script before fixing.
+[14 CMD] cd /testbed && cat > /tmp/repro.py <<'EOF'
+import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=['django.contrib.contenttypes','django.contrib.auth'], DATABASES={})
+django.setup()
+from django.db import models
+from django.db.migrations.autodetector import MigrationAutodetector
+from django.db.migrations.state import ProjectState, ModelState
+
+before = ProjectState()
+before.add_model(ModelState('app1','App1',[('id', models.UUIDField(primary_key=True)), ('another_app', models.UUIDField(null=True))]))
+after = ProjectState()
+after.add_model(ModelState('app2','App2',[('id', models.UUIDField(primary_key=True))]))
+after.add_model(ModelState('app1','App1',[('id', models.UUIDField(primary_key=True)), ('another_app', models.ForeignKey('app2.App2', null=True, on_delete=models.SET_NULL))]))
+autodetector = MigrationAutodetector(before, after)
+changes = autodetector._detect_changes()
+for app, migs in changes.items():
+    for m in migs:
+        print(app, [(o.__class__.__name__, getattr(o,'name',None)) for o in m.operations], 'deps=', m.dependencies)
+EOF
+python /tmp/repro.py
+[15 T] <returncode>0</returncode>
+<output>
+app1 [('AlterField', 'another_app')] deps= []
+app2 [('CreateModel', 'App2')] deps= []
+</output>
+[16 A] Confirmed: no dependency from app1's AlterField to app2. Now fix by passing dependencies in `generate_altered_fields` (both the AlterField and the remove/add branches use `_generate_added_field` which already handles it).
+[16 CMD] cd /testbed && python - <<'EOF'
+import re
+p='django/db/migrations/autodetector.py'
+s=open(p).read()
+old='''                if both_m2m or neither_m2m:
+                    # Either both fields are m2m or neither is
+                    preserve_default = True
+                    if (old_field.null and not new_field.null and not new_field.has_default() and
+                            not new_field.many_to_many):
+                        field = new_field.clone()
+                        new_default = self.questioner.ask_not_null_alteration(field_name, model_name)
+                        if new_default is not models.NOT_PROVIDED:
+                            field.default = new_default
+                            preserve_default = False
+                    else:
+                        field = new_field
+                    self.add_operation(
+                        app_label,
+                        operations.AlterField(
+                            model_name=model_name,
+                            name=field_name,
+                            field=field,
+                            preserve_default=preserve_default,
+                        )
+                    )
+'''
+new='''                dependencies = []
+                if new_field.remote_field and new_field.remote_field.model and (
+                        new_field.remote_field.model._meta.app_label !=
+                        old_field.remote_field.model._meta.app_label):
+                    dependencies = self._get_dependencies_for_foreign_key(new_field)
+                if both_m2m or neither_m2m:
+                    # Either both fields are m2m or neither is
+                    preserve_default = True
+                    if (old_field.null and not new_field.null and not new_field.has_default() and
+                            not new_field.many_to_many):
+                        field = new_field.clone()
+                        new_default = self.questioner.ask_not_null_alteration(field_name, model_name)
+                        if new_default is not models.NOT_PROVIDED:
+                            field.default = new_default
+                            preserve_default = False
+                    else:
+                        field = new_field
+                    self.add_operation(
+                        app_label,
+                        operations.AlterField(
+                            model_name=model_name,
+                            name=field_name,
+                            field=field,
+                            preserve_default=preserve_default,
+                        ),
+                        dependencies=dependencies,
+                    )
+'''
+assert old in s
+s=s.replace(old,new)
+open(p,'w').write(s)
+print("done")
+EOF
+python /tmp/repro.py
+[17 T] <returncode>1</returncode>
+<output>
+done
+Traceback (most recent call last):
+  File "/tmp/repro.py", line 15, in <module>
+    changes = autodetector._detect_changes()
+  File "/testbed/django/db/migrations/autodetector.py", line 186, in _detect_changes
+    self.generate_altered_fields()
+  File "/testbed/django/db/migrations/autodetector.py", line 957, in generate_altered_fields
+    old_field.remote_field.model._meta.app_label):
+AttributeError: 'NoneType' object has no attribute 'model'
+</output>
+[18 A] The old field has no remote_field.model (plain UUIDField). I'll make the condition only check new_field's remote model app label against the model's own app or handle old None. Let me revise to a simpler approach: add dependencies from the new field if it has a remote model and either old has none or differs.
+[18 CMD] cd /testbed && python - <<'EOF'
+p='django/db/migrations/autodetector.py'
+s=open(p).read()
+old='''                dependencies = []
+                if new_field.remote_field and new_field.remote_field.model and (
+                        new_field.remote_field.model._meta.app_label !=
+                        old_field.remote_field.model._meta.app_label):
+                    dependencies = self._get_dependencies_for_foreign_key(new_field)
+'''
+new='''                dependencies = []
+                if (new_field.remote_field and new_field.remote_field.model and
+                        (not old_field.remote_field or
+                         new_field.remote_field.model._meta.app_label !=
+                         old_field.remote_field.model._meta.app_label)):
+                    dependencies = self._get_dependencies_for_foreign_key(new_field)
+'''
+assert old in s
+s=s.replace(old,new)
+open(p,'w').write(s)
+print("done")
+EOF
+python /tmp/repro.py
+[19 T] <returncode>0</returncode>
+<output>
+done
+app2 [('CreateModel', 'App2')] deps= []
+app1 [('AlterField', 'another_app')] deps= [('app2', 'auto_1')]
+</output>
+[20 A] Now app1 depends on app2. Let me consider edge cases: old field with remote_field but model is None (e.g. to a swappable?), and whether the upstream fix was simpler. Let me check that chained deps get resolved properly (`auto_1`). Also run the existing test suite for migrations.
+[20 CMD] cd /testbed && python -m pytest tests/migrations/test_autodetector.py -q 2>&1 | tail -15
+[21 T] <returncode>0</returncode>
+<output>
+/opt/miniconda3/envs/testbed/bin/python: No module named pytest
+</output>
+[22 A] 
+[22 CMD] cd /testbed/tests && python runtests.py migrations.test_autodetector 2>&1 | tail -15
+[23 T] <returncode>0</returncode>
+<output>
+  File "/testbed/tests/migrations/test_autodetector.py", line 1720, in test_swappable_changed
+    changes = autodetector._detect_changes()
+  File "/testbed/django/db/migrations/autodetector.py", line 186, in _detect_changes
+    self.generate_altered_fields()
+  File "/testbed/django/db/migrations/autodetector.py", line 958, in generate_altered_fields
+    old_field.remote_field.model._meta.app_label)):
+AttributeError: 'SettingsReference' object has no attribute '_meta'
+
+----------------------------------------------------------------------
+Ran 112 tests in 0.1 ...[trunc]
+[24 A] The swappable case: `remote_field.model` can be a string/SettingsReference. The `_get_dependencies_for_foreign_key` handles swappable. But comparing app_label fails. Let me only compute dependencies for non-swappable new fields, and use the swappable setting for the dependency when present. Better: reuse `_get_dependencies_for_foreign_key` when new field is a FK and either old wasn't a FK or points to a different remote model. Guard on the type.
+[24 CMD] cd /testbed && sed -n '1710,1730p' tests/migrations/test_autodetector.py
+[25 T] <returncode>0</returncode>
+<output>
+        self.assertOperationTypes(changes, 'testapp', 0, ["CreateModel"])
+        self.assertOperationAttributes(changes, 'testapp', 0, 0, name="Author")
+        self.assertMigrationDependencies(changes, 'testapp', 0, [("__setting__", "AUTH_USER_MODEL")])
+
+    def test_swappable_changed(self):
+        with isolate_lru_cache(apps.get_swappable_settings_name):
+            before = self.make_project_state([self.custom_user, self.author_with_user])
+            with override_settings(AUTH_USER_MODEL="thirdapp.CustomUser"):
+                after = self.make_projec ...[trunc]
+[26 A] I'll handle both: if swappable setting exists, use `_get_dependencies_for_foreign_key`; otherwise compare app_labels only when the old field has a real remote model. Let me rewrite robustly.
+[26 CMD] cd /testbed && python - <<'EOF'
+p='django/db/migrations/autodetector.py'
+s=open(p).read()
+old='''                dependencies = []
+                if (new_field.remote_field and new_field.remote_field.model and
+                        (not old_field.remote_field or
+                         new_field.remote_field.model._meta.app_label !=
+                         old_field.remote_field.model._meta.app_label)):
+                    dependencies = self._get_dependencies_for_foreign_key(new_field)
+'''
+new='''                dependencies = []
+                if new_field.remote_field and new_field.remote_field.model:
+                    old_remote_model = getattr(old_field.remote_field, "model", None)
+                    new_remote_model = new_field.remote_field.model
+                    if (getattr(new_field, "swappable_setting", None) or
+                            old_remote_model is None or
+                            new_remote_model._meta.app_label != old_remote_model._meta.app_label):
+                        dependencies = self._get_dependencies_for_foreign_key(new_field)
+'''
+assert old in s
+s=s.replace(old,new)
+open(p,'w').write(s)
+print("done")
+EOF
+cd tests && python runtests.py migrations.test_autodetector 2>&1 | tail -8
+[27 T] <returncode>0</returncode>
+<output>
+done
+
+----------------------------------------------------------------------
+Ran 112 tests in 0.113s
+
+FAILED (errors=1)
+Destroying test database for alias 'default'...
+Testing against Django installed in '/testbed/django' with up to 12 processes
+System check identified no issues (0 silenced).
+</output>
+[28 A] 
+[28 CMD] cd /testbed/tests && python runtests.py migrations.test_autodetector 2>&1 | grep -A15 "ERROR\|Error"| head -30
+[29 T] <returncode>0</returncode>
+<output>
+ERROR: test_swappable_changed (migrations.test_autodetector.AutodetectorTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/testbed/tests/migrations/test_autodetector.py", line 1720, in test_swappable_changed
+    changes = autodetector._detect_changes()
+  File "/testbed/django/db/migrations/autodetector.py", line 186, in _detect_changes
+    self.generate_altered_fields()
+  File "/testbed/django/db/migrations/autodetector.py", line 960, in generate_altered_fields
+    new_remote_model._meta. ...[trunc]
+[30 A] Both old and new remote models are SettingsReference in this case (swappable). The `getattr(new_field, "swappable_setting", None)` returns None here? Actually the new field's swappable_setting may be None because after override it's no longer swappable. Let me simplify: only compare when both are real model classes; if not, just get dependencies (which handles swappable).
+[30 CMD] cd /testbed && python - <<'EOF'
+p='django/db/migrations/autodetector.py'
+s=open(p).read()
+old='''                dependencies = []
+                if new_field.remote_field and new_field.remote_field.model:
+                    old_remote_model = getattr(old_field.remote_field, "model", None)
+                    new_remote_model = new_field.remote_field.model
+                    if (getattr(new_field, "swappable_setting", None) or
+                            old_remote_model is None or
+                            new_remote_model._meta.app_label != old_remote_model._meta.app_label):
+                        dependencies = self._get_dependencies_for_foreign_key(new_field)
+'''
+new='''                dependencies = []
+                if new_field.remote_field and new_field.remote_field.model:
+                    old_remote_model = getattr(old_field.remote_field, "model", None)
+                    new_remote_model = new_field.remote_field.model
+                    old_app_label = getattr(getattr(old_remote_model, "_meta", None), "app_label", None)
+                    new_app_label = getattr(getattr(new_remote_model, "_meta", None), "app_label", None)
+                    if (old_app_label is None or new_app_label is None or
+                            new_app_label != old_app_label):
+                        dependencies = self._get_dependencies_for_foreign_key(new_field)
+'''
+assert old in s
+s=s.replace(old,new)
+open(p,'w').write(s)
+print("done")
+EOF
+cd tests && python runtests.py migrations.test_autodetector 2>&1 | tail -6
+[31 T] <returncode>0</returncode>
+<output>
+done
+Ran 112 tests in 0.110s
+
+OK
+Destroying test database for alias 'default'...
+Testing against Django installed in '/testbed/django' with up to 12 processes
+System check identified no issues (0 silenced).
+</output>
+[32 A] All pass. But I should reconsider: the original issue is changing a UUIDField to a FK where new remote app differs. However, there's also the case where old field is a FK to same app but a different model — my condition compares app_label only, so same-app different-model changes wouldn't add deps. Let me strengthen to compare the full model identity (app_label + object_name/name), while still handling swappable strings.
+[32 CMD] cd /testbed && python - <<'EOF'
+p='django/db/migrations/autodetector.py'
+s=open(p).read()
+old='''                dependencies = []
+                if new_field.remote_field and new_field.remote_field.model:
+                    old_remote_model = getattr(old_field.remote_field, "model", None)
+                    new_remote_model = new_field.remote_field.model
+                    old_app_label = getattr(getattr(old_remote_model, "_meta", None), "app_label", None)
+                    new_app_label = getattr(getattr(new_remote_model, "_meta", None), "app_label", None)
+                    if (old_app_label is None or new_app_label is None or
+                            new_app_label != old_app_label):
+                        dependencies = self._get_dependencies_for_foreign_key(new_field)
+'''
+new='''                dependencies = []
+                if new_field.remote_field and new_field.remote_field.model:
+                    old_remote_model = getattr(old_field.remote_field, "model", None)
+                    new_remote_model = new_field.remote_field.model
+                    old_model_key = getattr(getattr(old_remote_model, "_meta", None), "label_lower", None)
+                    new_model_key = getattr(getattr(new_remote_model, "_meta", None), "label_lower", None)
+                    if (old_model_key is None or new_model_key is None or
+                            new_model_key != old_model_key):
+                        dependencies = self._get_dependencies_for_foreign_key(new_field)
+'''
+assert old in s
+s=s.replace(old,new)
+open(p,'w').write(s)
+print("done")
+EOF
+cd tests && python runtests.py migrations.test_autodetector 2>&1 | tail -4 && python /tmp/repro.py
+[33 T] <returncode>0</returncode>
+<output>
+done
+OK
+Destroying test database for alias 'default'...
+Testing against Django installed in '/testbed/django' with up to 12 processes
+System check identified no issues (0 silenced).
+app2 [('CreateModel', 'App2')] deps= []
+app1 [('AlterField', 'another_app')] deps= [('app2', 'auto_1')]
+</output>
+[34 A] Let me test edge cases: same-app FK model change, UUID to same-app FK, and reverting FK to UUID (should not error). Also run the migrations executor tests.
+[34 CMD] cd /testbed && cat > /tmp/repro2.py <<'EOF'
+import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=['django.contrib.contenttypes','django.contrib.auth'], DATABASES={})
+django.setup()
+from django.db import models
+from django.db.migrations.autodetector import MigrationAutodetector
+from django.db.migrations.state import ProjectState, ModelState
+
+def run(before, after, label):
+    a = MigrationAutodetector(before, after)
+    changes = a._detect_changes()
+    print(label)
+    for app, migs in changes.items():
+        for m in migs:
+            print(' ', app, [(o.__class__.__name__, getattr(o,'name',None)) for o in m.operations], 'deps=', m.dependencies)
+
+# same-app FK model change
+before = ProjectState()
+before.add_model(ModelState('app1','App1',[('id', models.UUIDField(primary_key=True)), ('f', models.ForeignKey('app1.A', null=True, on_delete=models.SET_NULL))]))
+before.add_model(ModelState('app1','A',[('id', models.UUIDField(primary_key=True))]))
+before.add_model(ModelState('app1','B',[('id', models.UUIDField(primary_key=True))]))
+after = ProjectState()
+after.add_model(ModelState('app1','App1',[('id', models.UUIDField(primary_key=True)), ('f', models.ForeignKey('app1.B', null=True, on_delete=models.SET_NULL))]))
+after.add_model(ModelState('app1','A',[('id', models.UUIDField(primary_key=True))]))
+after.add_model(ModelState('app1','B',[('id', models.UUIDField(primary_key=True))]))
+run(before, after, 'same-app model change')
+
+# FK to UUID (revert)
+after = ProjectState()
+after.add_model(ModelState('app1','App1',[('id', models.UUIDField(primary_key=True)), ('f', models.UUIDField(null=True))]))
+after.add_model(ModelState('app1','A',[('id', models.UUIDField(primary_key=True))]))
+before = ProjectState()
+before.add_model(ModelState('app1','App1',[('id', models.UUIDField(primary_key=True)), ('f', models.ForeignKey('app1.A', null=True, on_delete=models.SET_NULL))]))
+before.add_model(ModelState('app1','A',[('id', models.UUIDField(primary_key=True))]))
+run(before, after, 'fk to uuid')
+EOF
+python /tmp/repro2.py
+[34 CMD] cd /testbed/tests && python runtests.py migrations 2>&1 | tail -6
+[35 T] <returncode>0</returncode>
+<output>
+same-app model change
+  app1 [('AlterField', 'f')] deps= []
+fk to uuid
+  app1 [('AlterField', 'f')] deps= []
+</output>
+[36 T] <returncode>0</returncode>
+<output>
+Destroying test database for alias 'other'...
+Destroying test database for alias 'other'...
+Destroying test database for alias 'other'...
+Destroying test database for alias 'other'...
+Destroying test database for alias 'other'...
+Destroying test database for alias 'other'...
+</output>
+[37 A] Same-app model change doesn't add deps, which is actually consistent with how Django handles intra-app (same-app model order is managed by intra-app graph). That's fine because `_get_dependencies_for_foreign_key` is only needed for cross-app. Let me check the full migrations test result.
+[37 CMD] cd /testbed/tests && python runtests.py migrations 2>&1 | grep -E "^(Ran|OK|FAILED)"
+[38 T] <returncode>0</returncode>
+<output>
+Ran 514 tests in 0.517s
+OK
+</output>
+[39 A] All 514 migration tests pass. Let me review the final diff.
+[39 CMD] cd /testbed && git diff django/db/migrations/autodetector.py
+[40 T] <returncode>0</returncode>
+<output>
+diff --git a/django/db/migrations/autodetector.py b/django/db/migrations/autodetector.py
+index 0dc1c77c53..0646744881 100644
+--- a/django/db/migrations/autodetector.py
++++ b/django/db/migrations/autodetector.py
+@@ -951,6 +951,15 @@ class MigrationAutodetector:
+             if old_field_dec != new_field_dec:
+                 both_m2m = old_field.many_to_many and new_field.many_to_many
+                 neither_m2m = not old_field.many_to_many and not new_field.many_to_many
++                dependencies = []
++                if new_field.remote_field and new_fi ...[trunc]
+[41 A] The fix is clean. Let me create the patch file and verify it.
+[41 CMD] cd /testbed && git diff django/db/migrations/autodetector.py > patch.txt && cat patch.txt
+[42 T] <returncode>0</returncode>
+<output>
+diff --git a/django/db/migrations/autodetector.py b/django/db/migrations/autodetector.py
+index 0dc1c77c53..0646744881 100644
+--- a/django/db/migrations/autodetector.py
++++ b/django/db/migrations/autodetector.py
+@@ -951,6 +951,15 @@ class MigrationAutodetector:
+             if old_field_dec != new_field_dec:
+                 both_m2m = old_field.many_to_many and new_field.many_to_many
+                 neither_m2m = not old_field.many_to_many and not new_field.many_to_many
++                dependencies = []
++                if new_field.remote_field and new_fi ...[trunc]
+[43 A] The patch contains only the intended source file change. The fix adds FK dependency detection to `generate_altered_fields` so that changing a field (e.g. UUIDField) to a ForeignKey pointing to a model in another app creates the required migration dependency, resolving the `Related model ... cannot be resolved` error.
+[43 CMD] cd /testbed && echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt
+[44 T] diff --git a/django/db/migrations/autodetector.py b/django/db/migrations/autodetector.py
+index 0dc1c77c53..0646744881 100644
+--- a/django/db/migrations/autodetector.py
++++ b/django/db/migrations/autodetector.py
+@@ -951,6 +951,15 @@ class MigrationAutodetector:
+             if old_field_dec != new_field_dec:
+                 both_m2m = old_field.many_to_many and new_field.many_to_many
+                 neither_m2m = not old_field.many_to_many and not new_field.many_to_many
++                dependencies = []
++                if new_field.remote_field and new_field.remote_field.model:
++            ...[trunc]

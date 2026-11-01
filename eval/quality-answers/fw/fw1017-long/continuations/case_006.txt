@@ -1,0 +1,1 @@
+The bug in the code is the bounds check: `if (index > n)` should be `if (index >= n)`. Valid indexes for an array of `n` elements are `0` through `n-1`. The current check allows `index == n`, which is out of bounds and causes undefined

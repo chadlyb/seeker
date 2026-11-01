@@ -1,0 +1,70 @@
+### django-13112 base
+=== S1 issue: default config, makemigrations (no label arg) + migrate
+    res = instance.__dict__[self.name] = self.func(instance)
+  File "/testbed/django/db/migrations/state.py", line 208, in apps
+    return StateApps(self.real_apps, self.models)
+  File "/testbed/django/db/migrations/state.py", line 278, in __init__
+    raise ValueError("\n".join(error.msg for error in errors))
+ValueError: The field DJ_RegLogin.Content.category was declared with a lazy reference to 'dj_reglogin.category', but app 'dj_reglogin' isn't installed.
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+label= DJ_RegLogin table= DJ_RegLogin_content labels= ['DJ_RegLogin']
+--- generated migration refs:
+grep: DJ_RegLogin/migrations/0001_initial.py: No such file or directory
+=== S2 makemigrations DJ_RegLogin (by the name the user knows)
+    res = instance.__dict__[self.name] = self.func(instance)
+  File "/testbed/django/db/migrations/state.py", line 208, in apps
+    return StateApps(self.real_apps, self.models)
+  File "/testbed/django/db/migrations/state.py", line 278, in __init__
+    raise ValueError("\n".join(error.msg for error in errors))
+ValueError: The field DJ_RegLogin.Content.category was declared with a lazy reference to 'dj_reglogin.category', but app 'dj_reglogin' isn't installed.
+=== S3 explicit AppConfig.label = 'DJ_RegLogin'
+    res = instance.__dict__[self.name] = self.func(instance)
+  File "/testbed/django/db/migrations/state.py", line 208, in apps
+    return StateApps(self.real_apps, self.models)
+  File "/testbed/django/db/migrations/state.py", line 278, in __init__
+    raise ValueError("\n".join(error.msg for error in errors))
+ValueError: The field DJ_RegLogin.Content.category was declared with a lazy reference to 'dj_reglogin.category', but app 'dj_reglogin' isn't installed.
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+=== S4 string reference ForeignKey('DJ_RegLogin.Category')
+    res = instance.__dict__[self.name] = self.func(instance)
+  File "/testbed/django/db/migrations/state.py", line 208, in apps
+    return StateApps(self.real_apps, self.models)
+  File "/testbed/django/db/migrations/state.py", line 278, in __init__
+    raise ValueError("\n".join(error.msg for error in errors))
+ValueError: The field DJ_RegLogin.Content.category was declared with a lazy reference to 'dj_reglogin.category', but app 'dj_reglogin' isn't installed.
+System check identified no issues (0 silenced).
+=== S5 upgrade path: project already migrated with label DJ_RegLogin (hand-written existing migrations and DB)
+DJ_RegLogin
+ [ ] 0001_initial
+ [ ] 0002_second
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+=== S5b get_app_config with original label
+<AppConfig: DJ_RegLogin>
+=== S6 Meta.app_label mixed case on a model in the app
+    res = instance.__dict__[self.name] = self.func(instance)
+  File "/testbed/django/db/migrations/state.py", line 208, in apps
+    return StateApps(self.real_apps, self.models)
+  File "/testbed/django/db/migrations/state.py", line 278, in __init__
+    raise ValueError("\n".join(error.msg for error in errors))
+ValueError: The field DJ_RegLogin.Content.category was declared with a lazy reference to 'dj_reglogin.category', but app 'dj_reglogin' isn't installed.
+System check identified no issues (0 silenced).
+=== S7 AUTH_USER_MODEL style reference to mixed-case app
+System check identified no issues (0 silenced).
+Migrations for 'DJ_RegLogin':
+  DJ_RegLogin/migrations/0001_initial.py
+    - Create model MyUser

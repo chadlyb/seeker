@@ -1,0 +1,7 @@
+### django-15022 mode=patch hidden=0 py=Python 3.9.20 head=a8af90ea59
+ M django/contrib/admin/options.py
+System check identified no issues (0 silenced).
+FAIL: test_multiple_search_fields (admin_changelist.tests.ChangeListTests) [<object object at 0x795a4b679310>] (search_string='Mary Jonathan Duo')
+AssertionError: 0 != 1
+Ran 71 tests in 0.434s
+FAILED (failures=1, skipped=6)

@@ -1,0 +1,5 @@
+# Why KV Cache Checkpointing Helps Agentic Sessions
+
+## The core problem: recomputation cost
+
+A transformer generates token *n* by attending over all

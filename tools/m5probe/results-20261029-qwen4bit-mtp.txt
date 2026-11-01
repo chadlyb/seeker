@@ -1,0 +1,15 @@
+### Qwen 3.8 27B 4-bit, no drafting
+Model loaded successfully in 4.77s.
+speed  ctx~1000   prompt=921    ttft=  2.51s prefill=    367 tok/s  out=511  (reasoning ~104) decode= 31.6 tok/s
+speed  ctx~8000   prompt=7443   ttft=  7.23s prefill=   1029 tok/s  out=367  (reasoning ~54) decode= 30.8 tok/s
+speed  ctx~32000  prompt=30508  ttft= 32.25s prefill=    946 tok/s  out=511  (reasoning ~121) decode= 27.9 tok/s
+### 4-bit + --speculative-draft-mtp
+Error: oMLX Draft MTP requires a model with detected bundled MTP weights.
+speed  ctx~1000   prompt=921    ttft=  7.04s prefill=    131 tok/s  out=278  (reasoning ~44) decode= 31.4 tok/s
+speed  ctx~8000   prompt=7442   ttft=  7.22s prefill=   1031 tok/s  out=416  (reasoning ~67) decode= 30.7 tok/s
+speed  ctx~32000  ERROR no tokens streamed
+### 4-bit + draft-simple with the MTP folder
+Model loaded successfully in 4.79s.
+speed  ctx~1000   prompt=921    ttft=  2.24s prefill=    412 tok/s  out=494  (reasoning ~80) decode= 31.5 tok/s
+speed  ctx~8000   prompt=7443   ttft=  7.24s prefill=   1029 tok/s  out=511  (reasoning ~104) decode= 30.8 tok/s
+speed  ctx~32000  prompt=30508  ttft= 32.27s prefill=    945 tok/s  out=511  (reasoning ~129) decode= 27.8 tok/s

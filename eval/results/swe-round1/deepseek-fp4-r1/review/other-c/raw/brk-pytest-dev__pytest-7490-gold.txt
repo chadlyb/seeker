@@ -1,0 +1,45 @@
+---- default
+6 failed, 1 passed, 11 xfailed, 1 xpassed
+FAILED test_b.py::test_cond_bad
+FAILED test_b.py::test_cond_false
+FAILED test_b.py::test_param[2]
+FAILED test_b.py::test_raises_mismatch
+FAILED test_b.py::test_strict
+FAILED test_b.py::test_teardown_mark
+PASSED test_b.py::T::test_u
+XFAIL test_b.py::test_cond_str
+XFAIL test_b.py::test_cond_true
+XFAIL test_b.py::test_fixture
+XFAIL test_b.py::test_issue
+XFAIL test_b.py::test_marker_on_parent
+XFAIL test_b.py::test_next_inherits
+XFAIL test_b.py::test_param[1]
+XFAIL test_b.py::test_raises_match
+XFAIL test_b.py::test_run_false
+XFAIL test_b.py::test_static
+XFAIL test_b.py::test_static_false_plus_dyn
+XPASS test_b.py::test_pass_dyn xfail
+---- runxfail
+16 failed, 3 passed
+FAILED test_b.py::test_cond_bad
+FAILED test_b.py::test_cond_false
+FAILED test_b.py::test_cond_str
+FAILED test_b.py::test_cond_true
+FAILED test_b.py::test_fixture
+FAILED test_b.py::test_issue
+FAILED test_b.py::test_marker_on_parent
+FAILED test_b.py::test_next_inherits
+FAILED test_b.py::test_param[1]
+FAILED test_b.py::test_param[2]
+FAILED test_b.py::test_raises_match
+FAILED test_b.py::test_raises_mismatch
+FAILED test_b.py::test_run_false
+FAILED test_b.py::test_static
+FAILED test_b.py::test_static_false_plus_dyn
+FAILED test_b.py::test_teardown_mark
+PASSED test_b.py::T::test_u
+PASSED test_b.py::test_pass_dyn
+PASSED test_b.py::test_strict
+---- strict-ini
+7 failed, 1 passed, 11 xfailed
+FAILED test_b.py::test_pass_dyn

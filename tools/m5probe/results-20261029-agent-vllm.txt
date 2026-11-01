@@ -1,0 +1,16 @@
+### run A: fresh session, 5 turns
+agent  session=4243 ctx~30000 turns=5
+agent  turn=1 prompt=28362  ttft= 36.44s  effective prefill=     778 tok/s  out=299  decode= 13.5 tok/s
+agent  turn=2 prompt=28391  ttft=  0.54s  effective prefill=   52966 tok/s  out=271  decode= 13.5 tok/s
+agent  turn=3 prompt=28471  ttft=  0.64s  effective prefill=   44675 tok/s  out=299  decode= 13.5 tok/s
+agent  turn=4 prompt=28499  ttft=  0.70s  effective prefill=   40808 tok/s  out=299  decode= 13.5 tok/s
+agent  turn=5 prompt=28527  ttft=  0.70s  effective prefill=   40997 tok/s  out=299  decode= 13.5 tok/s
+### run B: same session again, server still up
+agent  session=4243 ctx~30000 turns=2
+agent  turn=1 prompt=28362  ttft=  0.53s  effective prefill=   53902 tok/s  out=299  decode= 13.5 tok/s
+agent  turn=2 prompt=28391  ttft=  0.53s  effective prefill=   53075 tok/s  out=299  decode= 13.5 tok/s
+### restart server
+### run C: same session after server restart
+agent  session=4243 ctx~30000 turns=2
+agent  turn=1 prompt=28362  ttft= 36.43s  effective prefill=     779 tok/s  out=299  decode= 13.5 tok/s
+agent  turn=2 prompt=28391  ttft=  0.54s  effective prefill=   52527 tok/s  out=271  decode= 13.5 tok/s

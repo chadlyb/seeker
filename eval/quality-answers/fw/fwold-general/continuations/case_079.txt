@@ -1,0 +1,4 @@
+# Checklist: Revisione dei Lifetime di Memoria in una PR
+
+## 1. Ownership e borrowing
+- [ ] Ogni `&T` /

@@ -1,0 +1,6 @@
+### django-14787 mode=gold hidden=1 py=Python 3.9.20 head=1dca5dd962
+ M django/utils/decorators.py
+ M tests/decorators/tests.py
+System check identified no issues (0 silenced).
+Ran 1582 tests in 5.491s
+OK (skipped=22)

@@ -1,0 +1,5 @@
+# Deriving RMSNorm's Two Passes
+
+## The Definition
+
+RMSNorm normalizes a vector $x \in \mathbb{R}^n$ by its

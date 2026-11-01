@@ -1,0 +1,7 @@
+# Online Softmax in Attention — Explained Simply
+
+## The Problem
+
+Standard attention computes, for one query:
+
+1. Scores: `s[j] = q

@@ -1,0 +1,17 @@
+  DJ_RegLogin/migrations/0001_initial.py
+    - Create model Category
+  Applying contenttypes.0002_remove_content_type_name... OK
+--- before fix
+table DJ_RegLogin_category
+rows 1
+--- after applying patch, no other change
+table dj_reglogin_category
+rows 1
+dj_reglogin
+ [ ] 0001_initial
+--- migrate
+    return Database.Cursor.execute(self, query)
+django.db.utils.OperationalError: table "dj_reglogin_category" already exists
+  Applying dj_reglogin.0001_initial...table dj_reglogin_category
+rows 1
+['DJ_RegLogin_category', 'django_content_type', 'django_migrations']

@@ -1,0 +1,18 @@
+25:import functools
+54:    @functools.wraps(meth)
+T1 issue pickle legend -> True
+T2 pickle annotation -> True
+T3 drag twice in place -> {'init': {'button_release_event': 2, 'motion_notify_event': 1, 'pick_event': 1}, 'dx': 30.0, 'after': {'button_release_event': 2, 'motion_notify_event': 1, 'pick_event': 1}, 'dx2': 30.000000000000014, 'after2': {'button_release_event': 2, 'motion_notify_event': 1, 'pick_event': 1}}
+T4 pickle roundtrip, drag, disconnect -> {'after_load': {'button_release_event': 2, 'motion_notify_event': 1, 'pick_event': 1}, 'dx': 30.0, 'post': {'button_release_event': 2, 'motion_notify_event': 1, 'pick_event': 1}, 'disc': {'button_release_event': 1, 'motion_notify_event': 1}, 'dx_after_disc': 0.0}
+T5 set_draggable False, no ref held -> {'before': {'button_release_event': 2, 'motion_notify_event': 1, 'pick_event': 1}, 'after': {'button_release_event': 1, 'motion_notify_event': 1}}
+T6 d.disconnect() while ref held -> {'button_release_event': 1, 'motion_notify_event': 1}
+T7 disconnect mid drag then motion -> {'moved': 0.0, 'cb': {'button_release_event': 1, 'motion_notify_event': 1}, 'got': True}
+T7b set_draggable(False) mid drag, ref held -> {'moved': 0.0, 'cb': {'button_release_event': 1, 'motion_notify_event': 1}, 'got': True}
+T8 remove legend then events -> EXC AttributeError 'NoneType' object has no attribute 'canvas'
+T9 remove annotation then events -> EXC AttributeError 'NoneType' object has no attribute 'canvas'
+T10 deepcopy -> {'dx': 30.0, 'orig': {'button_release_event': 2, 'motion_notify_event': 1, 'pick_event': 1}, 'copy': {'button_release_event': 2, 'motion_notify_event': 1, 'pick_event': 1}}
+T11 swap canvas, drag -> {'canvas_same': True, 'dx': 30.0, 'cids': True}
+T12 subfigure -> {'ok': True, 'dx': 30.0}
+T13 toggle -> ({'button_release_event': 2, 'motion_notify_event': 1, 'pick_event': 1}, True)
+T14 pickle mid drag -> True
+T15 idle motion connected -> {'motion_cb_connected_before_any_pick': 1}
