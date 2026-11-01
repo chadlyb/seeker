@@ -1,0 +1,4 @@
+{"task": "dagrun", "seconds": 1672.8, "finish": "length", "usage": {"prompt_tokens": 3742, "completion_tokens": 16384, "total_tokens": 20126, "prompt_tokens_details": {"cached_tokens": 0}}}
+{"task": "tinyvm-interp", "seconds": 546.7, "finish": "stop", "usage": {"prompt_tokens": 4812, "completion_tokens": 5124, "total_tokens": 9936, "prompt_tokens_details": {"cached_tokens": 0}}}
+{"task": "rowql", "seconds": 1698.6, "finish": "length", "usage": {"prompt_tokens": 14741, "completion_tokens": 16384, "total_tokens": 31125, "prompt_tokens_details": {"cached_tokens": 0}}}
+ALLDONE

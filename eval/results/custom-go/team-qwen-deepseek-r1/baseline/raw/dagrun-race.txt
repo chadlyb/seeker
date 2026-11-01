@@ -1,0 +1,30 @@
+=== RUN   TestDiffSerial
+--- PASS: TestDiffSerial (4.99s)
+=== RUN   TestDiffStepped
+--- PASS: TestDiffStepped (12.02s)
+=== RUN   TestValidation
+    break_test.go:276: [{name: deps:[] act:0}] -> report=false err=dagrun: invalid task graph: empty task name
+    break_test.go:276: [{name:a deps:[] act:0} {name:a deps:[] act:0}] -> report=false err=dagrun: invalid task graph: duplicate task "a"
+    break_test.go:276: [{name:a deps:[zz] act:0}] -> report=false err=dagrun: invalid task graph: task "a" depends on unknown task "zz"
+    break_test.go:276: [{name:a deps:[a] act:0}] -> report=false err=dagrun: cycle: a -> a
+    break_test.go:276: [{name:a deps:[a a] act:0}] -> report=false err=dagrun: cycle: a -> a
+    break_test.go:276: [{name:a deps:[b] act:0} {name:b deps:[a] act:0}] -> report=false err=dagrun: cycle: a -> b -> a
+    break_test.go:276: [{name:x deps:[a] act:0} {name:a deps:[b] act:0} {name:b deps:[c] act:0} {name:c deps:[b] act:0}] -> report=false err=dagrun: cycle: b -> c -> b
+    break_test.go:279: nil run first: dagrun: invalid task graph: task "a" has nil Run
+    break_test.go:319: cycles checked: 36982
+--- PASS: TestValidation (1.17s)
+=== RUN   TestContextSemantics
+    break_test.go:328: map[a:succeeded] <nil> value=v ctxErrAfter=context canceled
+    break_test.go:339: deadline: map[a:succeeded b:canceled] context deadline exceeded
+    break_test.go:347: precanceled: map[a:canceled b:canceled] context canceled order=[]
+    break_test.go:349: empty precanceled: &{Status:map[] Errors:map[] Order:[]} <nil>
+    break_test.go:368: panics: map[e:failed n:failed] map[e:dagrun: task "e" panicked: x n:dagrun: task "n" panicked: runtime error: panic called with nil argument] dagrun: task failed: one or more tasks failed
+--- PASS: TestContextSemantics (0.34s)
+=== RUN   TestGoexit
+    break_test.go:380: cand HANG on Goexit
+    break_test.go:380: ref HANG on Goexit
+--- PASS: TestGoexit (3.00s)
+=== RUN   TestGoroutineLeak
+--- PASS: TestGoroutineLeak (0.06s)
+PASS
+ok  	brk	22.607s

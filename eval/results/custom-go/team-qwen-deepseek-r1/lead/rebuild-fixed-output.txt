@@ -1,0 +1,151 @@
+### team-qwen-deepseek-r1: 2/2 solved
+
+| Task | reward | tests | agent min | output tokens | summarizations | exception |
+|---|---|---|---|---|---|---|
+| team-rowql | 1 | 23/23 | 8 | 28,352 | 0 |  |
+| team-tinyvm-interp | 1 | 20/20 | 3 | 8,065 | 0 |  |
+
+blocks 85 control []
+rc=0
+eval.go
+parser.go
+rowql.go
+from orders | where 1 = 1 = 1 => rowql: type error|
+ rc=1
+from orders | where amount < 100 = true | keep customer | take 1 => customer|bob|
+ rc=0
+from orders | take 99999999999999999999 | keep customer | take 1 => customer|ada|
+ rc=0
+from orders | take 5.0 | keep customer | take 1 => rowql: syntax error: take requires an integer argument|
+ rc=1
+from orders | take 1 | keep customer => customer|ada|
+ rc=0
+PASSED 23/23
+1
+59
+blocks 24 control []
+rc=0
+PASSED 20/20
+1
+0
+diff -ruw code/rowql/cmd/rowql/main.go fixed/rowql/cmd/rowql/main.go
+--- code/rowql/cmd/rowql/main.go	2026-11-01 22:06:45.000000000 +0000
++++ fixed/rowql/cmd/rowql/main.go	2026-11-01 23:34:54.000000000 +0000
+@@ -59,7 +59,7 @@
+ 	tables := map[string]*rowql.Table{}
+ 
+ 	for _, entry := range entries {
+-		if entry.IsDir() {
++		if !entry.Type().IsRegular() {
+ 			continue
+ 		}
+ 		name := entry.Name()
+diff -ruw code/rowql/eval.go fixed/rowql/eval.go
+--- code/rowql/eval.go	2026-11-01 22:06:45.000000000 +0000
++++ fixed/rowql/eval.go	2026-11-01 23:34:54.000000000 +0000
+@@ -1,6 +1,8 @@
+ package rowql
+ 
+ import (
++	"encoding/binary"
++	"bytes"
+ 	"fmt"
+ 	"math"
+ 	"sort"
+@@ -451,15 +453,19 @@
+ 	groupMap := map[string]int{}
+ 
+ 	for _, row := range wt.Rows {
+-		var keyStr strings.Builder
++		var keyBuf bytes.Buffer
+ 		var keyValues []Value
+ 		for _, idx := range gColIdxes {
+ 			v := row[idx]
+ 			keyValues = append(keyValues, v)
+-			keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+-			keyStr.WriteString(v.Format())
++			formatted := v.Format()
++			keyBuf.WriteByte(byte(v.Kind))
++			var lenBuf [8]byte
++			binary.LittleEndian.PutUint64(lenBuf[:], uint64(len(formatted)))
++			keyBuf.Write(lenBuf[:])
++			keyBuf.WriteString(formatted)
+ 		}
+-		key := keyStr.String()
++		key := keyBuf.String()
+ 		if idx, ok := groupMap[key]; ok {
+ 			groupList[idx].rows = append(groupList[idx].rows, row)
+ 		} else {
+diff -ruw code/rowql/parser.go fixed/rowql/parser.go
+--- code/rowql/parser.go	2026-11-01 22:06:43.000000000 +0000
++++ fixed/rowql/parser.go	2026-11-01 23:34:55.000000000 +0000
+@@ -2,6 +2,7 @@
+ 
+ import (
+ 	"fmt"
++	"math"
+ 	"strconv"
+ 	"strings"
+ )
+@@ -266,12 +267,16 @@
+ 	if strings.ContainsRune(t.Value, '.') {
+ 		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+ 	}
+-	n, err := strconv.Atoi(t.Value)
++	n, err := strconv.ParseInt(t.Value, 10, 64)
+ 	if err != nil {
++		if ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
++			n = math.MaxInt
++		} else {
+ 		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+ 	}
++	}
+ 	p.next()
+-	return &TakeStage{N: n}, nil
++	return &TakeStage{N: int(n)}, nil
+ }
+ 
+ func (p *parser) parseSkip() (Stage, error) {
+@@ -283,12 +288,16 @@
+ 	if strings.ContainsRune(t.Value, '.') {
+ 		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+ 	}
+-	n, err := strconv.Atoi(t.Value)
++	n, err := strconv.ParseInt(t.Value, 10, 64)
+ 	if err != nil {
++		if ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
++			n = math.MaxInt
++		} else {
+ 		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+ 	}
++	}
+ 	p.next()
+-	return &SkipStage{N: n}, nil
++	return &SkipStage{N: int(n)}, nil
+ }
+ 
+ func (p *parser) parseGroup() (Stage, error) {
+@@ -446,15 +455,9 @@
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	for {
+ 	t := p.peek()
+-	switch t.Type {
+-	case TokEq, TokNeq, TokLt, TokLe, TokGt, TokGe, TokTilde:
+-		p.next()
+-		right, err := p.parseAddSub()
+-		if err != nil {
+-			return nil, err
+-		}
+-		op := ""
++		var op string
+ 		switch t.Type {
+ 		case TokEq:
+ 			op = "="
+@@ -470,10 +473,16 @@
+ 			op = ">="
+ 		case TokTilde:
+ 			op = "~"
++		default:
+0

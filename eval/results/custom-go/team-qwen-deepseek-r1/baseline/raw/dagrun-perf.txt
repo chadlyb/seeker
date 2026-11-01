@@ -1,0 +1,9 @@
+=== RUN   TestPerf
+    break_test.go:409: n=20000 p=0 cand=411.809847ms ref=26.801938ms
+    break_test.go:409: n=20000 p=1 cand=543.877681ms ref=15.029644ms
+    break_test.go:409: n=100000 p=0 cand=10.771304186s ref=147.596382ms
+    break_test.go:409: n=100000 p=1 cand=10.633976555s ref=81.857491ms
+    break_test.go:422: chain n=200000 313.798438ms <nil>
+--- PASS: TestPerf (22.97s)
+PASS
+ok  	brk	22.983s

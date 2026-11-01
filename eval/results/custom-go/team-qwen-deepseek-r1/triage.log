@@ -1,0 +1,3 @@
+{"task": "rowql", "seconds": 221.2, "finish": "stop", "usage": {"prompt_tokens": 31195, "completion_tokens": 1976, "total_tokens": 33171, "prompt_tokens_details": {"cached_tokens": 31124}}}
+{"task": "dagrun", "seconds": 108.6, "finish": "stop", "usage": {"prompt_tokens": 20196, "completion_tokens": 160, "total_tokens": 20356, "prompt_tokens_details": {"cached_tokens": 0}}}
+ALLDONE

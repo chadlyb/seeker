@@ -1,0 +1,13 @@
+{
+  "task": "rowql",
+  "seconds": 1698.6,
+  "finish": "length",
+  "usage": {
+    "prompt_tokens": 14741,
+    "completion_tokens": 16384,
+    "total_tokens": 31125,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+    "id": "10ff61c7-0a80-42f0-b797-c6d83a081142",
+    "started_at": "2026-11-01T23:22:15.376191",
+    "updated_at": "2026-11-01T23:30:55.444979",
+    "finished_at": "2026-11-01T23:30:55.444979",
+    "n_total_trials": 1,
+    "stats": {
+        "n_completed_trials": 1,
+        "n_errored_trials": 0,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "terminus-2__qwen3.8__adhoc": {
+                "n_trials": 1,
+                "n_errors": 0,
+                "metrics": [
+                    {
+                        "mean": 1.0
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "1.0": [
+                            "rowql__PrnnkFW"
+                        ]
+                    }
+                },
+                "exception_stats": {}
+            }
+        },
+        "n_input_tokens": 703560,
+        "n_cache_tokens": 668203,
+        "n_output_tokens": 28352,
+        "cost_usd": null
+    }
+}

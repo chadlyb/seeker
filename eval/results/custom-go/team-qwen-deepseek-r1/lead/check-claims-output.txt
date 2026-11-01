@@ -1,0 +1,29 @@
+=== rowql, Qwen
+from orders | take 99999999999999999999 | keep customer | take 1 => rowql: syntax error: take requires an integer argument|
+ rc=1
+from orders | take 5.0 | keep customer | take 1 => rowql: syntax error: take requires an integer argument|
+ rc=1
+from orders | where 1 = 1 = 1 => rowql: syntax error: trailing tokens after stage|
+ rc=1
+from orders | where amount < 100 = true | keep customer | take 1 => rowql: syntax error: trailing tokens after stage|
+ rc=1
+=== rowql, reference
+from orders | take 99999999999999999999 | keep customer | take 1 => rowql: syntax error: unexpected "99999999999999999999" at 19|
+ rc=1
+from orders | take 5.0 | keep customer | take 1 => rowql: syntax error: unexpected "5.0" at 19|
+ rc=1
+from orders | where 1 = 1 = 1 => rowql: type error: cannot compare bool with number|
+ rc=1
+from orders | where amount < 100 = true | keep customer | take 1 => customer|bob|
+ rc=0
+=== tinyvm MinInt64 / -1
+# tinyvm [tinyvm.test]
+./min_test.go:3:84: not enough arguments in call to Run
+	have (string)
+	want (string, []int64)
+FAIL	tinyvm [build failed]
+FAIL
+23:func Run(src string, input []int64) ([]int64, error) {
+div [-9223372036854775808] <nil>
+mod [0] <nil>
+ok  	tinyvm	0.001s

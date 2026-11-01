@@ -1,0 +1,326 @@
+    break_test.go:380: valid: ref outcome stats map[col:47642 ok:239645 type:12713], mismatch buckets 1
+    break_test.go:382: BUCKET both-ok-different-data count=25
+    break_test.go:384:    "from o | group m agg mi = min ( id ) , c2 = count ( null ) | drop m | group mi agg cnt = count ( ) , mi = min ( null ) | derive [x y] = mi"
+             cand=[mi cnt mi x y] [[1 1  1] [2 1  2] [3 1  3] [4 1  4] [5 1  5] [7 1  7] [8 1  8]]
+             ref =[mi cnt mi x y] [[1 1  ] [2 1  ] [3 1  ] [4 1  ] [5 1  ] [7 1  ] [8 1  ]]
+    break_test.go:384:    "from o | group b agg cnt = count ( ) | keep b , [cnt] | group cnt agg cnt = count ( ) | group cnt agg mi = min ( cnt ) , av = avg ( 1.50 )"
+             cand=[cnt mi av] [[4 4 1.5] [2 2 1.5]]
+             ref =[cnt mi av] [[1 1 1.5] [2 2 1.5]]
+    break_test.go:384:    "from o | group id , n agg av = avg ( 0 / null ) | group av , n agg ma = max ( id ) , av = avg ( id ) | sort av desc , av desc , [av] asc"
+             cand=[av n ma av] [[ 1.5 6 3.5] [ 7 2 2] [ -3 3 3] [  4 4] [ 0 5 5] [ 2 7 7] [ -0 8 8]]
+             ref =[av n ma av] [[ -0 8 8] [ 2 7 7] [ 0 5 5] [  4 4] [ 1.5 6 3.5] [ -3 3 3] [ 7 2 2]]
+    break_test.go:384:    "from o | group t agg c2 = count ( null or false ) , mi = min ( 2 + 1.50 ) | skip 1 | group mi agg mi = min ( ( 1 ) ) | keep mi"
+             cand=[mi] [[3.5]]
+             ref =[mi] [[1]]
+    break_test.go:384:    "from o | drop e | group id agg s = sum ( n ) , c2 = count ( null % 1.50 ) | group [s] agg s = sum ( - 1.50 ) | keep s"
+             cand=[s] [[1.5] [7] [-3] [0] [2]]
+             ref =[s] [[-3] [-1.5] [-1.5] [-4.5] [-1.5]]
+    break_test.go:384:    "from o | group b , id agg ma = max ( 1 % null ) | group [id] , ma agg av = avg ( 1 * 2 ) | group ma agg ma = max ( ( id ) ) , cnt = count ( ) | derive d2 = ma"
+             cand=[ma ma cnt d2] [[ 8 8 ]]
+             ref =[ma ma cnt d2] [[ 8 8 8]]
+--- PASS: TestDiffValid (3.27s)
+    break_test.go:380: mutated: ref outcome stats map[col:2495 ok:6738 syntax:289315 table:494 type:958], mismatch buckets 1
+    break_test.go:382: BUCKET both-ok-different-data count=1
+    break_test.go:384:    "from o | group b agg ma = max ( \"a\\\\\" ) | group b , [ma] agg av = avg ( 1.50 + 10 ) , ma = max ( \n ( null ) ) | group ma agg cnt = count ( )"
+             cand=[ma cnt] [[a\ 3]]
+             ref =[ma cnt] [[ 3]]
+--- PASS: TestDiffMutated (1.39s)
+    break_test.go:380: chained: ref outcome stats map[col:7999 ok:40326 type:1675], mismatch buckets 1
+    break_test.go:382: BUCKET both-ok-different-data count=5
+    break_test.go:384:    "from o | group [e] , id agg av = avg ( ( n ) ) , s = sum ( null * null ) | where 2 * 1 < 007 | group id , av agg av = avg ( 2.5 % null ) , c2 = count ( not true ) | keep id , av"
+             cand=[id av] [[1 1.5] [2 7] [3 -3] [4 ] [5 0] [6 1.5] [7 2] [8 0]]
+             ref =[id av] [[1 ] [2 ] [3 ] [4 ] [5 ] [6 ] [7 ] [8 ]]
+    break_test.go:384:    "from o | group id , b agg ma = max ( id ) , av = avg ( - null ) | sort id asc , av asc | group b , av agg av = avg ( id ) , cnt = count ( ) | group av agg cnt = count ( )"
+             cand=[av cnt] [[ 3]]
+             ref =[av cnt] [[4.75 1] [3.5 1] [5 1]]
+    break_test.go:384:    "from o | group [e] agg cnt = count ( ) | group cnt , e agg cnt = count ( ) | group e agg ma = max ( cnt ) | drop e"
+             cand=[ma] [[8]]
+             ref =[ma] [[1]]
+    break_test.go:384:    "from [from] | group [order date] , [from] agg c2 = count ( [order date] ) | keep c2 | group c2 agg c2 = count ( \"a\\\"b\" ) | keep c2"
+             cand=[c2] [[1] [0]]
+             ref =[c2] [[1] [1]]
+    break_test.go:384:    "from o | group e , n agg av = avg ( ( 007 ) ) , c2 = count ( 2.5 + n ) | group c2 agg c2 = count ( c2 ) , mi = min ( - 1.50 ) | sort mi , c2 asc"
+             cand=[c2 c2 mi] [[0 1 -1.5] [1 5 -1.5] [2 1 -1.5]]
+             ref =[c2 c2 mi] [[2 1 -1.5] [0 1 -1.5] [1 5 -1.5]]
+--- PASS: TestDiffChained (0.55s)
+    break_test.go:496: same "from o | where id < 3 = true | keep id"
+           cand=ok [id] [[1] [2]] 
+           ref =ok [id] [[1] [2]] 
+    break_test.go:496: same "from o | where 1 = 1 = true | keep id"
+           cand=ok [id] [[1] [2] [3] [4] [5] [6] [7] [8]] 
+           ref =ok [id] [[1] [2] [3] [4] [5] [6] [7] [8]] 
+    break_test.go:496: same "from o | where id = 1 != false | keep id"
+           cand=ok [id] [[1]] 
+           ref =ok [id] [[1]] 
+    break_test.go:496: same "from o | derive x = 1 < 2 < 3 | keep x"
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | where t ~ \"a\" ~ \"b\""
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | drop id, n, t, b, m, e"
+           cand=ok [] [[] [] [] [] [] [] [] []] 
+           ref =ok [] [[] [] [] [] [] [] [] []] 
+    break_test.go:496: same "from o | drop id, n, t, b, m, e | derive x = 1"
+           cand=ok [x] [[1] [1] [1] [1] [1] [1] [1] [1]] 
+           ref =ok [x] [[1] [1] [1] [1] [1] [1] [1] [1]] 
+    break_test.go:496: same "from none"
+           cand=ok [] [] 
+           ref =ok [] [] 
+    break_test.go:496: same "from none | where true"
+           cand=ok [] [] 
+           ref =ok [] [] 
+    break_test.go:496: same "from none | derive x = 1"
+           cand=ok [x] [] 
+           ref =ok [x] [] 
+    break_test.go:496: DIFF "from o | keep id | take 99999999999999999999"
+           cand=ok [id] [[1] [2] [3] [4] [5] [6] [7] [8]] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | take 2.0"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | take 1 | take 0 | keep id"
+           cand=ok [id] [] 
+           ref =ok [id] [] 
+    break_test.go:496: same "from o | keep id, [id]"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | drop id, id | take 1"
+           cand=ok [n t b m e] [[1.5 ada true x ]] 
+           ref =ok [n t b m e] [[1.5 ada true x ]] 
+    break_test.go:496: same "from o | group id, id agg c = count() | take 1"
+           cand=ok [id id c] [[1 1 1]] 
+           ref =ok [id id c] [[1 1 1]] 
+    break_test.go:496: same "from o | group t agg t = count() | take 2"
+           cand=ok [t t] [[ada 2] [bob 2]] 
+           ref =ok [t t] [[ada 2] [bob 2]] 
+    break_test.go:496: same "from o | derive x = -0, y = 0 | keep x, y | take 1"
+           cand=ok [x y] [[-0 0]] 
+           ref =ok [x y] [[-0 0]] 
+    break_test.go:496: same "from o | group e agg c = count(), s = sum(e), a = avg(e), mi = min(e), ma = max(e)"
+           cand=ok [e c s a mi ma] [[ 8 0   ]] 
+           ref =ok [e c s a mi ma] [[ 8 0   ]] 
+    break_test.go:496: same "from o | group e agg mi = min(b)"
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | group e agg mi = min(m)"
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | group e agg c = count(id + t)"
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | group e agg s = sum(null), c = count(null), mx = max(null)"
+           cand=ok [e s c mx] [[ 0 0 ]] 
+           ref =ok [e s c mx] [[ 0 0 ]] 
+    break_test.go:496: same "from o | sort m | keep m"
+           cand=ok [m] [[] [true] [-0] [1] [2.5] [x] [x] [y z]] 
+           ref =ok [m] [[] [true] [-0] [1] [2.5] [x] [x] [y z]] 
+    break_test.go:496: same "from o | sort m desc | keep m"
+           cand=ok [m] [[y z] [x] [x] [2.5] [1] [-0] [true] []] 
+           ref =ok [m] [[y z] [x] [x] [2.5] [1] [-0] [true] []] 
+    break_test.go:496: same "from o | derive id = id * 2, z = id + 1 | keep id, z | take 2"
+           cand=ok [id z] [[2 3] [4 5]] 
+           ref =ok [id z] [[2 3] [4 5]] 
+    break_test.go:496: same "from o | derive z = z"
+           cand=col [] [] 
+           ref =col [] [] 
+    break_test.go:496: same "from empty | where nosuch"
+           cand=col [] [] 
+           ref =col [] [] 
+    break_test.go:496: same "from empty | keep nosuch"
+           cand=col [] [] 
+           ref =col [] [] 
+    break_test.go:496: same "from empty | sort nosuch"
+           cand=col [] [] 
+           ref =col [] [] 
+    break_test.go:496: same "from empty | group a agg s = sum(nosuch)"
+           cand=col [] [] 
+           ref =col [] [] 
+    break_test.go:496: same "from empty | group a agg s = sum(a)"
+           cand=ok [a s] [] 
+           ref =ok [a s] [] 
+    break_test.go:496: same "from empty | where 1"
+           cand=ok [a b] [] 
+           ref =ok [a b] [] 
+    break_test.go:496: same "from o | where 1"
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | where \"x\""
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | where null"
+           cand=ok [id n t b m e] [] 
+           ref =ok [id n t b m e] [] 
+    break_test.go:496: same "from o | where not 1"
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | where true or 1"
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | where 1 ~ \"a\""
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | where null ~ 1"
+           cand=ok [id n t b m e] [] 
+           ref =ok [id n t b m e] [] 
+    break_test.go:496: same "from o | where -\"a\""
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | where - null"
+           cand=ok [id n t b m e] [] 
+           ref =ok [id n t b m e] [] 
+    break_test.go:496: same "from o | derive x = 5 % 0, y = 5 / 0, w = -5 % 3 | keep x, y, w | take 1"
+           cand=ok [x y w] [[  -2]] 
+           ref =ok [x y w] [[  -2]] 
+    break_test.go:496: same "from o | derive x = 1 + null, y = \"a\" + null, z = \"a\" + 1"
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | where \"a\" < 1"
+           cand=type [] [] 
+           ref =type [] [] 
+    break_test.go:496: same "from o | where null < 1 | keep id"
+           cand=ok [id] [] 
+           ref =ok [id] [] 
+    break_test.go:496: same "from [from] | keep [order date]"
+           cand=ok [order date] [[1] []] 
+           ref =ok [order date] [[1] []] 
+    break_test.go:496: same "from from"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | keep from"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | from o"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o where true"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o |"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "| from o"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same ""
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "   \n\t "
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "where true"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | foo"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from nosuch | foo"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from nosuch | keep"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | where \"\\n\""
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | where \"abc"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | where \"abc\\"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | keep [id"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | keep []"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | where 1. = 1"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | where .5 = 1"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | where a.b"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | take -1"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | skip"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | group id agg x = foo()"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | group id agg x = sum()"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | group id agg x = sum(id, n)"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | group id agg x = count(id, n)"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | group id"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | group agg x = count()"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | sort id asc desc"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | sort id, "
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | where id = 1 and"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | where not not true | take 1 | keep id"
+           cand=ok [id] [[1]] 
+           ref =ok [id] [[1]] 
+    break_test.go:496: same "from o | where - - 1 = 1 | take 1 | keep id"
+           cand=ok [id] [[1]] 
+           ref =ok [id] [[1]] 
+    break_test.go:496: same "from o | where id=1|keep id"
+           cand=ok [id] [[1]] 
+           ref =ok [id] [[1]] 
+    break_test.go:496: same "from o | where id<=1 | keep id"
+           cand=ok [id] [[1]] 
+           ref =ok [id] [[1]] 
+    break_test.go:496: same "from o | where id ! = 1"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | where id & 1"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | keep é"
+           cand=syntax [] [] 
+           ref =syntax [] [] 
+    break_test.go:496: same "from o | where t = \"é\" "
+           cand=ok [id n t b m e] [] 
+           ref =ok [id n t b m e] [] 
+--- PASS: TestHand (0.00s)
+    break_test.go:511: overflow cell
+         cand=[[+Inf 1] [-Inf 1]] <nil>
+         ref =[[<400 nines> 1] [-<400 nines> 1]] <nil>
+    break_test.go:518: NUL group collision
+         cand=[["a\x00\x03b" "c" "1"] ["a" "b\x00\x03c" "1"]] <nil>
+         ref =[["a\x003:b" "c" "2"]] <nil>
+    break_test.go:522: nil table cand recover=runtime error: invalid memory address or nil pointer dereference
+    break_test.go:529: nil table ref err=rowql: unknown table "x"
+    break_test.go:527: nil table ref recover=<nil>
+    break_test.go:532: short row cand recover=runtime error: index out of range [1] with length 1
+    break_test.go:539: short row ref &{[b] [[]]} <nil>
+    break_test.go:537: short row ref recover=<nil>
+    break_test.go:544: dup header cand=&{[a] [[1]]} <nil> ref=&{[a] [[2]]} <nil>
+    break_test.go:554: from o | where 1 => rowql: type error
+    break_test.go:554: from o | keep "x" => rowql: syntax error: expected name, got token type 4
+    break_test.go:554: from o | keep nosuch => rowql: unknown column: "nosuch"
+    break_test.go:554: from nosuch => rowql: unknown table: "nosuch"
+--- PASS: TestLibraryProbes (0.00s)
+    break_test.go:571: cand=131.039901ms ref=158.224209ms
+--- PASS: TestPerf (0.33s)
+PASS
+ok  	brk	5.550s

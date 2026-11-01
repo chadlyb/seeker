@@ -1,0 +1,59 @@
+=== RUN   TestDiff
+    break_test.go:93: programs=400000 ok=70055 err=329945
+--- PASS: TestDiff (9.60s)
+=== RUN   TestArithEdges
+    break_test.go:111: MinInt64 div/mod -1: [-9223372036854775808 0] <nil>
+--- PASS: TestArithEdges (0.00s)
+=== RUN   TestBoundaries
+    break_test.go:123: tail="" k=249999 cand=[] <nil>
+    break_test.go:123: tail="" k=250000 cand=[] tinyvm: step limit exceeded
+    break_test.go:123: tail="halt" k=249999 cand=[] <nil>
+    break_test.go:123: tail="halt" k=250000 cand=[] tinyvm: step limit exceeded
+    break_test.go:123: tail="pop" k=249999 cand=[] <nil>
+    break_test.go:123: tail="pop" k=250000 cand=[] tinyvm: step limit exceeded
+    break_test.go:123: tail="pop\npush 1\nemit" k=249999 cand=[1] <nil>
+    break_test.go:123: tail="pop\npush 1\nemit" k=250000 cand=[] tinyvm: step limit exceeded
+    break_test.go:123: tail="pop\nhalt" k=249999 cand=[] <nil>
+    break_test.go:123: tail="pop\nhalt" k=250000 cand=[] tinyvm: step limit exceeded
+    break_test.go:123: tail="pop\npop" k=249999 cand=[] tinyvm: line 8: stack underflow
+    break_test.go:123: tail="pop\npop" k=250000 cand=[] tinyvm: step limit exceeded
+    break_test.go:123: tail="pop\npush 1\nhalt" k=249999 cand=[] <nil>
+    break_test.go:123: tail="pop\npush 1\nhalt" k=250000 cand=[] tinyvm: step limit exceeded
+    break_test.go:123: tail="pop\npush 1\nemit\nhalt" k=249999 cand=[1] tinyvm: step limit exceeded
+    break_test.go:123: tail="pop\npush 1\nemit\nhalt" k=250000 cand=[] tinyvm: step limit exceeded
+    break_test.go:123: tail="pop\npush 1\nemit\npush 2\nemit" k=249999 cand=[1] tinyvm: step limit exceeded
+    break_test.go:123: tail="pop\npush 1\nemit\npush 2\nemit" k=250000 cand=[] tinyvm: step limit exceeded
+    break_test.go:134: depth n=1024 cand=[] <nil> ref=[] <nil>
+    break_test.go:134: depth n=1025 cand=[] tinyvm: line 9: call depth exceeded ref=[] tinyvm: line 9: call depth exceeded
+--- PASS: TestBoundaries (0.09s)
+=== RUN   TestWhitespaceSpec
+    break_test.go:156: formfeed     want=tinyvm: line 1: unknown instruction "push\f1"
+           cand=[2] err=<nil>
+           ref =[2] err=<nil>
+    break_test.go:156: vtab         want=tinyvm: line 1: unknown instruction "push\v1"
+           cand=[1] err=<nil>
+           ref =[1] err=<nil>
+    break_test.go:156: nbsp         want=tinyvm: line 1: unknown instruction "push\u00a01"
+           cand=[1] err=<nil>
+           ref =[1] err=<nil>
+    break_test.go:156: nel          want=tinyvm: line 1: unknown instruction "push\u00851"
+           cand=[1] err=<nil>
+           ref =[1] err=<nil>
+    break_test.go:156: double-cr    want=tinyvm: line 1: bad operand "1\r"
+           cand=[1] err=<nil>
+           ref =[1] err=<nil>
+    break_test.go:156: inner-cr     want=tinyvm: line 1: unknown instruction "push\r1"
+           cand=[1] err=<nil>
+           ref =[1] err=<nil>
+    break_test.go:156: cr-only-line want=tinyvm: line 1: unknown instruction "\r"
+           cand=[] err=<nil>
+           ref =[] err=<nil>
+--- PASS: TestWhitespaceSpec (0.00s)
+=== RUN   TestPerf
+    break_test.go:164: cand 1M steps: 1.899922ms (tinyvm: step limit exceeded)
+    break_test.go:167: ref 1M steps: 2.547346ms (tinyvm: step limit exceeded)
+    break_test.go:174: cand 500k labels: 372.28434ms (<nil>)
+    break_test.go:177: ref 500k labels: 214.291512ms (<nil>)
+--- PASS: TestPerf (0.63s)
+PASS
+ok  	brk	10.332s

@@ -1,0 +1,11 @@
+=== RUN   TestDiffValid
+    break_test.go:380: valid: ref outcome stats map[col:47642 ok:239645 type:12713], mismatch buckets 0
+--- PASS: TestDiffValid (3.23s)
+=== RUN   TestDiffMutated
+    break_test.go:380: mutated: ref outcome stats map[col:2495 ok:6738 syntax:289315 table:494 type:958], mismatch buckets 0
+--- PASS: TestDiffMutated (1.38s)
+=== RUN   TestDiffChained
+    break_test.go:380: chained: ref outcome stats map[col:7999 ok:40326 type:1675], mismatch buckets 0
+--- PASS: TestDiffChained (0.54s)
+PASS
+ok  	brk	5.155s

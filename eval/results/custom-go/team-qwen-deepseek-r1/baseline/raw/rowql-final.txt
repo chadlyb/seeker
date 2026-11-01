@@ -1,0 +1,25 @@
+--- /tmp/cand
+rowql: syntax error: trailing tokens after stage
+rc=1
+rowql: syntax error: trailing tokens after stage
+rc=1
+devfull rc=1
+--- /tmp/ref
+customer
+bob
+ada
+bob
+dee
+ada
+rc=0
+customer
+ada
+rc=0
+rowql: write /dev/stdout: no space left on device
+devfull rc=1
+cd /app
+for B in /tmp/cand /tmp/ref; do echo "--- $B"
+$B -d /app/data "from orders | where amount < 100 = true | keep customer"; echo "rc=$?"
+$B -d /app/data "from orders | where 1 < 2 = true | take 1 | keep customer"; echo "rc=$?"
+$B -d /app/data "from orders | take 1" > /dev/full; echo "devfull rc=$?"
+done

@@ -1,0 +1,13 @@
+{
+  "task": "tinyvm-interp",
+  "seconds": 546.7,
+  "finish": "stop",
+  "usage": {
+    "prompt_tokens": 4812,
+    "completion_tokens": 5124,
+    "total_tokens": 9936,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    }
+  }
+}

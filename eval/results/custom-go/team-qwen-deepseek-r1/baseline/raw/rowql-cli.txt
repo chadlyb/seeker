@@ -1,0 +1,48 @@
+drop-all       cand rc=0 stdout='' stderr=''
+drop-all       ref  rc=0 stdout='' stderr=''
+none           cand rc=0 stdout='' stderr=''
+none           ref  rc=0 stdout='' stderr=''
+none-derive    cand rc=0 stdout=x stderr=''
+none-derive    ref  rc=0 stdout=x stderr=''
+hdr            cand rc=0 stdout=a stderr=''
+hdr            ref  rc=0 stdout=a stderr=''
+noquery        cand rc=2 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+noquery        ref  rc=2 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+extra          cand rc=2 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+extra          ref  rc=2 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+emptyq         cand rc=1 stdout='' stderr=rowql:\ syntax\ error:\ empty\ query
+emptyq         ref  rc=1 stdout='' stderr=rowql:\ syntax\ error:\ empty\ query
+syntax         cand rc=1 stdout='' stderr=rowql:\ syntax\ error:\ expected\ name\,\ got\ token\ type\ 0
+syntax         ref  rc=1 stdout='' stderr=rowql:\ syntax\ error:\ unexpected\ end\ of\ query
+unknown        cand rc=1 stdout='' stderr=rowql:\ unknown\ table:\ \"zz\"
+unknown        ref  rc=1 stdout='' stderr=rowql:\ unknown\ table\ \"zz\"
+baddir         cand rc=1 stdout='' stderr=rowql:\ /no/such:\ open\ /no/such:\ no\ such\ file\ or\ directory
+baddir         ref  rc=1 stdout='' stderr=rowql:\ /no/such:\ open\ /no/such:\ no\ such\ file\ or\ directory
+badcsv         cand rc=1 stdout='' stderr=rowql:\ bad/t.csv:\ record\ on\ line\ 2:\ wrong\ number\ of\ fields
+badcsv         ref  rc=1 stdout='' stderr=rowql:\ bad/t.csv:\ record\ on\ line\ 2:\ wrong\ number\ of\ fields
+badflag        cand rc=2 stdout='' stderr=$'flag provided but not defined: -x\nUsage of /tmp/cand:\n  -d string\n    \tdirectory containing CSV files (default "/app/data")'
+badflag        ref  rc=2 stdout='' stderr=$'flag provided but not defined: -x\nusage: rowql [-d DIR] QUERY'
+noflagval      cand rc=2 stdout='' stderr=$'flag needs an argument: -d\nUsage of /tmp/cand:\n  -d string\n    \tdirectory containing CSV files (default "/app/data")'
+noflagval      ref  rc=2 stdout='' stderr=$'flag needs an argument: -d\nusage: rowql [-d DIR] QUERY'
+help           cand rc=0 stdout='' stderr=$'Usage of /tmp/cand:\n  -d string\n    \tdirectory containing CSV files (default "/app/data")'
+help           ref  rc=0 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+symlink        cand rc=0 stdout=$'a\n1' stderr=''
+symlink        ref  rc=1 stdout='' stderr=rowql:\ unknown\ table\ \"sym\"
+symlink-ok     cand rc=0 stdout=$'a\n2' stderr=''
+symlink-ok     ref  rc=0 stdout=$'a\n2' stderr=''
+dangling       cand rc=1 stdout='' stderr=rowql:\ dang/x.csv:\ open\ dang/x.csv:\ no\ such\ file\ or\ directory
+dangling       ref  rc=0 stdout=$'a\n2' stderr=''
+symdir         cand rc=1 stdout='' stderr=rowql:\ lnkd/x.csv:\ read\ lnkd/x.csv:\ is\ a\ directory
+symdir         ref  rc=0 stdout=$'a\n2' stderr=''
+fifo           cand rc=124 stdout='' stderr=''
+fifo           ref  rc=0 stdout=$'a\n2' stderr=''
+subdir         cand rc=0 stdout=$'a\n2' stderr=''
+subdir         ref  rc=0 stdout=$'a\n2' stderr=''
+otherext       cand rc=1 stdout='' stderr=rowql:\ unknown\ table:\ \"x\"
+otherext       ref  rc=1 stdout='' stderr=rowql:\ unknown\ table\ \"x\"
+flag-after     cand rc=2 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+flag-after     ref  rc=2 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+quoting        cand rc=0 stdout=$'q\n"a,b""c"\n"a,b""c"' stderr=''
+quoting        ref  rc=0 stdout=$'q\n"a,b""c"\n"a,b""c"' stderr=''
+nullline       cand rc=0 stdout=q stderr=''
+nullline       ref  rc=0 stdout=q stderr=''

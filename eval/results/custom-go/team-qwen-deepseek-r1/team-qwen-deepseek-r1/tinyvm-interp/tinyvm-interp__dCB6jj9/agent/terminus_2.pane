@@ -1,0 +1,639 @@
+[?2004hroot@ab2e929ed875:/app# ls -la /app/
+[?2004ltotal 20
+drwxr-xr-x 1 root root 4096 Nov  1 23:21 .
+drwxr-xr-x 1 root root 4096 Nov  1 23:30 ..
+-rw-r--r-- 1 1001 1001   23 Nov  1 23:21 go.mod
+-rw-rw-r-- 1 1001 1001 7977 Nov  1 23:21 tinyvm.go
+[?2004hroot@ab2e929ed875:/app# cat /app/go.mod
+[?2004lmodule tinyvm
+
+go 1.25
+[?2004hroot@ab2e929ed875:/app# cat /app/tinyvm.go
+[?2004lpackage tinyvm
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+const MaxSteps = 1_000_000
+const MaxCallDepth = 1024
+
+type instr struct {
+	line     int
+	mnemonic string
+	pushVal  int64
+	pickVal  int64
+	label    string
+	isJump   bool
+	target   int
+}
+
+func Run(src string, input []int64) ([]int64, error) {
+	instrs, err := assemble(src)
+	if err != nil {
+		return nil, err
+	}
+	return execute(instrs, input)
+}
+
+func assemble(src string) ([]instr, error) {
+	lines := strings.Split(src, "\n")
+	var instrs []instr
+	labelMap := make(map[string]int)
+	labelLineMap := make(map[string]int)
+	type pendingLabel struct {
+		name string
+		line int
+	}
+	var pending []pendingLabel
+
+	for i, rawLine := range lines {
+		lineNum := i + 1
+
+		if len(rawLine) > 0 && rawLine[len(rawLine)-1] == '\r' {
+			rawLine = rawLine[:len(rawLine)-1]
+		}
+
+		if idx := strings.Index(rawLine, ";"); idx >= 0 {
+			rawLine = rawLine[:idx]
+		}
+
+		fields := strings.Fields(rawLine)
+
+		if len(fields) == 0 {
+			continue
+		}
+
+		if strings.HasSuffix(fields[0], ":") {
+			if len(fields) > 1 {
+				return nil, fmt.Errorf("tinyvm: line %d: malformed line", lineNum)
+			}
+			name := fields[0][:len(fields[0])-1]
+			if !isValidLabel(name) {
+				return nil, fmt.Errorf("tinyvm: line %d: malformed line", lineNum)
+			}
+			if prevLine, exists := labelLineMap[name]; exists {
+				return nil, fmt.Errorf("tinyvm: duplicate label %q (lines %d and %d)", name, prevLine, lineNum)
+			}
+			labelLineMap[name] = lineNum
+			pending = append(pending, pendingLabel{name, lineNum})
+			continue
+		}
+
+		if len(fields) > 2 {
+			return nil, fmt.Errorf("tinyvm: line %d: malformed line", lineNum)
+		}
+
+		mnemonic := fields[0]
+		if !isMnemonic(mnemonic) {
+			return nil, fmt.Errorf("tinyvm: line %d: unknown instruction %q", lineNum, mnemonic)
+		}
+
+		wantsOp := needsOperand(mnemonic)
+		if wantsOp && len(fields) == 1 {
+			return nil, fmt.Errorf("tinyvm: line %d: expected 1 operand", lineNum)
+		}
+		if !wantsOp && len(fields) == 2 {
+			return nil, fmt.Errorf("tinyvm: line %d: expected no operands", lineNum)
+		}
+
+		var op instr
+		op.line = lineNum
+		op.mnemonic = mnemonic
+
+		if len(fields) == 2 {
+			operand := fields[1]
+			switch mnemonic {
+			case "push":
+				v, err := strconv.ParseInt(operand, 10, 64)
+				if err != nil {
+					return nil, fmt.Errorf("tinyvm: line %d: bad operand %q", lineNum, operand)
+				}
+				op.pushVal = v
+			case "pick":
+				v, err := strconv.ParseInt(operand, 10, 64)
+				if err != nil || v < 0 {
+					return nil, fmt.Errorf("tinyvm: line %d: bad operand %q", lineNum, operand)
+				}
+				op.pickVal = v
+			case "jmp", "jz", "jnz", "call":
+				op.label = operand
+				op.isJump = true
+			}
+		}
+
+		instrs = append(instrs, op)
+
+		for _, pl := range pending {
+			labelMap[pl.name] = len(instrs) - 1
+		}
+		pending = nil
+	}
+
+	endIdx := len(instrs)
+	for _, pl := range pending {
+		labelMap[pl.name] = endIdx
+	}
+
+	for i := range instrs {
+		if instrs[i].isJump {
+			addr, ok := labelMap[instrs[i].label]
+			if !ok {
+				return nil, fmt.Errorf("tinyvm: line %d: unknown label %q", instrs[i].line, instrs[i].label)
+			}
+			instrs[i].target = addr
+		}
+	}
+
+	return instrs, nil
+}
+
+func isValidLabel(name string) bool {
+	if len(name) == 0 {
+		return false
+	}
+	for i, c := range name {
+		if i == 0 {
+			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_') {
+				return false
+			}
+		} else {
+			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isMnemonic(s string) bool {
+	switch s {
+	case "push", "pop", "dup", "swap", "over", "rot", "pick",
+		"add", "sub", "mul", "div", "mod", "neg", "cmp",
+		"read", "emit", "jmp", "jz", "jnz", "call", "ret", "halt":
+		return true
+	}
+	return false
+}
+
+func needsOperand(s string) bool {
+	switch s {
+	case "push", "pick", "jmp", "jz", "jnz", "call":
+		return true
+	}
+	return false
+}
+
+func floorDiv(a, b int64) int64 {
+	q := a / b
+	r := a % b
+	if r != 0 && (a < 0) != (b < 0) {
+		q--
+	}
+	return q
+}
+
+func floorMod(a, b int64) int64 {
+	return a - b*floorDiv(a, b)
+}
+
+func execute(instrs []instr, input []int64) ([]int64, error) {
+	stack := make([]int64, 0)
+	output := make([]int64, 0)
+	callStack := make([]int, 0)
+	inputIdx := 0
+	pc := 0
+	steps := 0
+
+	for {
+		if pc >= len(instrs) {
+			break
+		}
+		if steps >= MaxSteps {
+			return output, errors.New("tinyvm: step limit exceeded")
+		}
+
+		inst := &instrs[pc]
+		steps++
+
+		switch inst.mnemonic {
+		case "push":
+			stack = append(stack, inst.pushVal)
+			pc++
+		case "pop":
+			if len(stack) < 1 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			stack = stack[:len(stack)-1]
+			pc++
+		case "dup":
+			if len(stack) < 1 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			stack = append(stack, stack[len(stack)-1])
+			pc++
+		case "swap":
+			if len(stack) < 2 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			stack[len(stack)-1], stack[len(stack)-2] = stack[len(stack)-2], stack[len(stack)-1]
+			pc++
+		case "over":
+			if len(stack) < 2 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			stack = append(stack, stack[len(stack)-2])
+			pc++
+		case "rot":
+			if len(stack) < 3 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			n := len(stack)
+			a, b, c := stack[n-3], stack[n-2], stack[n-1]
+			stack[n-3], stack[n-2], stack[n-1] = b, c, a
+			pc++
+		case "pick":
+			if int64(len(stack)) <= inst.pickVal {
+				return output, fmt.Errorf("tinyvm: line %d: pick out of range", inst.line)
+			}
+			stack = append(stack, stack[len(stack)-1-int(inst.pickVal)])
+			pc++
+		case "add", "sub", "mul", "div", "mod", "cmp":
+			if len(stack) < 2 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			a := stack[len(stack)-2]
+			b := stack[len(stack)-1]
+			stack = stack[:len(stack)-2]
+			switch inst.mnemonic {
+			case "add":
+				stack = append(stack, a+b)
+			case "sub":
+				stack = append(stack, a-b)
+			case "mul":
+				stack = append(stack, a*b)
+			case "div":
+				if b == 0 {
+					return output, fmt.Errorf("tinyvm: line %d: division by zero", inst.line)
+				}
+				stack = append(stack, floorDiv(a, b))
+			case "mod":
+				if b == 0 {
+					return output, fmt.Errorf("tinyvm: line %d: division by zero", inst.line)
+				}
+				stack = append(stack, floorMod(a, b))
+			case "cmp":
+				if a < b {
+					stack = append(stack, -1)
+				} else if a == b {
+					stack = append(stack, 0)
+				} else {
+					stack = append(stack, 1)
+				}
+			}
+			pc++
+		case "neg":
+			if len(stack) < 1 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			stack[len(stack)-1] = -stack[len(stack)-1]
+			pc++
+		case "read":
+			if inputIdx >= len(input) {
+				return output, fmt.Errorf("tinyvm: line %d: input exhausted", inst.line)
+			}
+			stack = append(stack, input[inputIdx])
+			inputIdx++
+			pc++
+		case "emit":
+			if len(stack) < 1 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			output = append(output, stack[len(stack)-1])
+			stack = stack[:len(stack)-1]
+			pc++
+		case "jmp":
+			pc = inst.target
+		case "jz", "jnz":
+			if len(stack) < 1 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			val := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if (inst.mnemonic == "jz" && val == 0) || (inst.mnemonic == "jnz" && val != 0) {
+				pc = inst.target
+			} else {
+				pc++
+			}
+		case "call":
+			if len(callStack) >= MaxCallDepth {
+				return output, fmt.Errorf("tinyvm: line %d: call depth exceeded", inst.line)
+			}
+			callStack = append(callStack, pc+1)
+			pc = inst.target
+		case "ret":
+			if len(callStack) == 0 {
+				return output, fmt.Errorf("tinyvm: line %d: return with empty call stack", inst.line)
+			}
+			pc = callStack[len(callStack)-1]
+			callStack = callStack[:len(callStack)-1]
+		case "halt":
+			return output, nil
+		}
+	}
+
+	return output, nil
+}
+[?2004hroot@ab2e929ed875:/app# grep -n 'floorDiv\|floorMod' /app/tinyvm.go
+[?2004l179:func floorDiv(a, b int64) int64 {
+188:func floorMod(a, b int64) int64 {
+189:	return a - b*floorDiv(a, b)
+271:				stack = append(stack, floorDiv(a, b))
+276:				stack = append(stack, floorMod(a, b))
+[?2004hroot@ab2e929ed875:/app# tail -50 /app/tinyvm.go
+[?2004l				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			stack[len(stack)-1] = -stack[len(stack)-1]
+			pc++
+		case "read":
+			if inputIdx >= len(input) {
+				return output, fmt.Errorf("tinyvm: line %d: input exhausted", inst.line)
+			}
+			stack = append(stack, input[inputIdx])
+			inputIdx++
+			pc++
+		case "emit":
+			if len(stack) < 1 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			output = append(output, stack[len(stack)-1])
+			stack = stack[:len(stack)-1]
+			pc++
+		case "jmp":
+			pc = inst.target
+		case "jz", "jnz":
+			if len(stack) < 1 {
+				return output, fmt.Errorf("tinyvm: line %d: stack underflow", inst.line)
+			}
+			val := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if (inst.mnemonic == "jz" && val == 0) || (inst.mnemonic == "jnz" && val != 0) {
+				pc = inst.target
+			} else {
+				pc++
+			}
+		case "call":
+			if len(callStack) >= MaxCallDepth {
+				return output, fmt.Errorf("tinyvm: line %d: call depth exceeded", inst.line)
+			}
+			callStack = append(callStack, pc+1)
+			pc = inst.target
+		case "ret":
+			if len(callStack) == 0 {
+				return output, fmt.Errorf("tinyvm: line %d: return with empty call stack", inst.line)
+			}
+			pc = callStack[len(callStack)-1]
+			callStack = callStack[:len(callStack)-1]
+		case "halt":
+			return output, nil
+		}
+	}
+
+	return output, nil
+}
+[?2004hroot@ab2e929ed875:/app# sed -n '175,195p' /app/tinyvm.go
+[?2004l	}
+	return false
+}
+
+func floorDiv(a, b int64) int64 {
+	q := a / b
+	r := a % b
+	if r != 0 && (a < 0) != (b < 0) {
+		q--
+	}
+	return q
+}
+
+func floorMod(a, b int64) int64 {
+	return a - b*floorDiv(a, b)
+}
+
+func execute(instrs []instr, input []int64) ([]int64, error) {
+	stack := make([]int64, 0)
+	output := make([]int64, 0)
+	callStack := make([]int, 0)
+[?2004hroot@ab2e929ed875:/app# sed -n '1,10p' /app/tinyvm.go
+[?2004lpackage tinyvm
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+const MaxSteps = 1_000_000
+[?2004hroot@ab2e929ed875:/app# cat > /app/tinyvm_test.go << 'EOF'
+[?2004l[?2004h> package tinyvm
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> "math"
+[?2004l[?2004h> "testing"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestDivMinInt64(t *testing.T) {
+[?2004l[?2004h> src := `push ` + itoa(math.MinInt64) + `
+[?2004l[?2004h> push -1
+[?2004l[?2004h> div
+[?2004l[?2004h> emit
+[?2004l[?2004h> halt`
+[?2004l[?2004h> out, err := Run(src, nil)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+go.mod     tinyvm.go  
+> t.Fatalf("unexpected error: %v", err)
+[?2004l[?2004h> }
+[?2004l[?2004h> // MinInt64 / -1 wraps to MinInt64
+[?2004l[?2004h> if out[0] != math.MinInt64 {
+[?2004l[?2004h> 
+go.mod     tinyvm.go  
+> t.Fatalf("expected MinInt64, got %d", out[0])
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestModMinInt64(t *testing.T) {
+[?2004l[?2004h> src := `push ` + itoa(math.MinInt64) + `
+[?2004l[?2004h> push -1
+[?2004l[?2004h> mod
+[?2004l[?2004h> emit
+[?2004l[?2004h> halt`
+[?2004l[?2004h> out, err := Run(src, nil)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+go.mod     tinyvm.go  
+> t.Fatalf("unexpected error: %v", err)
+[?2004l[?2004h> }
+[?2004l[?2004h> // MinInt64 mod -1 wraps to 0
+[?2004l[?2004h> if out[0] != 0 {
+[?2004l[?2004h> 
+go.mod     tinyvm.go  
+> t.Fatalf("expected 0, got %d", out[0])
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func itoa(v int64) string {
+[?2004l[?2004h> return fmtSprint(v)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func fmtSprint(v int64) string {
+[?2004l[?2004h> b := []byte{}
+[?2004l[?2004h> if v == math.MinInt64 {
+[?2004l[?2004h> 
+go.mod     tinyvm.go  
+> return "-9223372036854775808"
+[?2004l[?2004h> }
+[?2004l[?2004h> neg := v < 0
+[?2004l[?2004h> if neg {
+[?2004l[?2004h> 
+go.mod     tinyvm.go  
+> v = -v
+[?2004l[?2004h> }
+[?2004l[?2004h> tmp := make([]byte, 0, 20)
+[?2004l[?2004h> for v > 0 {
+[?2004l[?2004h> 
+go.mod     tinyvm.go  
+> tmp = append([]byte{byte('0' + v%10)}, tmp...)
+[?2004l[?2004h> 
+go.mod     tinyvm.go  
+> v /= 10
+[?2004l[?2004h> }
+[?2004l[?2004h> if neg {
+[?2004l[?2004h> 
+go.mod     tinyvm.go  
+> b = append(b, '-')
+[?2004l[?2004h> }
+[?2004l[?2004h> b = append(b, tmp...)
+[?2004l[?2004h> return string(b)
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@ab2e929ed875:/app# cd /app && go test -run TestDivMinInt64 -v 2>&1 | head -30
+[?2004lbash: go: command not found
+[?2004hroot@ab2e929ed875:/app# which go 2>/dev/null || find / -name 'go' -type f 2>/dev/null | head -5
+[?2004l/usr/local/go/bin/go
+[?2004hroot@ab2e929ed875:/app# ls /usr/local/go/bin/ 2>/dev/null || ls /usr/lib/go*/bin/ 2>/dev/null || ls /opt/go/bin/ 2>/dev/null
+[?2004lgo  gofmt
+[?2004hroot@ab2e929ed875:/app# export PATH=$PATH:/usr/local/go/bin && go test -run TestDivMinInt64 -v 2>&1 | head -30
+[?2004l=== RUN   TestDivMinInt64
+--- PASS: TestDivMinInt64 (0.00s)
+PASS
+ok  	tinyvm	0.001s
+[?2004hroot@ab2e929ed875:/app# go version
+[?2004lgo version go1.27.3 linux/amd64
+[?2004hroot@ab2e929ed875:/app# cat > /tmp/direct_test.go << 'EOF'
+[?2004l[?2004h> package main
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> "fmt"
+[?2004l[?2004h> "math"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func main() {
+[?2004l[?2004h> a := math.MinInt64
+[?2004l[?2004h> b := int64(-1)
+[?2004l[?2004h> defer func() {
+[?2004l[?2004h> 
+go.mod          tinyvm.go       tinyvm_test.go  
+> if r := recover(); r != nil {
+[?2004l[?2004h> 
+go.mod          tinyvm.go       tinyvm_test.go  
+> 
+go.mod          tinyvm.go       tinyvm_test.go  
+> fmt.Printf("PANIC: %v\n", r)
+[?2004l[?2004h> 
+go.mod          tinyvm.go       tinyvm_test.go  
+> }
+[?2004l[?2004h> }()
+[?2004l[?2004h> q := a / b
+[?2004l[?2004h> r := a % b
+[?2004l[?2004h> fmt.Printf("q=%d r=%d\n", q, r)
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@ab2e929ed875:/app# cd /tmp && go run direct_test.go
+[?2004lgo: cannot run *_test.go files (direct_test.go)
+[?2004hroot@ab2e929ed875:/tmp# cd /tmp && mv direct_test.go direct.go && go run direct.go
+[?2004l# command-line-arguments
+./direct.go:16:6: invalid operation: a / b (mismatched types int and int64)
+./direct.go:17:6: invalid operation: a % b (mismatched types int and int64)
+[?2004hroot@ab2e929ed875:/tmp# cat > /tmp/direct2.go << 'EOF'
+[?2004l[?2004h> package main
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> "fmt"
+[?2004l[?2004h> "math"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func main() {
+[?2004l[?2004h> a := math.MinInt64
+[?2004l[?2004h> b := int64(-1)
+[?2004l[?2004h> q := a / b
+[?2004l[?2004h> r := a % b
+[?2004l[?2004h> fmt.Printf("q=%d r=%d\n", q, r)
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@ab2e929ed875:/tmp# cd /tmp && go run direct2.go
+[?2004l# command-line-arguments
+./direct2.go:11:6: invalid operation: a / b (mismatched types int and int64)
+./direct2.go:12:6: invalid operation: a % b (mismatched types int and int64)
+[?2004hroot@ab2e929ed875:/tmp# cat -A /tmp/direct2.go
+[?2004lpackage main$
+$
+import ($
+"fmt"$
+"math"$
+)$
+$
+func main() {$
+a := math.MinInt64$
+b := int64(-1)$
+q := a / b$
+r := a % b$
+fmt.Printf("q=%d r=%d\n", q, r)$
+}$
+[?2004hroot@ab2e929ed875:/tmp# cat > /tmp/direct3.go << 'GOEOF'
+[?2004l[?2004h> package main
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> "fmt"
+[?2004l[?2004h> "math"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func main() {
+[?2004l[?2004h> var a int64 = math.MinInt64
+[?2004l[?2004h> var b int64 = -1
+[?2004l[?2004h> q := a / b
+[?2004l[?2004h> r := a % b
+[?2004l[?2004h> fmt.Printf("q=%d r=%d\n", q, r)
+[?2004l[?2004h> }
+[?2004l[?2004h> GOEOF
+[?2004l[?2004hroot@ab2e929ed875:/tmp# cd /tmp && go run direct3.go
+[?2004lq=-9223372036854775808 r=0
+[?2004hroot@ab2e929ed875:/tmp# cd /app && export PATH=$PATH:/usr/local/go/bin && go test -v 2>&1
+[?2004l=== RUN   TestDivMinInt64
+--- PASS: TestDivMinInt64 (0.00s)
+=== RUN   TestModMinInt64
+--- PASS: TestModMinInt64 (0.00s)
+PASS
+ok  	tinyvm	0.001s
+[?2004hroot@ab2e929ed875:/app# rm /app/tinyvm_test.go
+[?2004l[?2004hroot@ab2e929ed875:/app# rm -f /tmp/direct.go /tmp/direct2.go /tmp/direct3.go
+[?2004l[?2004hroot@ab2e929ed875:/app# ls -la /app/
+[?2004ltotal 20
+drwxr-xr-x 1 root root 4096 Nov  1 23:33 .
+drwxr-xr-x 1 root root 4096 Nov  1 23:30 ..
+-rw-r--r-- 1 1001 1001   23 Nov  1 23:21 go.mod
+-rw-rw-r-- 1 1001 1001 7977 Nov  1 23:21 tinyvm.go
+[?2004hroot@ab2e929ed875:/app# 

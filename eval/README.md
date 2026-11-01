@@ -5,7 +5,7 @@ This folder holds what you need to read, repeat or challenge the coding and qual
 | Path | What it is | Copied from |
 |---|---|---|
 | [results/swe-round1/](results/swe-round1/) | Both DeepSeek SWE-20 runs, their patch reviews and the gold patches | `local-llm-eval/eval/results/swe-round1/` |
-| [results/custom-go/](results/custom-go/) | DeepSeek runs on the custom Go tasks, with reviews and rebuilt code | `local-llm-eval/eval/results/custom-go/` |
+| [results/custom-go/](results/custom-go/) | DeepSeek runs on the custom Go tasks, with reviews and rebuilt code, and the [agent team test](results/custom-go/team-qwen-deepseek-r1/REPORT.md) | Written here |
 | [custom-tasks/go/](custom-tasks/go/README.md) | The 12 Go tasks, including hidden tests and reference solutions | `local-llm-eval/eval/custom-tasks/go/` |
 | [harness/HANDOFF.md](harness/HANDOFF.md) | How the VM and harnesses work, with known gotchas | `local-llm-eval/eval/HANDOFF.md` |
 | [harness/PINS.md](harness/PINS.md) | Pinned images, tools and datasets | `local-llm-eval/eval/PINS.md` |

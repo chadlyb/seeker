@@ -1,0 +1,4418 @@
+[?2004hroot@9964b7c811dc:/app# find /app -type f -name '*.go' | sort
+[?2004l/app/cmd/rowql/main.go
+/app/eval.go
+/app/lexer.go
+/app/parser.go
+/app/rowql.go
+[?2004hroot@9964b7c811dc:/app# cat /app/go.mod
+[?2004lmodule rowql
+
+go 1.25
+[?2004hroot@9964b7c811dc:/app# cat /app/parser.go
+[?2004lpackage rowql
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// AST types for expressions
+type Expr interface{}
+
+type OrExpr struct{ Left, Right Expr }
+type AndExpr struct{ Left, Right Expr }
+type NotExpr struct{ Operand Expr }
+type CompareExpr struct{ Op string; Left, Right Expr }
+type ArithExpr struct{ Op string; Left, Right Expr }
+type UnaryMinusExpr struct{ Operand Expr }
+type NumberLit struct{ Val float64 }
+type StringLit struct{ Val string }
+type BoolLit struct{ Val bool }
+type NullLit struct{}
+type ColRef struct{ Name string }
+
+// AST types for stages
+type Stage interface{}
+
+type FromStage struct{ TableName string }
+type WhereStage struct{ Expr Expr }
+type KeepStage struct{ Columns []string }
+type DropStage struct{ Columns []string }
+type DeriveItem struct{ Name string; Expr Expr }
+type DeriveStage struct{ Items []DeriveItem }
+type SortKey struct{ Column string; Desc bool }
+type SortStage struct{ Keys []SortKey }
+type TakeStage struct{ N int }
+type SkipStage struct{ N int }
+type AggItem struct{ Name, Func string; Expr Expr }
+type GroupStage struct{ GroupCols []string; Aggs []AggItem }
+
+type parser struct {
+	tokens []Token
+	pos    int
+}
+
+func (p *parser) peek() Token {
+	if p.pos >= len(p.tokens) {
+		return Token{Type: TokEOF}
+	}
+	return p.tokens[p.pos]
+}
+
+func (p *parser) next() Token {
+	t := p.peek()
+	p.pos++
+	return t
+}
+
+func (p *parser) expect(t TokenType) error {
+	tok := p.next()
+	if tok.Type != t {
+		return fmt.Errorf("%w: expected token %d got %d", ErrSyntax, t, tok.Type)
+	}
+	return nil
+}
+
+func (p *parser) parseName() (string, error) {
+	tok := p.peek()
+	if tok.Type == TokIdent {
+		p.next()
+		return tok.Value, nil
+	}
+	if tok.Type == TokBracketName {
+		p.next()
+		return tok.Value, nil
+	}
+	return "", fmt.Errorf("%w: expected name, got token type %d", ErrSyntax, tok.Type)
+}
+
+func parseQuery(tokens []Token) ([]Stage, error) {
+	p := &parser{tokens: tokens}
+	if p.peek().Type == TokEOF {
+		return nil, fmt.Errorf("%w: empty query", ErrSyntax)
+	}
+	// First stage must be 'from'
+	if p.peek().Type != TokFrom {
+		return nil, fmt.Errorf("%w: first stage must be from", ErrSyntax)
+	}
+	p.next() // consume 'from'
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	stages := []Stage{&FromStage{TableName: name}}
+
+	for p.peek().Type == TokPipe {
+		p.next() // consume '|'
+		s, err := p.parseSubsequentStage()
+		if err != nil {
+			return nil, err
+		}
+		stages = append(stages, s)
+	}
+
+	if p.peek().Type != TokEOF {
+		return nil, fmt.Errorf("%w: trailing tokens after stage", ErrSyntax)
+	}
+
+	return stages, nil
+}
+
+func (p *parser) parseSubsequentStage() (Stage, error) {
+	switch p.peek().Type {
+	case TokFrom:
+		return nil, fmt.Errorf("%w: from cannot appear again", ErrSyntax)
+	case TokWhere:
+		return p.parseWhere()
+	case TokKeep:
+		return p.parseKeep()
+	case TokDrop:
+		return p.parseDrop()
+	case TokDerive:
+		return p.parseDerive()
+	case TokSort:
+		return p.parseSort()
+	case TokTake:
+		return p.parseTake()
+	case TokSkip:
+		return p.parseSkip()
+	case TokGroup:
+		return p.parseGroup()
+	default:
+		return nil, fmt.Errorf("%w: unknown stage keyword", ErrSyntax)
+	}
+}
+
+func (p *parser) parseWhere() (Stage, error) {
+	p.next() // consume 'where'
+	expr, err := p.parseExpr()
+	if err != nil {
+		return nil, err
+	}
+	return &WhereStage{Expr: expr}, nil
+}
+
+func (p *parser) parseKeep() (Stage, error) {
+	p.next() // consume 'keep'
+	cols := []string{}
+	seen := map[string]bool{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	if seen[name] {
+		return nil, fmt.Errorf("%w: duplicate column %q in keep list", ErrSyntax, name)
+	}
+	seen[name] = true
+	cols = append(cols, name)
+	for p.peek().Type == TokComma {
+		p.next()
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		if seen[name] {
+			return nil, fmt.Errorf("%w: duplicate column %q in keep list", ErrSyntax, name)
+		}
+		seen[name] = true
+		cols = append(cols, name)
+	}
+	return &KeepStage{Columns: cols}, nil
+}
+
+func (p *parser) parseDrop() (Stage, error) {
+	p.next() // consume 'drop'
+	cols := []string{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	cols = append(cols, name)
+	for p.peek().Type == TokComma {
+		p.next()
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		cols = append(cols, name)
+	}
+	return &DropStage{Columns: cols}, nil
+}
+
+func (p *parser) parseDerive() (Stage, error) {
+	p.next() // consume 'derive'
+	items := []DeriveItem{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.expect(TokEq); err != nil {
+		return nil, err
+	}
+	expr, err := p.parseExpr()
+	if err != nil {
+		return nil, err
+	}
+	items = append(items, DeriveItem{Name: name, Expr: expr})
+	for p.peek().Type == TokComma {
+		p.next()
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		if err := p.expect(TokEq); err != nil {
+			return nil, err
+		}
+		expr, err := p.parseExpr()
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, DeriveItem{Name: name, Expr: expr})
+	}
+	return &DeriveStage{Items: items}, nil
+}
+
+func (p *parser) parseSort() (Stage, error) {
+	p.next() // consume 'sort'
+	keys := []SortKey{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	desc := false
+	t := p.peek()
+	if t.Type == TokAsc {
+		p.next()
+	} else if t.Type == TokDesc {
+		p.next()
+		desc = true
+	}
+	keys = append(keys, SortKey{Column: name, Desc: desc})
+	for p.peek().Type == TokComma {
+		p.next()
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		desc := false
+		t := p.peek()
+		if t.Type == TokAsc {
+			p.next()
+		} else if t.Type == TokDesc {
+			p.next()
+			desc = true
+		}
+		keys = append(keys, SortKey{Column: name, Desc: desc})
+	}
+	return &SortStage{Keys: keys}, nil
+}
+
+func (p *parser) parseTake() (Stage, error) {
+	p.next() // consume 'take'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.Atoi(t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	p.next()
+	return &TakeStage{N: n}, nil
+}
+
+func (p *parser) parseSkip() (Stage, error) {
+	p.next() // consume 'skip'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.Atoi(t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	p.next()
+	return &SkipStage{N: n}, nil
+}
+
+func (p *parser) parseGroup() (Stage, error) {
+	p.next() // consume 'group'
+	groupCols := []string{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	groupCols = append(groupCols, name)
+	for p.peek().Type == TokComma {
+		p.next()
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		groupCols = append(groupCols, name)
+	}
+	if err := p.expect(TokAgg); err != nil {
+		return nil, err
+	}
+	ags := []AggItem{}
+	for {
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		if err := p.expect(TokEq); err != nil {
+			return nil, err
+		}
+		agg, err := p.parseAgg()
+		if err != nil {
+			return nil, err
+		}
+		agg.Name = name
+		ags = append(ags, agg)
+		if p.peek().Type == TokComma {
+			p.next()
+		} else {
+			break
+		}
+	}
+	return &GroupStage{GroupCols: groupCols, Aggs: ags}, nil
+}
+
+func (p *parser) parseAgg() (AggItem, error) {
+	t := p.peek()
+	switch t.Type {
+	case TokCount:
+		p.next()
+		if err := p.expect(TokLParen); err != nil {
+			return AggItem{}, err
+		}
+		if p.peek().Type == TokRParen {
+			p.next()
+			return AggItem{Func: "count"}, nil
+		}
+		expr, err := p.parseExpr()
+		if err != nil {
+			return AggItem{}, err
+		}
+		if err := p.expect(TokRParen); err != nil {
+			return AggItem{}, err
+		}
+		return AggItem{Func: "count", Expr: expr}, nil
+	case TokSum, TokAvg, TokMin, TokMax:
+		p.next()
+		if err := p.expect(TokLParen); err != nil {
+			return AggItem{}, err
+		}
+		expr, err := p.parseExpr()
+		if err != nil {
+			return AggItem{}, err
+		}
+		if err := p.expect(TokRParen); err != nil {
+			return AggItem{}, err
+		}
+		fn := ""
+		switch t.Type {
+		case TokSum:
+			fn = "sum"
+		case TokAvg:
+			fn = "avg"
+		case TokMin:
+			fn = "min"
+		case TokMax:
+			fn = "max"
+		}
+		return AggItem{Func: fn, Expr: expr}, nil
+	default:
+		return AggItem{}, fmt.Errorf("%w: unknown aggregate function", ErrSyntax)
+	}
+}
+
+// Expression parsing (precedence from low to high):
+// 1. or
+// 2. and
+// 3. not (prefix)
+// 4. comparison: = != < <= > >= ~
+// 5. + -
+// 6. * / %
+// 7. unary -
+// 8. primary
+
+func (p *parser) parseExpr() (Expr, error) {
+	return p.parseOr()
+}
+
+func (p *parser) parseOr() (Expr, error) {
+	left, err := p.parseAnd()
+	if err != nil {
+		return nil, err
+	}
+	for p.peek().Type == TokOr {
+		p.next()
+		right, err := p.parseAnd()
+		if err != nil {
+			return nil, err
+		}
+		left = &OrExpr{Left: left, Right: right}
+	}
+	return left, nil
+}
+
+func (p *parser) parseAnd() (Expr, error) {
+	left, err := p.parseNot()
+	if err != nil {
+		return nil, err
+	}
+	for p.peek().Type == TokAnd {
+		p.next()
+		right, err := p.parseNot()
+		if err != nil {
+			return nil, err
+		}
+		left = &AndExpr{Left: left, Right: right}
+	}
+	return left, nil
+}
+
+func (p *parser) parseNot() (Expr, error) {
+	if p.peek().Type == TokNot {
+		p.next()
+		operand, err := p.parseNot()
+		if err != nil {
+			return nil, err
+		}
+		return &NotExpr{Operand: operand}, nil
+	}
+	return p.parseComparison()
+}
+
+func (p *parser) parseComparison() (Expr, error) {
+	left, err := p.parseAddSub()
+	if err != nil {
+		return nil, err
+	}
+	t := p.peek()
+	switch t.Type {
+	case TokEq, TokNeq, TokLt, TokLe, TokGt, TokGe, TokTilde:
+		p.next()
+		right, err := p.parseAddSub()
+		if err != nil {
+			return nil, err
+		}
+		op := ""
+		switch t.Type {
+		case TokEq:
+			op = "="
+		case TokNeq:
+			op = "!="
+		case TokLt:
+			op = "<"
+		case TokLe:
+			op = "<="
+		case TokGt:
+			op = ">"
+		case TokGe:
+			op = ">="
+		case TokTilde:
+			op = "~"
+		}
+		return &CompareExpr{Op: op, Left: left, Right: right}, nil
+	}
+	return left, nil
+}
+
+func (p *parser) parseAddSub() (Expr, error) {
+	left, err := p.parseMulDiv()
+	if err != nil {
+		return nil, err
+	}
+	for {
+		t := p.peek()
+		if t.Type == TokPlus || t.Type == TokMinus {
+			p.next()
+			right, err := p.parseMulDiv()
+			if err != nil {
+				return nil, err
+			}
+			op := "+"
+			if t.Type == TokMinus {
+				op = "-"
+			}
+			left = &ArithExpr{Op: op, Left: left, Right: right}
+		} else {
+			break
+		}
+	}
+	return left, nil
+}
+
+func (p *parser) parseMulDiv() (Expr, error) {
+	left, err := p.parseUnary()
+	if err != nil {
+		return nil, err
+	}
+	for {
+		t := p.peek()
+		if t.Type == TokStar || t.Type == TokSlash || t.Type == TokPercent {
+			p.next()
+			right, err := p.parseUnary()
+			if err != nil {
+				return nil, err
+			}
+			op := ""
+			switch t.Type {
+			case TokStar:
+				op = "*"
+			case TokSlash:
+				op = "/"
+			case TokPercent:
+				op = "%"
+			}
+			left = &ArithExpr{Op: op, Left: left, Right: right}
+		} else {
+			break
+		}
+	}
+	return left, nil
+}
+
+func (p *parser) parseUnary() (Expr, error) {
+	if p.peek().Type == TokMinus {
+		p.next()
+		operand, err := p.parseUnary()
+		if err != nil {
+			return nil, err
+		}
+		return &UnaryMinusExpr{Operand: operand}, nil
+	}
+	return p.parsePrimary()
+}
+
+func (p *parser) parsePrimary() (Expr, error) {
+	t := p.peek()
+	switch t.Type {
+	case TokNumber:
+		p.next()
+		f, err := strconv.ParseFloat(t.Value, 64)
+		if err != nil {
+			return nil, fmt.Errorf("%w: bad number literal", ErrSyntax)
+		}
+		return &NumberLit{Val: f}, nil
+	case TokString:
+		p.next()
+		return &StringLit{Val: t.Value}, nil
+	case TokTrue:
+		p.next()
+		return &BoolLit{Val: true}, nil
+	case TokFalse:
+		p.next()
+		return &BoolLit{Val: false}, nil
+	case TokNull:
+		p.next()
+		return &NullLit{}, nil
+	case TokIdent:
+		p.next()
+		return &ColRef{Name: t.Value}, nil
+	case TokBracketName:
+		p.next()
+		return &ColRef{Name: t.Value}, nil
+	case TokLParen:
+		p.next()
+		expr, err := p.parseExpr()
+		if err != nil {
+			return nil, err
+		}
+		if err := p.expect(TokRParen); err != nil {
+			return nil, err
+		}
+		return expr, nil
+	default:
+		return nil, fmt.Errorf("%w: unexpected token in expression", ErrSyntax)
+	}
+}
+[?2004hroot@9964b7c811dc:/app# grep -n 'parseTake\|parseSkip\|Atoi\|ParseInt\|ParseFloat' /app/parser.go
+[?2004l126:		return p.parseTake()
+128:		return p.parseSkip()
+260:func (p *parser) parseTake() (Stage, error) {
+269:	n, err := strconv.Atoi(t.Value)
+277:func (p *parser) parseSkip() (Stage, error) {
+286:	n, err := strconv.Atoi(t.Value)
+551:		f, err := strconv.ParseFloat(t.Value, 64)
+[?2004hroot@9964b7c811dc:/app# sed -n '100,180p' /app/parser.go
+[?2004l		}
+		stages = append(stages, s)
+	}
+
+	if p.peek().Type != TokEOF {
+		return nil, fmt.Errorf("%w: trailing tokens after stage", ErrSyntax)
+	}
+
+	return stages, nil
+}
+
+func (p *parser) parseSubsequentStage() (Stage, error) {
+	switch p.peek().Type {
+	case TokFrom:
+		return nil, fmt.Errorf("%w: from cannot appear again", ErrSyntax)
+	case TokWhere:
+		return p.parseWhere()
+	case TokKeep:
+		return p.parseKeep()
+	case TokDrop:
+		return p.parseDrop()
+	case TokDerive:
+		return p.parseDerive()
+	case TokSort:
+		return p.parseSort()
+	case TokTake:
+		return p.parseTake()
+	case TokSkip:
+		return p.parseSkip()
+	case TokGroup:
+		return p.parseGroup()
+	default:
+		return nil, fmt.Errorf("%w: unknown stage keyword", ErrSyntax)
+	}
+}
+
+func (p *parser) parseWhere() (Stage, error) {
+	p.next() // consume 'where'
+	expr, err := p.parseExpr()
+	if err != nil {
+		return nil, err
+	}
+	return &WhereStage{Expr: expr}, nil
+}
+
+func (p *parser) parseKeep() (Stage, error) {
+	p.next() // consume 'keep'
+	cols := []string{}
+	seen := map[string]bool{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	if seen[name] {
+		return nil, fmt.Errorf("%w: duplicate column %q in keep list", ErrSyntax, name)
+	}
+	seen[name] = true
+	cols = append(cols, name)
+	for p.peek().Type == TokComma {
+		p.next()
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		if seen[name] {
+			return nil, fmt.Errorf("%w: duplicate column %q in keep list", ErrSyntax, name)
+		}
+		seen[name] = true
+		cols = append(cols, name)
+	}
+	return &KeepStage{Columns: cols}, nil
+}
+
+func (p *parser) parseDrop() (Stage, error) {
+	p.next() // consume 'drop'
+	cols := []string{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	cols = append(cols, name)
+[?2004hroot@9964b7c811dc:/app# cat /app/eval.go
+[?2004lpackage rowql
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+)
+
+func executeStages(stages []Stage, tables map[string]*Table) (*Table, error) {
+	var wt *workTable
+
+	for i, stage := range stages {
+		switch s := stage.(type) {
+		case *FromStage:
+			if i != 0 {
+				return nil, fmt.Errorf("%w: from cannot appear again", ErrSyntax)
+			}
+			tbl, ok := tables[s.TableName]
+			if !ok {
+				return nil, fmt.Errorf("%w: %q", ErrUnknownTable, s.TableName)
+			}
+			wt = &workTable{
+				Columns: make([]string, len(tbl.Columns)),
+				Rows:    make([][]Value, len(tbl.Rows)),
+			}
+			copy(wt.Columns, tbl.Columns)
+			for r, row := range tbl.Rows {
+				wr := make([]Value, len(row))
+				for c, cell := range row {
+					wr[c] = parseCSVCell(cell)
+				}
+				wt.Rows[r] = wr
+			}
+			if wt.Columns == nil {
+				wt.Columns = []string{}
+			}
+			if wt.Rows == nil {
+				wt.Rows = [][]Value{}
+			}
+
+		case *WhereStage:
+			if err := checkExprCols(s.Expr, wt.Columns); err != nil {
+				return nil, err
+			}
+			var newRows [][]Value
+			for _, row := range wt.Rows {
+				v, err := evalExpr(s.Expr, row, wt.Columns)
+				if err != nil {
+					return nil, err
+				}
+				if v.Kind != VKBool && v.Kind != VKNull {
+					return nil, ErrType
+				}
+				if v.Kind == VKBool && v.B {
+					newRows = append(newRows, row)
+				}
+			}
+			wt.Rows = newRows
+			if wt.Rows == nil {
+				wt.Rows = [][]Value{}
+			}
+
+		case *KeepStage:
+			for _, col := range s.Columns {
+				if !hasCol(wt.Columns, col) {
+					return nil, fmt.Errorf("%w: %q", ErrUnknownColumn, col)
+				}
+			}
+			var newRows [][]Value
+			for _, row := range wt.Rows {
+				var nr []Value
+				for _, col := range s.Columns {
+					idx := findCol(wt.Columns, col)
+					nr = append(nr, row[idx])
+				}
+				newRows = append(newRows, nr)
+			}
+			wt.Columns = make([]string, len(s.Columns))
+			copy(wt.Columns, s.Columns)
+			wt.Rows = newRows
+
+		case *DropStage:
+			dropSet := map[string]bool{}
+			for _, col := range s.Columns {
+				if !hasCol(wt.Columns, col) {
+					return nil, fmt.Errorf("%w: %q", ErrUnknownColumn, col)
+				}
+				dropSet[col] = true
+			}
+			var newCols []string
+			var keepIdx []int
+			for i, col := range wt.Columns {
+				if !dropSet[col] {
+					newCols = append(newCols, col)
+					keepIdx = append(keepIdx, i)
+				}
+			}
+			var newRows [][]Value
+			for _, row := range wt.Rows {
+				var nr []Value
+				for _, idx := range keepIdx {
+					nr = append(nr, row[idx])
+				}
+				newRows = append(newRows, nr)
+			}
+			wt.Columns = newCols
+			wt.Rows = newRows
+
+		case *DeriveStage:
+			for _, item := range s.Items {
+				if err := checkExprCols(item.Expr, wt.Columns); err != nil {
+					return nil, err
+				}
+				vals := make([]Value, len(wt.Rows))
+				for i, row := range wt.Rows {
+					v, err := evalExpr(item.Expr, row, wt.Columns)
+					if err != nil {
+						return nil, err
+					}
+					vals[i] = v
+				}
+				if idx := findCol(wt.Columns, item.Name); idx >= 0 {
+					for i, row := range wt.Rows {
+						row[idx] = vals[i]
+					}
+				} else {
+					wt.Columns = append(wt.Columns, item.Name)
+					for i := range wt.Rows {
+						wt.Rows[i] = append(wt.Rows[i], vals[i])
+					}
+				}
+			}
+
+		case *SortStage:
+			for _, key := range s.Keys {
+				if !hasCol(wt.Columns, key.Column) {
+					return nil, fmt.Errorf("%w: %q", ErrUnknownColumn, key.Column)
+				}
+			}
+			idx := make([]int, len(wt.Rows))
+			for i := range idx {
+				idx[i] = i
+			}
+			keyIdxes := make([]int, len(s.Keys))
+			for i, key := range s.Keys {
+				keyIdxes[i] = findCol(wt.Columns, key.Column)
+			}
+			sort.SliceStable(idx, func(a, b int) bool {
+				for k := range s.Keys {
+					va := wt.Rows[idx[a]][keyIdxes[k]]
+					vb := wt.Rows[idx[b]][keyIdxes[k]]
+					cmp := compareValues(va, vb)
+					if cmp == 0 {
+						continue
+					}
+					if s.Keys[k].Desc {
+						return cmp > 0
+					}
+					return cmp < 0
+				}
+				return false
+			})
+			newRows := make([][]Value, len(wt.Rows))
+			for i, r := range idx {
+				newRows[i] = wt.Rows[r]
+			}
+			wt.Rows = newRows
+
+		case *TakeStage:
+			if s.N < len(wt.Rows) {
+				wt.Rows = wt.Rows[:s.N]
+			}
+
+		case *SkipStage:
+			if s.N < len(wt.Rows) {
+				wt.Rows = wt.Rows[s.N:]
+			} else {
+				wt.Rows = [][]Value{}
+			}
+
+		case *GroupStage:
+			for _, col := range s.GroupCols {
+				if !hasCol(wt.Columns, col) {
+					return nil, fmt.Errorf("%w: %q", ErrUnknownColumn, col)
+				}
+			}
+			for _, agg := range s.Aggs {
+				if agg.Expr != nil {
+					if err := checkExprCols(agg.Expr, wt.Columns); err != nil {
+						return nil, err
+					}
+				}
+			}
+			result, err := evalGroup(s, wt)
+			if err != nil {
+				return nil, err
+			}
+			wt = result
+
+		default:
+			return nil, fmt.Errorf("%w: unknown stage type", ErrSyntax)
+		}
+	}
+
+	result := &Table{
+		Columns: make([]string, len(wt.Columns)),
+		Rows:    make([][]string, len(wt.Rows)),
+	}
+	copy(result.Columns, wt.Columns)
+	for r, row := range wt.Rows {
+		result.Rows[r] = make([]string, len(row))
+		for c, v := range row {
+			result.Rows[r][c] = v.Format()
+		}
+	}
+	if result.Columns == nil {
+		result.Columns = []string{}
+	}
+	if result.Rows == nil {
+		result.Rows = [][]string{}
+	}
+	return result, nil
+}
+
+func checkExprCols(expr Expr, cols []string) error {
+	switch e := expr.(type) {
+	case *ColRef:
+		if !hasCol(cols, e.Name) {
+			return fmt.Errorf("%w: %q", ErrUnknownColumn, e.Name)
+		}
+	case *OrExpr:
+		if err := checkExprCols(e.Left, cols); err != nil {
+			return err
+		}
+		return checkExprCols(e.Right, cols)
+	case *AndExpr:
+		if err := checkExprCols(e.Left, cols); err != nil {
+			return err
+		}
+		return checkExprCols(e.Right, cols)
+	case *NotExpr:
+		return checkExprCols(e.Operand, cols)
+	case *CompareExpr:
+		if err := checkExprCols(e.Left, cols); err != nil {
+			return err
+		}
+		return checkExprCols(e.Right, cols)
+	case *ArithExpr:
+		if err := checkExprCols(e.Left, cols); err != nil {
+			return err
+		}
+		return checkExprCols(e.Right, cols)
+	case *UnaryMinusExpr:
+		return checkExprCols(e.Operand, cols)
+	}
+	return nil
+}
+
+func evalExpr(expr Expr, row []Value, cols []string) (Value, error) {
+	switch e := expr.(type) {
+	case *NumberLit:
+		return NumVal(e.Val), nil
+	case *StringLit:
+		return TxtVal(e.Val), nil
+	case *BoolLit:
+		return BoolVal(e.Val), nil
+	case *NullLit:
+		return NullVal(), nil
+	case *ColRef:
+		idx := findCol(cols, e.Name)
+		if idx < 0 {
+			return NullVal(), fmt.Errorf("%w: %q", ErrUnknownColumn, e.Name)
+		}
+		return row[idx], nil
+
+	case *OrExpr:
+		lv, err := evalExpr(e.Left, row, cols)
+		if err != nil {
+			return NullVal(), err
+		}
+		rv, err := evalExpr(e.Right, row, cols)
+		if err != nil {
+			return NullVal(), err
+		}
+		lb, err := toBool(lv)
+		if err != nil {
+			return NullVal(), err
+		}
+		rb, err := toBool(rv)
+		if err != nil {
+			return NullVal(), err
+		}
+		return BoolVal(lb || rb), nil
+
+	case *AndExpr:
+		lv, err := evalExpr(e.Left, row, cols)
+		if err != nil {
+			return NullVal(), err
+		}
+		rv, err := evalExpr(e.Right, row, cols)
+		if err != nil {
+			return NullVal(), err
+		}
+		lb, err := toBool(lv)
+		if err != nil {
+			return NullVal(), err
+		}
+		rb, err := toBool(rv)
+		if err != nil {
+			return NullVal(), err
+		}
+		return BoolVal(lb && rb), nil
+
+	case *NotExpr:
+		v, err := evalExpr(e.Operand, row, cols)
+		if err != nil {
+			return NullVal(), err
+		}
+		b, err := toBool(v)
+		if err != nil {
+			return NullVal(), err
+		}
+		return BoolVal(!b), nil
+
+	case *CompareExpr:
+		return evalCompare(e, row, cols)
+
+	case *ArithExpr:
+		lv, err := evalExpr(e.Left, row, cols)
+		if err != nil {
+			return NullVal(), err
+		}
+		rv, err := evalExpr(e.Right, row, cols)
+		if err != nil {
+			return NullVal(), err
+		}
+		return evalArith(e.Op, lv, rv)
+
+	case *UnaryMinusExpr:
+		v, err := evalExpr(e.Operand, row, cols)
+		if err != nil {
+			return NullVal(), err
+		}
+		if v.Kind == VKNull {
+			return NullVal(), nil
+		}
+		if v.Kind == VKNumber {
+			return NumVal(-v.N), nil
+		}
+		return NullVal(), ErrType
+	}
+	return NullVal(), fmt.Errorf("%w: unknown expr type", ErrSyntax)
+}
+
+func toBool(v Value) (bool, error) {
+	if v.Kind == VKNull {
+		return false, nil
+	}
+	if v.Kind == VKBool {
+		return v.B, nil
+	}
+	return false, ErrType
+}
+
+func evalCompare(e *CompareExpr, row []Value, cols []string) (Value, error) {
+	lv, err := evalExpr(e.Left, row, cols)
+	if err != nil {
+		return NullVal(), err
+	}
+	rv, err := evalExpr(e.Right, row, cols)
+	if err != nil {
+		return NullVal(), err
+	}
+
+	if e.Op == "~" {
+		if lv.Kind == VKNull || rv.Kind == VKNull {
+			return BoolVal(false), nil
+		}
+		if lv.Kind == VKText && rv.Kind == VKText {
+			return BoolVal(strings.Contains(lv.S, rv.S)), nil
+		}
+		return NullVal(), ErrType
+	}
+
+	if lv.Kind == VKNull || rv.Kind == VKNull {
+		return BoolVal(false), nil
+	}
+	if lv.Kind != rv.Kind {
+		return NullVal(), ErrType
+	}
+
+	cmp := compareValues(lv, rv)
+	switch e.Op {
+	case "=":
+		return BoolVal(cmp == 0), nil
+	case "!=":
+		return BoolVal(cmp != 0), nil
+	case "<":
+		return BoolVal(cmp < 0), nil
+	case "<=":
+		return BoolVal(cmp <= 0), nil
+	case ">":
+		return BoolVal(cmp > 0), nil
+	case ">=":
+		return BoolVal(cmp >= 0), nil
+	}
+	return NullVal(), ErrSyntax
+}
+
+func evalArith(op string, lv, rv Value) (Value, error) {
+	if lv.Kind == VKNull || rv.Kind == VKNull {
+		return NullVal(), nil
+	}
+	if lv.Kind != VKNumber || rv.Kind != VKNumber {
+		return NullVal(), ErrType
+	}
+	switch op {
+	case "+":
+		return NumVal(lv.N + rv.N), nil
+	case "-":
+		return NumVal(lv.N - rv.N), nil
+	case "*":
+		return NumVal(lv.N * rv.N), nil
+	case "/":
+		if rv.N == 0 {
+			return NullVal(), nil
+		}
+		return NumVal(lv.N / rv.N), nil
+	case "%":
+		if rv.N == 0 {
+			return NullVal(), nil
+		}
+		return NumVal(math.Mod(lv.N, rv.N)), nil
+	}
+	return NullVal(), ErrSyntax
+}
+
+func evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+	gColIdxes := make([]int, len(s.GroupCols))
+	for i, col := range s.GroupCols {
+		gColIdxes[i] = findCol(wt.Columns, col)
+	}
+
+	type groupData struct {
+		keyValues []Value
+		rows      [][]Value
+	}
+
+	var groupList []*groupData
+	groupMap := map[string]int{}
+
+	for _, row := range wt.Rows {
+		var keyStr strings.Builder
+		var keyValues []Value
+		for _, idx := range gColIdxes {
+			v := row[idx]
+			keyValues = append(keyValues, v)
+			keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+			keyStr.WriteString(v.Format())
+		}
+		key := keyStr.String()
+		if idx, ok := groupMap[key]; ok {
+			groupList[idx].rows = append(groupList[idx].rows, row)
+		} else {
+			groupMap[key] = len(groupList)
+			groupList = append(groupList, &groupData{keyValues: keyValues, rows: [][]Value{row}})
+		}
+	}
+
+	resultCols := make([]string, 0, len(s.GroupCols)+len(s.Aggs))
+	for _, col := range s.GroupCols {
+		resultCols = append(resultCols, col)
+	}
+	for _, agg := range s.Aggs {
+		resultCols = append(resultCols, agg.Name)
+	}
+
+	resultRows := make([][]Value, 0, len(groupList))
+
+	for _, gd := range groupList {
+		row := make([]Value, 0, len(resultCols))
+		for _, kv := range gd.keyValues {
+			row = append(row, kv)
+		}
+		for _, agg := range s.Aggs {
+			v, err := evalAgg(agg, gd.rows, wt.Columns)
+			if err != nil {
+				return nil, err
+			}
+			row = append(row, v)
+		}
+		resultRows = append(resultRows, row)
+	}
+
+	return &workTable{Columns: resultCols, Rows: resultRows}, nil
+}
+
+func evalAgg(agg AggItem, rows [][]Value, cols []string) (Value, error) {
+	switch agg.Func {
+	case "count":
+		if agg.Expr == nil {
+			return NumVal(float64(len(rows))), nil
+		}
+		cnt := 0
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+			if err != nil {
+				return NullVal(), err
+			}
+			if v.Kind != VKNull {
+				cnt++
+			}
+		}
+		return NumVal(float64(cnt)), nil
+
+	case "sum":
+		total := 0.0
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+			if err != nil {
+				return NullVal(), err
+			}
+			if v.Kind == VKNull {
+				continue
+			}
+			if v.Kind != VKNumber {
+				return NullVal(), ErrType
+			}
+			total += v.N
+		}
+		return NumVal(total), nil
+
+	case "avg":
+		var sum float64
+		var cnt int
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+			if err != nil {
+				return NullVal(), err
+			}
+			if v.Kind == VKNull {
+				continue
+			}
+			if v.Kind != VKNumber {
+				return NullVal(), ErrType
+			}
+			sum += v.N
+			cnt++
+		}
+		if cnt == 0 {
+			return NullVal(), nil
+		}
+		return NumVal(sum / float64(cnt)), nil
+
+	case "min":
+		var minVal Value
+		var found bool
+		var prevKind ValueKind
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+			if err != nil {
+				return NullVal(), err
+			}
+			if v.Kind == VKNull {
+				continue
+			}
+			if v.Kind != VKNumber && v.Kind != VKText {
+				return NullVal(), ErrType
+			}
+			if !found {
+				minVal = v
+				found = true
+				prevKind = v.Kind
+			} else {
+				if v.Kind != prevKind {
+					return NullVal(), ErrType
+				}
+				if compareValues(v, minVal) < 0 {
+					minVal = v
+				}
+			}
+		}
+		if !found {
+			return NullVal(), nil
+		}
+		return minVal, nil
+
+	case "max":
+		var maxVal Value
+		var found bool
+		var prevKind ValueKind
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+			if err != nil {
+				return NullVal(), err
+			}
+			if v.Kind == VKNull {
+				continue
+			}
+			if v.Kind != VKNumber && v.Kind != VKText {
+				return NullVal(), ErrType
+			}
+			if !found {
+				maxVal = v
+				found = true
+				prevKind = v.Kind
+			} else {
+				if v.Kind != prevKind {
+					return NullVal(), ErrType
+				}
+				if compareValues(v, maxVal) > 0 {
+					maxVal = v
+				}
+			}
+		}
+		if !found {
+			return NullVal(), nil
+		}
+		return maxVal, nil
+	}
+	return NullVal(), fmt.Errorf("%w: unknown aggregate", ErrSyntax)
+}
+[?2004hroot@9964b7c811dc:/app# grep -n 'func evalGroup\|func.*[Gg]roup\|groupKey\|0x00\|keyStr' /app/eval.go
+[?2004l439:func evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+454:		var keyStr strings.Builder
+459:			keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+460:			keyStr.WriteString(v.Format())
+462:		key := keyStr.String()
+[?2004hroot@9964b7c811dc:/app# sed -n '130,220p' /app/eval.go
+[?2004l						wt.Rows[i] = append(wt.Rows[i], vals[i])
+					}
+				}
+			}
+
+		case *SortStage:
+			for _, key := range s.Keys {
+				if !hasCol(wt.Columns, key.Column) {
+					return nil, fmt.Errorf("%w: %q", ErrUnknownColumn, key.Column)
+				}
+			}
+			idx := make([]int, len(wt.Rows))
+			for i := range idx {
+				idx[i] = i
+			}
+			keyIdxes := make([]int, len(s.Keys))
+			for i, key := range s.Keys {
+				keyIdxes[i] = findCol(wt.Columns, key.Column)
+			}
+			sort.SliceStable(idx, func(a, b int) bool {
+				for k := range s.Keys {
+					va := wt.Rows[idx[a]][keyIdxes[k]]
+					vb := wt.Rows[idx[b]][keyIdxes[k]]
+					cmp := compareValues(va, vb)
+					if cmp == 0 {
+						continue
+					}
+					if s.Keys[k].Desc {
+						return cmp > 0
+					}
+					return cmp < 0
+				}
+				return false
+			})
+			newRows := make([][]Value, len(wt.Rows))
+			for i, r := range idx {
+				newRows[i] = wt.Rows[r]
+			}
+			wt.Rows = newRows
+
+		case *TakeStage:
+			if s.N < len(wt.Rows) {
+				wt.Rows = wt.Rows[:s.N]
+			}
+
+		case *SkipStage:
+			if s.N < len(wt.Rows) {
+				wt.Rows = wt.Rows[s.N:]
+			} else {
+				wt.Rows = [][]Value{}
+			}
+
+		case *GroupStage:
+			for _, col := range s.GroupCols {
+				if !hasCol(wt.Columns, col) {
+					return nil, fmt.Errorf("%w: %q", ErrUnknownColumn, col)
+				}
+			}
+			for _, agg := range s.Aggs {
+				if agg.Expr != nil {
+					if err := checkExprCols(agg.Expr, wt.Columns); err != nil {
+						return nil, err
+					}
+				}
+			}
+			result, err := evalGroup(s, wt)
+			if err != nil {
+				return nil, err
+			}
+			wt = result
+
+		default:
+			return nil, fmt.Errorf("%w: unknown stage type", ErrSyntax)
+		}
+	}
+
+	result := &Table{
+		Columns: make([]string, len(wt.Columns)),
+		Rows:    make([][]string, len(wt.Rows)),
+	}
+	copy(result.Columns, wt.Columns)
+	for r, row := range wt.Rows {
+		result.Rows[r] = make([]string, len(row))
+		for c, v := range row {
+			result.Rows[r][c] = v.Format()
+		}
+	}
+	if result.Columns == nil {
+		result.Columns = []string{}
+	}
+	if result.Rows == nil {
+[?2004hroot@9964b7c811dc:/app# cat /app/lexer.go
+[?2004lpackage rowql
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+type TokenType int
+
+const (
+	TokEOF TokenType = iota
+	TokIdent
+	TokBracketName
+	TokNumber
+	TokString
+	// Keywords
+	TokFrom
+	TokWhere
+	TokKeep
+	TokDrop
+	TokDerive
+	TokSort
+	TokAsc
+	TokDesc
+	TokTake
+	TokSkip
+	TokGroup
+	TokAgg
+	TokCount
+	TokSum
+	TokAvg
+	TokMin
+	TokMax
+	TokAnd
+	TokOr
+	TokNot
+	TokTrue
+	TokFalse
+	TokNull
+	// Operators
+	TokPipe
+	TokComma
+	TokLParen
+	TokRParen
+	TokEq
+	TokNeq
+	TokLt
+	TokLe
+	TokGt
+	TokGe
+	TokPlus
+	TokMinus
+	TokStar
+	TokSlash
+	TokPercent
+	TokTilde
+)
+
+type Token struct {
+	Type  TokenType
+	Value string
+}
+
+var keyWords = map[string]TokenType{
+	"from": TokFrom, "where": TokWhere, "keep": TokKeep, "drop": TokDrop,
+	"derive": TokDerive, "sort": TokSort, "asc": TokAsc, "desc": TokDesc,
+	"take": TokTake, "skip": TokSkip, "group": TokGroup, "agg": TokAgg,
+	"count": TokCount, "sum": TokSum, "avg": TokAvg, "min": TokMin, "max": TokMax,
+	"and": TokAnd, "or": TokOr, "not": TokNot,
+	"true": TokTrue, "false": TokFalse, "null": TokNull,
+}
+
+func lex(input string) ([]Token, error) {
+	var tokens []Token
+	i := 0
+	for i < len(input) {
+		c := input[i]
+		// Skip whitespace
+		if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+			i++
+			continue
+		}
+		// Bracket name
+		if c == '[' {
+			end := i + 1
+			for end < len(input) && input[end] != ']' {
+				end++
+			}
+			if end >= len(input) {
+				return nil, fmt.Errorf("%w: unterminated bracket name", ErrSyntax)
+			}
+			content := input[i+1 : end]
+			if len(content) == 0 {
+				return nil, fmt.Errorf("%w: empty bracket name", ErrSyntax)
+			}
+			tokens = append(tokens, Token{Type: TokBracketName, Value: content})
+			i = end + 1
+			continue
+		}
+		// Identifier or keyword
+		if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' {
+			start := i
+			for i < len(input) && ((input[i] >= 'A' && input[i] <= 'Z') || (input[i] >= 'a' && input[i] <= 'z') || (input[i] >= '0' && input[i] <= '9') || input[i] == '_') {
+				i++
+			}
+			word := input[start:i]
+			if kw, ok := keyWords[word]; ok {
+				tokens = append(tokens, Token{Type: kw, Value: word})
+			} else {
+				tokens = append(tokens, Token{Type: TokIdent, Value: word})
+			}
+			continue
+		}
+		// Number
+		if c >= '0' && c <= '9' {
+			start := i
+			for i < len(input) && input[i] >= '0' && input[i] <= '9' {
+				i++
+			}
+			if i < len(input) && input[i] == '.' {
+				dotPos := i
+				i++
+				if i >= len(input) || input[i] < '0' || input[i] > '9' {
+					i = dotPos
+					// The dot might be a separate issue; treat as just digits
+				} else {
+					for i < len(input) && input[i] >= '0' && input[i] <= '9' {
+						i++
+					}
+				}
+			}
+			tokens = append(tokens, Token{Type: TokNumber, Value: input[start:i]})
+			continue
+		}
+		// String literal
+		if c == '"' {
+			i++
+			var sb strings.Builder
+			terminated := false
+			for i < len(input) {
+				if input[i] == '"' {
+					terminated = true
+					i++
+					break
+				}
+				if input[i] == '\\' {
+					i++
+					if i >= len(input) {
+						break
+					}
+					if input[i] == '"' || input[i] == '\\' {
+						sb.WriteByte(input[i])
+						i++
+					} else {
+						return nil, fmt.Errorf("%w: invalid escape in string", ErrSyntax)
+					}
+				} else {
+					sb.WriteByte(input[i])
+					i++
+				}
+			}
+			if !terminated {
+				return nil, fmt.Errorf("%w: unterminated string", ErrSyntax)
+			}
+			tokens = append(tokens, Token{Type: TokString, Value: sb.String()})
+			continue
+		}
+		// Multi-char operators
+		if c == '!' && i+1 < len(input) && input[i+1] == '=' {
+			tokens = append(tokens, Token{Type: TokNeq})
+			i += 2
+			continue
+		}
+		if c == '<' && i+1 < len(input) && input[i+1] == '=' {
+			tokens = append(tokens, Token{Type: TokLe})
+			i += 2
+			continue
+		}
+		if c == '>' && i+1 < len(input) && input[i+1] == '=' {
+			tokens = append(tokens, Token{Type: TokGe})
+			i += 2
+			continue
+		}
+		// Single-char operators
+		switch c {
+		case '|':
+			tokens = append(tokens, Token{Type: TokPipe})
+		case ',':
+			tokens = append(tokens, Token{Type: TokComma})
+		case '(':
+			tokens = append(tokens, Token{Type: TokLParen})
+		case ')':
+			tokens = append(tokens, Token{Type: TokRParen})
+		case '=':
+			tokens = append(tokens, Token{Type: TokEq})
+		case '<':
+			tokens = append(tokens, Token{Type: TokLt})
+		case '>':
+			tokens = append(tokens, Token{Type: TokGt})
+		case '+':
+			tokens = append(tokens, Token{Type: TokPlus})
+		case '-':
+			tokens = append(tokens, Token{Type: TokMinus})
+		case '*':
+			tokens = append(tokens, Token{Type: TokStar})
+		case '/':
+			tokens = append(tokens, Token{Type: TokSlash})
+		case '%':
+			tokens = append(tokens, Token{Type: TokPercent})
+		case '~':
+			tokens = append(tokens, Token{Type: TokTilde})
+		default:
+			return nil, fmt.Errorf("%w: unexpected character %q", ErrSyntax, string(c))
+		}
+		i++
+	}
+	tokens = append(tokens, Token{Type: TokEOF})
+	return tokens, nil
+}
+
+var _ = errors.New
+[?2004hroot@9964b7c811dc:/app# sed -n '439,530p' /app/eval.go
+[?2004lfunc evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+	gColIdxes := make([]int, len(s.GroupCols))
+	for i, col := range s.GroupCols {
+		gColIdxes[i] = findCol(wt.Columns, col)
+	}
+
+	type groupData struct {
+		keyValues []Value
+		rows      [][]Value
+	}
+
+	var groupList []*groupData
+	groupMap := map[string]int{}
+
+	for _, row := range wt.Rows {
+		var keyStr strings.Builder
+		var keyValues []Value
+		for _, idx := range gColIdxes {
+			v := row[idx]
+			keyValues = append(keyValues, v)
+			keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+			keyStr.WriteString(v.Format())
+		}
+		key := keyStr.String()
+		if idx, ok := groupMap[key]; ok {
+			groupList[idx].rows = append(groupList[idx].rows, row)
+		} else {
+			groupMap[key] = len(groupList)
+			groupList = append(groupList, &groupData{keyValues: keyValues, rows: [][]Value{row}})
+		}
+	}
+
+	resultCols := make([]string, 0, len(s.GroupCols)+len(s.Aggs))
+	for _, col := range s.GroupCols {
+		resultCols = append(resultCols, col)
+	}
+	for _, agg := range s.Aggs {
+		resultCols = append(resultCols, agg.Name)
+	}
+
+	resultRows := make([][]Value, 0, len(groupList))
+
+	for _, gd := range groupList {
+		row := make([]Value, 0, len(resultCols))
+		for _, kv := range gd.keyValues {
+			row = append(row, kv)
+		}
+		for _, agg := range s.Aggs {
+			v, err := evalAgg(agg, gd.rows, wt.Columns)
+			if err != nil {
+				return nil, err
+			}
+			row = append(row, v)
+		}
+		resultRows = append(resultRows, row)
+	}
+
+	return &workTable{Columns: resultCols, Rows: resultRows}, nil
+}
+
+func evalAgg(agg AggItem, rows [][]Value, cols []string) (Value, error) {
+	switch agg.Func {
+	case "count":
+		if agg.Expr == nil {
+			return NumVal(float64(len(rows))), nil
+		}
+		cnt := 0
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+			if err != nil {
+				return NullVal(), err
+			}
+			if v.Kind != VKNull {
+				cnt++
+			}
+		}
+		return NumVal(float64(cnt)), nil
+
+	case "sum":
+		total := 0.0
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+			if err != nil {
+				return NullVal(), err
+			}
+			if v.Kind == VKNull {
+				continue
+			}
+			if v.Kind != VKNumber {
+				return NullVal(), ErrType
+			}
+			total += v.N
+[?2004hroot@9964b7c811dc:/app# sed -n '260,310p' /app/parser.go
+[?2004lfunc (p *parser) parseTake() (Stage, error) {
+	p.next() // consume 'take'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.Atoi(t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	p.next()
+	return &TakeStage{N: n}, nil
+}
+
+func (p *parser) parseSkip() (Stage, error) {
+	p.next() // consume 'skip'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.Atoi(t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	p.next()
+	return &SkipStage{N: n}, nil
+}
+
+func (p *parser) parseGroup() (Stage, error) {
+	p.next() // consume 'group'
+	groupCols := []string{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	groupCols = append(groupCols, name)
+	for p.peek().Type == TokComma {
+		p.next()
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		groupCols = append(groupCols, name)
+	}
+	if err := p.expect(TokAgg); err != nil {
+[?2004hroot@9964b7c811dc:/app# cat /app/rowql.go
+[?2004lpackage rowql
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+type Table struct {
+	Columns []string
+	Rows    [][]string
+}
+
+var (
+	ErrSyntax        = errors.New("rowql: syntax error")
+	ErrType          = errors.New("rowql: type error")
+	ErrUnknownColumn = errors.New("rowql: unknown column")
+	ErrUnknownTable  = errors.New("rowql: unknown table")
+)
+
+// Value represents a typed value in the query engine.
+type Value struct {
+	Kind ValueKind
+	B    bool
+	N    float64
+	S    string
+}
+
+type ValueKind int
+
+const (
+	VKNull ValueKind = iota
+	VKBool
+	VKNumber
+	VKText
+)
+
+func NullVal() Value  { return Value{Kind: VKNull} }
+func BoolVal(b bool) Value { return Value{Kind: VKBool, B: b} }
+func NumVal(f float64) Value { return Value{Kind: VKNumber, N: f} }
+func TxtVal(s string) Value { return Value{Kind: VKText, S: s} }
+
+func (v Value) Format() string {
+	switch v.Kind {
+	case VKNull:
+		return ""
+	case VKBool:
+		if v.B {
+			return "true"
+		}
+		return "false"
+	case VKNumber:
+		return strconv.FormatFloat(v.N, 'f', -1, 64)
+	case VKText:
+		return v.S
+	}
+	return ""
+}
+
+// parseCSVCell converts a CSV cell to a typed Value.
+func parseCSVCell(s string) Value {
+	if s == "" {
+		return NullVal()
+	}
+	if s == "true" {
+		return BoolVal(true)
+	}
+	if s == "false" {
+		return BoolVal(false)
+	}
+	if isNumberStr(s) {
+		f, _ := strconv.ParseFloat(s, 64)
+		return NumVal(f)
+	}
+	return TxtVal(s)
+}
+
+func isNumberStr(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	i := 0
+	if s[0] == '-' {
+		i = 1
+	}
+	if i >= len(s) {
+		return false
+	}
+	// Must have at least one digit before dot
+	j := i
+	for j < len(s) && s[j] != '.' {
+		if s[j] < '0' || s[j] > '9' {
+			return false
+		}
+		j++
+	}
+	if j == i {
+		return false
+	}
+	if j < len(s) && s[j] == '.' {
+		j++
+		if j >= len(s) {
+			return false
+		}
+		for j < len(s) {
+			if s[j] < '0' || s[j] > '9' {
+				return false
+			}
+			j++
+		}
+	}
+	return true
+}
+
+// Run parses and executes query against the named tables.
+func Run(query string, tables map[string]*Table) (*Table, error) {
+	tokens, err := lex(query)
+	if err != nil {
+		return nil, err
+	}
+	stages, err := parseQuery(tokens)
+	if err != nil {
+		return nil, err
+	}
+	return executeStages(stages, tables)
+}
+
+// workTable is the internal representation using typed values.
+type workTable struct {
+	Columns []string
+	Rows    [][]Value
+}
+
+func findCol(cols []string, name string) int {
+	for i, c := range cols {
+		if c == name {
+			return i
+		}
+	}
+	return -1
+}
+
+func hasCol(cols []string, name string) bool {
+	return findCol(cols, name) >= 0
+}
+
+func colTypeRank(v Value) int {
+	switch v.Kind {
+	case VKNull:
+		return 0
+	case VKBool:
+		return 1
+	case VKNumber:
+		return 2
+	case VKText:
+		return 3
+	}
+	return 0
+}
+
+func compareValues(a, b Value) int {
+	ra, rb := colTypeRank(a), colTypeRank(b)
+	if ra != rb {
+		if ra < rb {
+			return -1
+		}
+		return 1
+	}
+	switch a.Kind {
+	case VKNull:
+		return 0
+	case VKBool:
+		if a.B == b.B {
+			return 0
+		}
+		if !a.B {
+			return -1
+		}
+		return 1
+	case VKNumber:
+		if a.N < b.N {
+			return -1
+		}
+		if a.N > b.N {
+			return 1
+		}
+		return 0
+	case VKText:
+		return strings.Compare(a.S, b.S)
+	}
+	return 0
+}
+
+func sameValue(a, b Value) bool {
+	return a.Kind == b.Kind && a.Format() == b.Format()
+}
+
+func wrapf(sentinel error, format string, args ...interface{}) error {
+	return fmt.Errorf("%w: %s", sentinel, fmt.Sprintf(format, args...))
+}
+[?2004hroot@9964b7c811dc:/app# cat /app/cmd/rowql/main.go
+[?2004lpackage main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"rowql"
+)
+
+func main() {
+	dataDir := flag.String("d", "/app/data", "directory containing CSV files")
+	flag.Parse()
+
+	args := flag.Args()
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: rowql [-d DIR] QUERY")
+		os.Exit(2)
+	}
+
+	query := args[0]
+
+	tables, err := loadTables(*dataDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "rowql: %v\n", err)
+		os.Exit(1)
+	}
+
+	result, err := rowql.Run(query, tables)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	w := csv.NewWriter(os.Stdout)
+	if len(result.Columns) == 0 {
+		w.Write([]string{})
+	} else {
+		w.Write(result.Columns)
+		for _, row := range result.Rows {
+			w.Write(row)
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		os.Exit(1)
+	}
+}
+
+func loadTables(dir string) (map[string]*rowql.Table, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+
+	tables := map[string]*rowql.Table{}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if filepath.Ext(name) != ".csv" {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		tbl, err := parseCSVFile(data)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		tblName := name[:len(name)-len(".csv")]
+		tables[tblName] = tbl
+	}
+
+	return tables, nil
+}
+
+func parseCSVFile(data []byte) (*rowql.Table, error) {
+	r := csv.NewReader(bytes.NewReader(data))
+	records, err := r.ReadAll()
+	if err != nil {
+		return nil, err
+	}
+
+	if len(records) == 0 {
+		return &rowql.Table{Columns: []string{}, Rows: [][]string{}}, nil
+	}
+
+	columns := records[0]
+	rows := make([][]string, 0, len(records)-1)
+	for _, rec := range records[1:] {
+		rows = append(rows, rec)
+	}
+
+	return &rowql.Table{Columns: columns, Rows: rows}, nil
+}
+[?2004hroot@9964b7c811dc:/app# sed -n '439,520p' /app/eval.go
+[?2004lfunc evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+	gColIdxes := make([]int, len(s.GroupCols))
+	for i, col := range s.GroupCols {
+		gColIdxes[i] = findCol(wt.Columns, col)
+	}
+
+	type groupData struct {
+		keyValues []Value
+		rows      [][]Value
+	}
+
+	var groupList []*groupData
+	groupMap := map[string]int{}
+
+	for _, row := range wt.Rows {
+		var keyStr strings.Builder
+		var keyValues []Value
+		for _, idx := range gColIdxes {
+			v := row[idx]
+			keyValues = append(keyValues, v)
+			keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+			keyStr.WriteString(v.Format())
+		}
+		key := keyStr.String()
+		if idx, ok := groupMap[key]; ok {
+			groupList[idx].rows = append(groupList[idx].rows, row)
+		} else {
+			groupMap[key] = len(groupList)
+			groupList = append(groupList, &groupData{keyValues: keyValues, rows: [][]Value{row}})
+		}
+	}
+
+	resultCols := make([]string, 0, len(s.GroupCols)+len(s.Aggs))
+	for _, col := range s.GroupCols {
+		resultCols = append(resultCols, col)
+	}
+	for _, agg := range s.Aggs {
+		resultCols = append(resultCols, agg.Name)
+	}
+
+	resultRows := make([][]Value, 0, len(groupList))
+
+	for _, gd := range groupList {
+		row := make([]Value, 0, len(resultCols))
+		for _, kv := range gd.keyValues {
+			row = append(row, kv)
+		}
+		for _, agg := range s.Aggs {
+			v, err := evalAgg(agg, gd.rows, wt.Columns)
+			if err != nil {
+				return nil, err
+			}
+			row = append(row, v)
+		}
+		resultRows = append(resultRows, row)
+	}
+
+	return &workTable{Columns: resultCols, Rows: resultRows}, nil
+}
+
+func evalAgg(agg AggItem, rows [][]Value, cols []string) (Value, error) {
+	switch agg.Func {
+	case "count":
+		if agg.Expr == nil {
+			return NumVal(float64(len(rows))), nil
+		}
+		cnt := 0
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+			if err != nil {
+				return NullVal(), err
+			}
+			if v.Kind != VKNull {
+				cnt++
+			}
+		}
+		return NumVal(float64(cnt)), nil
+
+	case "sum":
+		total := 0.0
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+[?2004hroot@9964b7c811dc:/app# sed -n '258,310p' /app/parser.go
+[?2004l}
+
+func (p *parser) parseTake() (Stage, error) {
+	p.next() // consume 'take'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.Atoi(t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	p.next()
+	return &TakeStage{N: n}, nil
+}
+
+func (p *parser) parseSkip() (Stage, error) {
+	p.next() // consume 'skip'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.Atoi(t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	p.next()
+	return &SkipStage{N: n}, nil
+}
+
+func (p *parser) parseGroup() (Stage, error) {
+	p.next() // consume 'group'
+	groupCols := []string{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	groupCols = append(groupCols, name)
+	for p.peek().Type == TokComma {
+		p.next()
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		groupCols = append(groupCols, name)
+	}
+	if err := p.expect(TokAgg); err != nil {
+[?2004hroot@9964b7c811dc:/app# sed -n '1,80p' /app/cmd/rowql/main.go
+[?2004lpackage main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"rowql"
+)
+
+func main() {
+	dataDir := flag.String("d", "/app/data", "directory containing CSV files")
+	flag.Parse()
+
+	args := flag.Args()
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: rowql [-d DIR] QUERY")
+		os.Exit(2)
+	}
+
+	query := args[0]
+
+	tables, err := loadTables(*dataDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "rowql: %v\n", err)
+		os.Exit(1)
+	}
+
+	result, err := rowql.Run(query, tables)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	w := csv.NewWriter(os.Stdout)
+	if len(result.Columns) == 0 {
+		w.Write([]string{})
+	} else {
+		w.Write(result.Columns)
+		for _, row := range result.Rows {
+			w.Write(row)
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		os.Exit(1)
+	}
+}
+
+func loadTables(dir string) (map[string]*rowql.Table, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+
+	tables := map[string]*rowql.Table{}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if filepath.Ext(name) != ".csv" {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		tbl, err := parseCSVFile(data)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		tblName := name[:len(name)-len(".csv")]
+		tables[tblName] = tbl
+	}
+[?2004hroot@9964b7c811dc:/app# cat -n /app/eval.go | sed -n '439,530p'
+[?2004l   439	func evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+   440		gColIdxes := make([]int, len(s.GroupCols))
+   441		for i, col := range s.GroupCols {
+   442			gColIdxes[i] = findCol(wt.Columns, col)
+   443		}
+   444	
+   445		type groupData struct {
+   446			keyValues []Value
+   447			rows      [][]Value
+   448		}
+   449	
+   450		var groupList []*groupData
+   451		groupMap := map[string]int{}
+   452	
+   453		for _, row := range wt.Rows {
+   454			var keyStr strings.Builder
+   455			var keyValues []Value
+   456			for _, idx := range gColIdxes {
+   457				v := row[idx]
+   458				keyValues = append(keyValues, v)
+   459				keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+   460				keyStr.WriteString(v.Format())
+   461			}
+   462			key := keyStr.String()
+   463			if idx, ok := groupMap[key]; ok {
+   464				groupList[idx].rows = append(groupList[idx].rows, row)
+   465			} else {
+   466				groupMap[key] = len(groupList)
+   467				groupList = append(groupList, &groupData{keyValues: keyValues, rows: [][]Value{row}})
+   468			}
+   469		}
+   470	
+   471		resultCols := make([]string, 0, len(s.GroupCols)+len(s.Aggs))
+   472		for _, col := range s.GroupCols {
+   473			resultCols = append(resultCols, col)
+   474		}
+   475		for _, agg := range s.Aggs {
+   476			resultCols = append(resultCols, agg.Name)
+   477		}
+   478	
+   479		resultRows := make([][]Value, 0, len(groupList))
+   480	
+   481		for _, gd := range groupList {
+   482			row := make([]Value, 0, len(resultCols))
+   483			for _, kv := range gd.keyValues {
+   484				row = append(row, kv)
+   485			}
+   486			for _, agg := range s.Aggs {
+   487				v, err := evalAgg(agg, gd.rows, wt.Columns)
+   488				if err != nil {
+   489					return nil, err
+   490				}
+   491				row = append(row, v)
+   492			}
+   493			resultRows = append(resultRows, row)
+   494		}
+   495	
+   496		return &workTable{Columns: resultCols, Rows: resultRows}, nil
+   497	}
+   498	
+   499	func evalAgg(agg AggItem, rows [][]Value, cols []string) (Value, error) {
+   500		switch agg.Func {
+   501		case "count":
+   502			if agg.Expr == nil {
+   503				return NumVal(float64(len(rows))), nil
+   504			}
+   505			cnt := 0
+   506			for _, row := range rows {
+   507				v, err := evalExpr(agg.Expr, row, cols)
+   508				if err != nil {
+   509					return NullVal(), err
+   510				}
+   511				if v.Kind != VKNull {
+   512					cnt++
+   513				}
+   514			}
+   515			return NumVal(float64(cnt)), nil
+   516	
+   517		case "sum":
+   518			total := 0.0
+   519			for _, row := range rows {
+   520				v, err := evalExpr(agg.Expr, row, cols)
+   521				if err != nil {
+   522					return NullVal(), err
+   523				}
+   524				if v.Kind == VKNull {
+   525					continue
+   526				}
+   527				if v.Kind != VKNumber {
+   528					return NullVal(), ErrType
+   529				}
+   530				total += v.N
+[?2004hroot@9964b7c811dc:/app# cat -n /app/parser.go | sed -n '258,320p'
+[?2004l   258	}
+   259	
+   260	func (p *parser) parseTake() (Stage, error) {
+   261		p.next() // consume 'take'
+   262		t := p.peek()
+   263		if t.Type != TokNumber {
+   264			return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+   265		}
+   266		if strings.ContainsRune(t.Value, '.') {
+   267			return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+   268		}
+   269		n, err := strconv.Atoi(t.Value)
+   270		if err != nil {
+   271			return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+   272		}
+   273		p.next()
+   274		return &TakeStage{N: n}, nil
+   275	}
+   276	
+   277	func (p *parser) parseSkip() (Stage, error) {
+   278		p.next() // consume 'skip'
+   279		t := p.peek()
+   280		if t.Type != TokNumber {
+   281			return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+   282		}
+   283		if strings.ContainsRune(t.Value, '.') {
+   284			return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+   285		}
+   286		n, err := strconv.Atoi(t.Value)
+   287		if err != nil {
+   288			return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+   289		}
+   290		p.next()
+   291		return &SkipStage{N: n}, nil
+   292	}
+   293	
+   294	func (p *parser) parseGroup() (Stage, error) {
+   295		p.next() // consume 'group'
+   296		groupCols := []string{}
+   297		name, err := p.parseName()
+   298		if err != nil {
+   299			return nil, err
+   300		}
+   301		groupCols = append(groupCols, name)
+   302		for p.peek().Type == TokComma {
+   303			p.next()
+   304			name, err := p.parseName()
+   305			if err != nil {
+   306				return nil, err
+   307			}
+   308			groupCols = append(groupCols, name)
+   309		}
+   310		if err := p.expect(TokAgg); err != nil {
+   311			return nil, err
+   312		}
+   313		ags := []AggItem{}
+   314		for {
+   315			name, err := p.parseName()
+   316			if err != nil {
+   317				return nil, err
+   318			}
+   319			if err := p.expect(TokEq); err != nil {
+   320				return nil, err
+[?2004hroot@9964b7c811dc:/app# cat -n /app/cmd/rowql/main.go
+[?2004l     1	package main
+     2	
+     3	import (
+     4		"bytes"
+     5		"encoding/csv"
+     6		"flag"
+     7		"fmt"
+     8		"os"
+     9		"path/filepath"
+    10	
+    11		"rowql"
+    12	)
+    13	
+    14	func main() {
+    15		dataDir := flag.String("d", "/app/data", "directory containing CSV files")
+    16		flag.Parse()
+    17	
+    18		args := flag.Args()
+    19		if len(args) != 1 {
+    20			fmt.Fprintln(os.Stderr, "usage: rowql [-d DIR] QUERY")
+    21			os.Exit(2)
+    22		}
+    23	
+    24		query := args[0]
+    25	
+    26		tables, err := loadTables(*dataDir)
+    27		if err != nil {
+    28			fmt.Fprintf(os.Stderr, "rowql: %v\n", err)
+    29			os.Exit(1)
+    30		}
+    31	
+    32		result, err := rowql.Run(query, tables)
+    33		if err != nil {
+    34			fmt.Fprintln(os.Stderr, err)
+    35			os.Exit(1)
+    36		}
+    37	
+    38		w := csv.NewWriter(os.Stdout)
+    39		if len(result.Columns) == 0 {
+    40			w.Write([]string{})
+    41		} else {
+    42			w.Write(result.Columns)
+    43			for _, row := range result.Rows {
+    44				w.Write(row)
+    45			}
+    46		}
+    47		w.Flush()
+    48		if err := w.Error(); err != nil {
+    49			os.Exit(1)
+    50		}
+    51	}
+    52	
+    53	func loadTables(dir string) (map[string]*rowql.Table, error) {
+    54		entries, err := os.ReadDir(dir)
+    55		if err != nil {
+    56			return nil, fmt.Errorf("%s: %w", dir, err)
+    57		}
+    58	
+    59		tables := map[string]*rowql.Table{}
+    60	
+    61		for _, entry := range entries {
+    62			if entry.IsDir() {
+    63				continue
+    64			}
+    65			name := entry.Name()
+    66			if filepath.Ext(name) != ".csv" {
+    67				continue
+    68			}
+    69			path := filepath.Join(dir, name)
+    70			data, err := os.ReadFile(path)
+    71			if err != nil {
+    72				return nil, fmt.Errorf("%s: %w", path, err)
+    73			}
+    74			tbl, err := parseCSVFile(data)
+    75			if err != nil {
+    76				return nil, fmt.Errorf("%s: %w", path, err)
+    77			}
+    78			tblName := name[:len(name)-len(".csv")]
+    79			tables[tblName] = tbl
+    80		}
+    81	
+    82		return tables, nil
+    83	}
+    84	
+    85	func parseCSVFile(data []byte) (*rowql.Table, error) {
+    86		r := csv.NewReader(bytes.NewReader(data))
+    87		records, err := r.ReadAll()
+    88		if err != nil {
+    89			return nil, err
+    90		}
+    91	
+    92		if len(records) == 0 {
+    93			return &rowql.Table{Columns: []string{}, Rows: [][]string{}}, nil
+    94		}
+    95	
+    96		columns := records[0]
+    97		rows := make([][]string, 0, len(records)-1)
+    98		for _, rec := range records[1:] {
+    99			rows = append(rows, rec)
+   100		}
+   101	
+   102		return &rowql.Table{Columns: columns, Rows: rows}, nil
+   103	}
+[?2004hroot@9964b7c811dc:/app# cat -n /app/eval.go | sed -n '439,530p'
+[?2004l   439	func evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+   440		gColIdxes := make([]int, len(s.GroupCols))
+   441		for i, col := range s.GroupCols {
+   442			gColIdxes[i] = findCol(wt.Columns, col)
+   443		}
+   444	
+   445		type groupData struct {
+   446			keyValues []Value
+   447			rows      [][]Value
+   448		}
+   449	
+   450		var groupList []*groupData
+   451		groupMap := map[string]int{}
+   452	
+   453		for _, row := range wt.Rows {
+   454			var keyStr strings.Builder
+   455			var keyValues []Value
+   456			for _, idx := range gColIdxes {
+   457				v := row[idx]
+   458				keyValues = append(keyValues, v)
+   459				keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+   460				keyStr.WriteString(v.Format())
+   461			}
+   462			key := keyStr.String()
+   463			if idx, ok := groupMap[key]; ok {
+   464				groupList[idx].rows = append(groupList[idx].rows, row)
+   465			} else {
+   466				groupMap[key] = len(groupList)
+   467				groupList = append(groupList, &groupData{keyValues: keyValues, rows: [][]Value{row}})
+   468			}
+   469		}
+   470	
+   471		resultCols := make([]string, 0, len(s.GroupCols)+len(s.Aggs))
+   472		for _, col := range s.GroupCols {
+   473			resultCols = append(resultCols, col)
+   474		}
+   475		for _, agg := range s.Aggs {
+   476			resultCols = append(resultCols, agg.Name)
+   477		}
+   478	
+   479		resultRows := make([][]Value, 0, len(groupList))
+   480	
+   481		for _, gd := range groupList {
+   482			row := make([]Value, 0, len(resultCols))
+   483			for _, kv := range gd.keyValues {
+   484				row = append(row, kv)
+   485			}
+   486			for _, agg := range s.Aggs {
+   487				v, err := evalAgg(agg, gd.rows, wt.Columns)
+   488				if err != nil {
+   489					return nil, err
+   490				}
+   491				row = append(row, v)
+   492			}
+   493			resultRows = append(resultRows, row)
+   494		}
+   495	
+   496		return &workTable{Columns: resultCols, Rows: resultRows}, nil
+   497	}
+   498	
+   499	func evalAgg(agg AggItem, rows [][]Value, cols []string) (Value, error) {
+   500		switch agg.Func {
+   501		case "count":
+   502			if agg.Expr == nil {
+   503				return NumVal(float64(len(rows))), nil
+   504			}
+   505			cnt := 0
+   506			for _, row := range rows {
+   507				v, err := evalExpr(agg.Expr, row, cols)
+   508				if err != nil {
+   509					return NullVal(), err
+   510				}
+   511				if v.Kind != VKNull {
+   512					cnt++
+   513				}
+   514			}
+   515			return NumVal(float64(cnt)), nil
+   516	
+   517		case "sum":
+   518			total := 0.0
+   519			for _, row := range rows {
+   520				v, err := evalExpr(agg.Expr, row, cols)
+   521				if err != nil {
+   522					return NullVal(), err
+   523				}
+   524				if v.Kind == VKNull {
+   525					continue
+   526				}
+   527				if v.Kind != VKNumber {
+   528					return NullVal(), ErrType
+   529				}
+   530				total += v.N
+[?2004hroot@9964b7c811dc:/app# cat -n /app/parser.go | sed -n '258,320p'
+[?2004l   258	}
+   259	
+   260	func (p *parser) parseTake() (Stage, error) {
+   261		p.next() // consume 'take'
+   262		t := p.peek()
+   263		if t.Type != TokNumber {
+   264			return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+   265		}
+   266		if strings.ContainsRune(t.Value, '.') {
+   267			return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+   268		}
+   269		n, err := strconv.Atoi(t.Value)
+   270		if err != nil {
+   271			return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+   272		}
+   273		p.next()
+   274		return &TakeStage{N: n}, nil
+   275	}
+   276	
+   277	func (p *parser) parseSkip() (Stage, error) {
+   278		p.next() // consume 'skip'
+   279		t := p.peek()
+   280		if t.Type != TokNumber {
+   281			return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+   282		}
+   283		if strings.ContainsRune(t.Value, '.') {
+   284			return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+   285		}
+   286		n, err := strconv.Atoi(t.Value)
+   287		if err != nil {
+   288			return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+   289		}
+   290		p.next()
+   291		return &SkipStage{N: n}, nil
+   292	}
+   293	
+   294	func (p *parser) parseGroup() (Stage, error) {
+   295		p.next() // consume 'group'
+   296		groupCols := []string{}
+   297		name, err := p.parseName()
+   298		if err != nil {
+   299			return nil, err
+   300		}
+   301		groupCols = append(groupCols, name)
+   302		for p.peek().Type == TokComma {
+   303			p.next()
+   304			name, err := p.parseName()
+   305			if err != nil {
+   306				return nil, err
+   307			}
+   308			groupCols = append(groupCols, name)
+   309		}
+   310		if err := p.expect(TokAgg); err != nil {
+   311			return nil, err
+   312		}
+   313		ags := []AggItem{}
+   314		for {
+   315			name, err := p.parseName()
+   316			if err != nil {
+   317				return nil, err
+   318			}
+   319			if err := p.expect(TokEq); err != nil {
+   320				return nil, err
+[?2004hroot@9964b7c811dc:/app# cat -n /app/cmd/rowql/main.go | sed -n '1,64p'
+[?2004l     1	package main
+     2	
+     3	import (
+     4		"bytes"
+     5		"encoding/csv"
+     6		"flag"
+     7		"fmt"
+     8		"os"
+     9		"path/filepath"
+    10	
+    11		"rowql"
+    12	)
+    13	
+    14	func main() {
+    15		dataDir := flag.String("d", "/app/data", "directory containing CSV files")
+    16		flag.Parse()
+    17	
+    18		args := flag.Args()
+    19		if len(args) != 1 {
+    20			fmt.Fprintln(os.Stderr, "usage: rowql [-d DIR] QUERY")
+    21			os.Exit(2)
+    22		}
+    23	
+    24		query := args[0]
+    25	
+    26		tables, err := loadTables(*dataDir)
+    27		if err != nil {
+    28			fmt.Fprintf(os.Stderr, "rowql: %v\n", err)
+    29			os.Exit(1)
+    30		}
+    31	
+    32		result, err := rowql.Run(query, tables)
+    33		if err != nil {
+    34			fmt.Fprintln(os.Stderr, err)
+    35			os.Exit(1)
+    36		}
+    37	
+    38		w := csv.NewWriter(os.Stdout)
+    39		if len(result.Columns) == 0 {
+    40			w.Write([]string{})
+    41		} else {
+    42			w.Write(result.Columns)
+    43			for _, row := range result.Rows {
+    44				w.Write(row)
+    45			}
+    46		}
+    47		w.Flush()
+    48		if err := w.Error(); err != nil {
+    49			os.Exit(1)
+    50		}
+    51	}
+    52	
+    53	func loadTables(dir string) (map[string]*rowql.Table, error) {
+    54		entries, err := os.ReadDir(dir)
+    55		if err != nil {
+    56			return nil, fmt.Errorf("%s: %w", dir, err)
+    57		}
+    58	
+    59		tables := map[string]*rowql.Table{}
+    60	
+    61		for _, entry := range entries {
+    62			if entry.IsDir() {
+    63				continue
+    64			}
+[?2004hroot@9964b7c811dc:/app# sed -n '439,510p' /app/eval.go
+[?2004lfunc evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+	gColIdxes := make([]int, len(s.GroupCols))
+	for i, col := range s.GroupCols {
+		gColIdxes[i] = findCol(wt.Columns, col)
+	}
+
+	type groupData struct {
+		keyValues []Value
+		rows      [][]Value
+	}
+
+	var groupList []*groupData
+	groupMap := map[string]int{}
+
+	for _, row := range wt.Rows {
+		var keyStr strings.Builder
+		var keyValues []Value
+		for _, idx := range gColIdxes {
+			v := row[idx]
+			keyValues = append(keyValues, v)
+			keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+			keyStr.WriteString(v.Format())
+		}
+		key := keyStr.String()
+		if idx, ok := groupMap[key]; ok {
+			groupList[idx].rows = append(groupList[idx].rows, row)
+		} else {
+			groupMap[key] = len(groupList)
+			groupList = append(groupList, &groupData{keyValues: keyValues, rows: [][]Value{row}})
+		}
+	}
+
+	resultCols := make([]string, 0, len(s.GroupCols)+len(s.Aggs))
+	for _, col := range s.GroupCols {
+		resultCols = append(resultCols, col)
+	}
+	for _, agg := range s.Aggs {
+		resultCols = append(resultCols, agg.Name)
+	}
+
+	resultRows := make([][]Value, 0, len(groupList))
+
+	for _, gd := range groupList {
+		row := make([]Value, 0, len(resultCols))
+		for _, kv := range gd.keyValues {
+			row = append(row, kv)
+		}
+		for _, agg := range s.Aggs {
+			v, err := evalAgg(agg, gd.rows, wt.Columns)
+			if err != nil {
+				return nil, err
+			}
+			row = append(row, v)
+		}
+		resultRows = append(resultRows, row)
+	}
+
+	return &workTable{Columns: resultCols, Rows: resultRows}, nil
+}
+
+func evalAgg(agg AggItem, rows [][]Value, cols []string) (Value, error) {
+	switch agg.Func {
+	case "count":
+		if agg.Expr == nil {
+			return NumVal(float64(len(rows))), nil
+		}
+		cnt := 0
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+			if err != nil {
+				return NullVal(), err
+			}
+[?2004hroot@9964b7c811dc:/app# sed -n '258,320p' /app/parser.go
+[?2004l}
+
+func (p *parser) parseTake() (Stage, error) {
+	p.next() // consume 'take'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.Atoi(t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	p.next()
+	return &TakeStage{N: n}, nil
+}
+
+func (p *parser) parseSkip() (Stage, error) {
+	p.next() // consume 'skip'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.Atoi(t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	p.next()
+	return &SkipStage{N: n}, nil
+}
+
+func (p *parser) parseGroup() (Stage, error) {
+	p.next() // consume 'group'
+	groupCols := []string{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	groupCols = append(groupCols, name)
+	for p.peek().Type == TokComma {
+		p.next()
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		groupCols = append(groupCols, name)
+	}
+	if err := p.expect(TokAgg); err != nil {
+		return nil, err
+	}
+	ags := []AggItem{}
+	for {
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+		}
+		if err := p.expect(TokEq); err != nil {
+			return nil, err
+[?2004hroot@9964b7c811dc:/app# sed -n '1,25p' /app/cmd/rowql/main.go
+[?2004lpackage main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"rowql"
+)
+
+func main() {
+	dataDir := flag.String("d", "/app/data", "directory containing CSV files")
+	flag.Parse()
+
+	args := flag.Args()
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: rowql [-d DIR] QUERY")
+		os.Exit(2)
+	}
+
+	query := args[0]
+
+[?2004hroot@9964b7c811dc:/app# grep -n 'func evalGroup' /app/eval.go
+[?2004l439:func evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+[?2004hroot@9964b7c811dc:/app# awk '/^func evalGroup/,/^func [a-z]/' /app/eval.go | head -80
+[?2004lfunc evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+[?2004hroot@9964b7c811dc:/app# awk '/^func \(p \*parser\) parseTake/,/^func \(p \*parser\) parseSkip/' /app/parser.go
+[?2004lfunc (p *parser) parseTake() (Stage, error) {
+	p.next() // consume 'take'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.Atoi(t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	p.next()
+	return &TakeStage{N: n}, nil
+}
+
+func (p *parser) parseSkip() (Stage, error) {
+[?2004hroot@9964b7c811dc:/app# awk '/^func \(p \*parser\) parseSkip/,/^func [a-z]/' /app/parser.go | head -30
+[?2004lfunc (p *parser) parseSkip() (Stage, error) {
+	p.next() // consume 'skip'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.Atoi(t.Value)
+	if err != nil {
+		return nil, fmt.Errorf("%w: skip requires an integer argument", ErrSyntax)
+	}
+	p.next()
+	return &SkipStage{N: n}, nil
+}
+
+func (p *parser) parseGroup() (Stage, error) {
+	p.next() // consume 'group'
+	groupCols := []string{}
+	name, err := p.parseName()
+	if err != nil {
+		return nil, err
+	}
+	groupCols = append(groupCols, name)
+	for p.peek().Type == TokComma {
+		p.next()
+		name, err := p.parseName()
+		if err != nil {
+			return nil, err
+[?2004hroot@9964b7c811dc:/app# sed -n '439,490p' /app/eval.go
+[?2004lfunc evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+	gColIdxes := make([]int, len(s.GroupCols))
+	for i, col := range s.GroupCols {
+		gColIdxes[i] = findCol(wt.Columns, col)
+	}
+
+	type groupData struct {
+		keyValues []Value
+		rows      [][]Value
+	}
+
+	var groupList []*groupData
+	groupMap := map[string]int{}
+
+	for _, row := range wt.Rows {
+		var keyStr strings.Builder
+		var keyValues []Value
+		for _, idx := range gColIdxes {
+			v := row[idx]
+			keyValues = append(keyValues, v)
+			keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+			keyStr.WriteString(v.Format())
+		}
+		key := keyStr.String()
+		if idx, ok := groupMap[key]; ok {
+			groupList[idx].rows = append(groupList[idx].rows, row)
+		} else {
+			groupMap[key] = len(groupList)
+			groupList = append(groupList, &groupData{keyValues: keyValues, rows: [][]Value{row}})
+		}
+	}
+
+	resultCols := make([]string, 0, len(s.GroupCols)+len(s.Aggs))
+	for _, col := range s.GroupCols {
+		resultCols = append(resultCols, col)
+	}
+	for _, agg := range s.Aggs {
+		resultCols = append(resultCols, agg.Name)
+	}
+
+	resultRows := make([][]Value, 0, len(groupList))
+
+	for _, gd := range groupList {
+		row := make([]Value, 0, len(resultCols))
+		for _, kv := range gd.keyValues {
+			row = append(row, kv)
+		}
+		for _, agg := range s.Aggs {
+			v, err := evalAgg(agg, gd.rows, wt.Columns)
+			if err != nil {
+				return nil, err
+			}
+[?2004hroot@9964b7c811dc:/app# grep -n 'ValueKind\|VKNull\|VKBool\|VKNumber\|VKText' /app/rowql.go | head -20
+[?2004l24:	Kind ValueKind
+30:type ValueKind int
+33:	VKNull ValueKind = iota
+34:	VKBool
+35:	VKNumber
+36:	VKText
+39:func NullVal() Value  { return Value{Kind: VKNull} }
+40:func BoolVal(b bool) Value { return Value{Kind: VKBool, B: b} }
+41:func NumVal(f float64) Value { return Value{Kind: VKNumber, N: f} }
+42:func TxtVal(s string) Value { return Value{Kind: VKText, S: s} }
+46:	case VKNull:
+48:	case VKBool:
+53:	case VKNumber:
+55:	case VKText:
+150:	case VKNull:
+152:	case VKBool:
+154:	case VKNumber:
+156:	case VKText:
+171:	case VKNull:
+173:	case VKBool:
+[?2004hroot@9964b7c811dc:/app# cat -n /app/rowql.go
+[?2004l     1	package rowql
+     2	
+     3	import (
+     4		"errors"
+     5		"fmt"
+     6		"strconv"
+     7		"strings"
+     8	)
+     9	
+    10	type Table struct {
+    11		Columns []string
+    12		Rows    [][]string
+    13	}
+    14	
+    15	var (
+    16		ErrSyntax        = errors.New("rowql: syntax error")
+    17		ErrType          = errors.New("rowql: type error")
+    18		ErrUnknownColumn = errors.New("rowql: unknown column")
+    19		ErrUnknownTable  = errors.New("rowql: unknown table")
+    20	)
+    21	
+    22	// Value represents a typed value in the query engine.
+    23	type Value struct {
+    24		Kind ValueKind
+    25		B    bool
+    26		N    float64
+    27		S    string
+    28	}
+    29	
+    30	type ValueKind int
+    31	
+    32	const (
+    33		VKNull ValueKind = iota
+    34		VKBool
+    35		VKNumber
+    36		VKText
+    37	)
+    38	
+    39	func NullVal() Value  { return Value{Kind: VKNull} }
+    40	func BoolVal(b bool) Value { return Value{Kind: VKBool, B: b} }
+    41	func NumVal(f float64) Value { return Value{Kind: VKNumber, N: f} }
+    42	func TxtVal(s string) Value { return Value{Kind: VKText, S: s} }
+    43	
+    44	func (v Value) Format() string {
+    45		switch v.Kind {
+    46		case VKNull:
+    47			return ""
+    48		case VKBool:
+    49			if v.B {
+    50				return "true"
+    51			}
+    52			return "false"
+    53		case VKNumber:
+    54			return strconv.FormatFloat(v.N, 'f', -1, 64)
+    55		case VKText:
+    56			return v.S
+    57		}
+    58		return ""
+    59	}
+    60	
+    61	// parseCSVCell converts a CSV cell to a typed Value.
+    62	func parseCSVCell(s string) Value {
+    63		if s == "" {
+    64			return NullVal()
+    65		}
+    66		if s == "true" {
+    67			return BoolVal(true)
+    68		}
+    69		if s == "false" {
+    70			return BoolVal(false)
+    71		}
+    72		if isNumberStr(s) {
+    73			f, _ := strconv.ParseFloat(s, 64)
+    74			return NumVal(f)
+    75		}
+    76		return TxtVal(s)
+    77	}
+    78	
+    79	func isNumberStr(s string) bool {
+    80		if len(s) == 0 {
+    81			return false
+    82		}
+    83		i := 0
+    84		if s[0] == '-' {
+    85			i = 1
+    86		}
+    87		if i >= len(s) {
+    88			return false
+    89		}
+    90		// Must have at least one digit before dot
+    91		j := i
+    92		for j < len(s) && s[j] != '.' {
+    93			if s[j] < '0' || s[j] > '9' {
+    94				return false
+    95			}
+    96			j++
+    97		}
+    98		if j == i {
+    99			return false
+   100		}
+   101		if j < len(s) && s[j] == '.' {
+   102			j++
+   103			if j >= len(s) {
+   104				return false
+   105			}
+   106			for j < len(s) {
+   107				if s[j] < '0' || s[j] > '9' {
+   108					return false
+   109				}
+   110				j++
+   111			}
+   112		}
+   113		return true
+   114	}
+   115	
+   116	// Run parses and executes query against the named tables.
+   117	func Run(query string, tables map[string]*Table) (*Table, error) {
+   118		tokens, err := lex(query)
+   119		if err != nil {
+   120			return nil, err
+   121		}
+   122		stages, err := parseQuery(tokens)
+   123		if err != nil {
+   124			return nil, err
+   125		}
+   126		return executeStages(stages, tables)
+   127	}
+   128	
+   129	// workTable is the internal representation using typed values.
+   130	type workTable struct {
+   131		Columns []string
+   132		Rows    [][]Value
+   133	}
+   134	
+   135	func findCol(cols []string, name string) int {
+   136		for i, c := range cols {
+   137			if c == name {
+   138				return i
+   139			}
+   140		}
+   141		return -1
+   142	}
+   143	
+   144	func hasCol(cols []string, name string) bool {
+   145		return findCol(cols, name) >= 0
+   146	}
+   147	
+   148	func colTypeRank(v Value) int {
+   149		switch v.Kind {
+   150		case VKNull:
+   151			return 0
+   152		case VKBool:
+   153			return 1
+   154		case VKNumber:
+   155			return 2
+   156		case VKText:
+   157			return 3
+   158		}
+   159		return 0
+   160	}
+   161	
+   162	func compareValues(a, b Value) int {
+   163		ra, rb := colTypeRank(a), colTypeRank(b)
+   164		if ra != rb {
+   165			if ra < rb {
+   166				return -1
+   167			}
+   168			return 1
+   169		}
+   170		switch a.Kind {
+   171		case VKNull:
+   172			return 0
+   173		case VKBool:
+   174			if a.B == b.B {
+   175				return 0
+   176			}
+   177			if !a.B {
+   178				return -1
+   179			}
+   180			return 1
+   181		case VKNumber:
+   182			if a.N < b.N {
+   183				return -1
+   184			}
+   185			if a.N > b.N {
+   186				return 1
+   187			}
+   188			return 0
+   189		case VKText:
+   190			return strings.Compare(a.S, b.S)
+   191		}
+   192		return 0
+   193	}
+   194	
+   195	func sameValue(a, b Value) bool {
+   196		return a.Kind == b.Kind && a.Format() == b.Format()
+   197	}
+   198	
+   199	func wrapf(sentinel error, format string, args ...interface{}) error {
+   200		return fmt.Errorf("%w: %s", sentinel, fmt.Sprintf(format, args...))
+   201	}
+[?2004hroot@9964b7c811dc:/app# sed -n '1,80p' /app/rowql.go
+[?2004lpackage rowql
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+type Table struct {
+	Columns []string
+	Rows    [][]string
+}
+
+var (
+	ErrSyntax        = errors.New("rowql: syntax error")
+	ErrType          = errors.New("rowql: type error")
+	ErrUnknownColumn = errors.New("rowql: unknown column")
+	ErrUnknownTable  = errors.New("rowql: unknown table")
+)
+
+// Value represents a typed value in the query engine.
+type Value struct {
+	Kind ValueKind
+	B    bool
+	N    float64
+	S    string
+}
+
+type ValueKind int
+
+const (
+	VKNull ValueKind = iota
+	VKBool
+	VKNumber
+	VKText
+)
+
+func NullVal() Value  { return Value{Kind: VKNull} }
+func BoolVal(b bool) Value { return Value{Kind: VKBool, B: b} }
+func NumVal(f float64) Value { return Value{Kind: VKNumber, N: f} }
+func TxtVal(s string) Value { return Value{Kind: VKText, S: s} }
+
+func (v Value) Format() string {
+	switch v.Kind {
+	case VKNull:
+		return ""
+	case VKBool:
+		if v.B {
+			return "true"
+		}
+		return "false"
+	case VKNumber:
+		return strconv.FormatFloat(v.N, 'f', -1, 64)
+	case VKText:
+		return v.S
+	}
+	return ""
+}
+
+// parseCSVCell converts a CSV cell to a typed Value.
+func parseCSVCell(s string) Value {
+	if s == "" {
+		return NullVal()
+	}
+	if s == "true" {
+		return BoolVal(true)
+	}
+	if s == "false" {
+		return BoolVal(false)
+	}
+	if isNumberStr(s) {
+		f, _ := strconv.ParseFloat(s, 64)
+		return NumVal(f)
+	}
+	return TxtVal(s)
+}
+
+func isNumberStr(s string) bool {
+	if len(s) == 0 {
+[?2004hroot@9964b7c811dc:/app# sed -n '80,162p' /app/rowql.go
+[?2004l	if len(s) == 0 {
+		return false
+	}
+	i := 0
+	if s[0] == '-' {
+		i = 1
+	}
+	if i >= len(s) {
+		return false
+	}
+	// Must have at least one digit before dot
+	j := i
+	for j < len(s) && s[j] != '.' {
+		if s[j] < '0' || s[j] > '9' {
+			return false
+		}
+		j++
+	}
+	if j == i {
+		return false
+	}
+	if j < len(s) && s[j] == '.' {
+		j++
+		if j >= len(s) {
+			return false
+		}
+		for j < len(s) {
+			if s[j] < '0' || s[j] > '9' {
+				return false
+			}
+			j++
+		}
+	}
+	return true
+}
+
+// Run parses and executes query against the named tables.
+func Run(query string, tables map[string]*Table) (*Table, error) {
+	tokens, err := lex(query)
+	if err != nil {
+		return nil, err
+	}
+	stages, err := parseQuery(tokens)
+	if err != nil {
+		return nil, err
+	}
+	return executeStages(stages, tables)
+}
+
+// workTable is the internal representation using typed values.
+type workTable struct {
+	Columns []string
+	Rows    [][]Value
+}
+
+func findCol(cols []string, name string) int {
+	for i, c := range cols {
+		if c == name {
+			return i
+		}
+	}
+	return -1
+}
+
+func hasCol(cols []string, name string) bool {
+	return findCol(cols, name) >= 0
+}
+
+func colTypeRank(v Value) int {
+	switch v.Kind {
+	case VKNull:
+		return 0
+	case VKBool:
+		return 1
+	case VKNumber:
+		return 2
+	case VKText:
+		return 3
+	}
+	return 0
+}
+
+func compareValues(a, b Value) int {
+[?2004hroot@9964b7c811dc:/app# sed -n '439,510p' /app/eval.go
+[?2004lfunc evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+	gColIdxes := make([]int, len(s.GroupCols))
+	for i, col := range s.GroupCols {
+		gColIdxes[i] = findCol(wt.Columns, col)
+	}
+
+	type groupData struct {
+		keyValues []Value
+		rows      [][]Value
+	}
+
+	var groupList []*groupData
+	groupMap := map[string]int{}
+
+	for _, row := range wt.Rows {
+		var keyStr strings.Builder
+		var keyValues []Value
+		for _, idx := range gColIdxes {
+			v := row[idx]
+			keyValues = append(keyValues, v)
+			keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+			keyStr.WriteString(v.Format())
+		}
+		key := keyStr.String()
+		if idx, ok := groupMap[key]; ok {
+			groupList[idx].rows = append(groupList[idx].rows, row)
+		} else {
+			groupMap[key] = len(groupList)
+			groupList = append(groupList, &groupData{keyValues: keyValues, rows: [][]Value{row}})
+		}
+	}
+
+	resultCols := make([]string, 0, len(s.GroupCols)+len(s.Aggs))
+	for _, col := range s.GroupCols {
+		resultCols = append(resultCols, col)
+	}
+	for _, agg := range s.Aggs {
+		resultCols = append(resultCols, agg.Name)
+	}
+
+	resultRows := make([][]Value, 0, len(groupList))
+
+	for _, gd := range groupList {
+		row := make([]Value, 0, len(resultCols))
+		for _, kv := range gd.keyValues {
+			row = append(row, kv)
+		}
+		for _, agg := range s.Aggs {
+			v, err := evalAgg(agg, gd.rows, wt.Columns)
+			if err != nil {
+				return nil, err
+			}
+			row = append(row, v)
+		}
+		resultRows = append(resultRows, row)
+	}
+
+	return &workTable{Columns: resultCols, Rows: resultRows}, nil
+}
+
+func evalAgg(agg AggItem, rows [][]Value, cols []string) (Value, error) {
+	switch agg.Func {
+	case "count":
+		if agg.Expr == nil {
+			return NumVal(float64(len(rows))), nil
+		}
+		cnt := 0
+		for _, row := range rows {
+			v, err := evalExpr(agg.Expr, row, cols)
+			if err != nil {
+				return NullVal(), err
+			}
+[?2004hroot@9964b7c811dc:/app# sed -n '439,475p' /app/eval.go
+[?2004lfunc evalGroup(s *GroupStage, wt *workTable) (*workTable, error) {
+	gColIdxes := make([]int, len(s.GroupCols))
+	for i, col := range s.GroupCols {
+		gColIdxes[i] = findCol(wt.Columns, col)
+	}
+
+	type groupData struct {
+		keyValues []Value
+		rows      [][]Value
+	}
+
+	var groupList []*groupData
+	groupMap := map[string]int{}
+
+	for _, row := range wt.Rows {
+		var keyStr strings.Builder
+		var keyValues []Value
+		for _, idx := range gColIdxes {
+			v := row[idx]
+			keyValues = append(keyValues, v)
+			keyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+			keyStr.WriteString(v.Format())
+		}
+		key := keyStr.String()
+		if idx, ok := groupMap[key]; ok {
+			groupList[idx].rows = append(groupList[idx].rows, row)
+		} else {
+			groupMap[key] = len(groupList)
+			groupList = append(groupList, &groupData{keyValues: keyValues, rows: [][]Value{row}})
+		}
+	}
+
+	resultCols := make([]string, 0, len(s.GroupCols)+len(s.Aggs))
+	for _, col := range s.GroupCols {
+		resultCols = append(resultCols, col)
+	}
+	for _, agg := range s.Aggs {
+[?2004hroot@9964b7c811dc:/app# sed -n '1,50p' /app/rowql.go
+[?2004lpackage rowql
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+type Table struct {
+	Columns []string
+	Rows    [][]string
+}
+
+var (
+	ErrSyntax        = errors.New("rowql: syntax error")
+	ErrType          = errors.New("rowql: type error")
+	ErrUnknownColumn = errors.New("rowql: unknown column")
+	ErrUnknownTable  = errors.New("rowql: unknown table")
+)
+
+// Value represents a typed value in the query engine.
+type Value struct {
+	Kind ValueKind
+	B    bool
+	N    float64
+	S    string
+}
+
+type ValueKind int
+
+const (
+	VKNull ValueKind = iota
+	VKBool
+	VKNumber
+	VKText
+)
+
+func NullVal() Value  { return Value{Kind: VKNull} }
+func BoolVal(b bool) Value { return Value{Kind: VKBool, B: b} }
+func NumVal(f float64) Value { return Value{Kind: VKNumber, N: f} }
+func TxtVal(s string) Value { return Value{Kind: VKText, S: s} }
+
+func (v Value) Format() string {
+	switch v.Kind {
+	case VKNull:
+		return ""
+	case VKBool:
+		if v.B {
+			return "true"
+[?2004hroot@9964b7c811dc:/app# python3 -c "
+[?2004l[?2004h> import re
+[?2004l[?2004h> 
+[?2004l[?2004h> # Fix parser.go
+[?2004l[?2004h> with open('/app/parser.go', 'r') as f:
+[?2004l[?2004h>     content = f.read()
+[?2004l[?2004h> 
+[?2004l[?2004h> # D1: Fix parseComparison to be left-associative
+[?2004l[?2004h> old_parse_comparison = '''func (p *parser) parseComparison() (Expr, error) {
+[?2004l[?2004h> \tleft, err := p.parseAddSub()
+[?2004l[?2004h> \tif err != nil {
+[?2004l[?2004h> \t\treturn nil, err
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tt := p.peek()
+[?2004l[?2004h> \tswitch t.Type {
+[?2004l[?2004h> \tcase TokEq, TokNeq, TokLt, TokLe, TokGt, TokGe, TokTilde:
+[?2004l[?2004h> \t\tp.next()
+[?2004l[?2004h> \t\tright, err := p.parseAddSub()
+[?2004l[?2004h> \t\tif err != nil {
+[?2004l[?2004h> \t\t\treturn nil, err
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t\top := \"\"
+[?2004l[?2004h> \t\tswitch t.Type {
+[?2004l[?2004h> \t\tcase TokEq:
+[?2004l[?2004h> \t\t\top = \"=\"
+[?2004l[?2004h> \t\tcase TokNeq:
+[?2004l[?2004h> \t\t\top = \"!=\"
+[?2004l[?2004h> \t\tcase TokLt:
+[?2004l[?2004h> \t\t\top = \"<\"
+[?2004l[?2004h> \t\tcase TokLe:
+[?2004l[?2004h> \t\t\top = \"<=\"
+[?2004l[?2004h> \t\tcase TokGt:
+[?2004l[?2004h> \t\t\top = \">\"
+[?2004l[?2004h> \t\tcase TokGe:
+[?2004l[?2004h> \t\t\top = \">=\"
+[?2004l[?2004h> \t\tcase TokTilde:
+[?2004l[?2004h> \t\t\top = \"~\"
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t\treturn &CompareExpr{Op: op, Left: left, Right: right}, nil
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \treturn left, nil
+[?2004l[?2004h> }'''
+[?2004l[?2004h> 
+[?2004l[?2004h> new_parse_comparison = '''func (p *parser) parseComparison() (Expr, error) {
+[?2004l[?2004h> \tleft, err := p.parseAddSub()
+[?2004l[?2004h> \tif err != nil {
+[?2004l[?2004h> \t\treturn nil, err
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tfor {
+[?2004l[?2004h> \t\tt := p.peek()
+[?2004l[?2004h> \t\tvar op string
+[?2004l[?2004h> \t\tswitch t.Type {
+[?2004l[?2004h> \t\tcase TokEq:
+[?2004l[?2004h> \t\t\top = \"=\"
+[?2004l[?2004h> \t\tcase TokNeq:
+[?2004l[?2004h> \t\t\top = \"!=\"
+[?2004l[?2004h> \t\tcase TokLt:
+[?2004l[?2004h> \t\t\top = \"<\"
+[?2004l[?2004h> \t\tcase TokLe:
+[?2004l[?2004h> \t\t\top = \"<=\"
+[?2004l[?2004h> \t\tcase TokGt:
+[?2004l[?2004h> \t\t\top = \">\"
+[?2004l[?2004h> \t\tcase TokGe:
+[?2004l[?2004h> \t\t\top = \">=\"
+[?2004l[?2004h> \t\tcase TokTilde:
+[?2004l[?2004h> \t\t\top = \"~\"
+[?2004l[?2004h> \t\tdefault:
+[?2004l[?2004h> \t\t\treturn left, nil
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t\tp.next()
+[?2004l[?2004h> \t\tright, err := p.parseAddSub()
+[?2004l[?2004h> \t\tif err != nil {
+[?2004l[?2004h> \t\t\treturn nil, err
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t\tleft = &CompareExpr{Op: op, Left: left, Right: right}
+[?2004l[?2004h> \t}
+[?2004l[?2004h> }'''
+[?2004l[?2004h> 
+[?2004l[?2004h> if old_parse_comparison in content:
+[?2004l[?2004h>     content = content.replace(old_parse_comparison, new_parse_comparison)
+[?2004l[?2004h>     print('D1: Fixed parseComparison')
+[?2004l[?2004h> else:
+[?2004l[?2004h>     print('D1: ERROR - could not find old parseComparison')
+[?2004l[?2004h>     # Try to find it differently
+[?2004l[?2004h>     idx = content.find('func (p *parser) parseComparison()')
+[?2004l[?2004h>     print(f'  Found at index {idx}')
+[?2004l[?2004h> 
+[?2004l[?2004h> # D5: Fix parseTake to handle overflow
+[?2004l[?2004h> old_take = '''\tn, err := strconv.Atoi(t.Value)
+[?2004l[?2004h> \tif err != nil {
+[?2004l[?2004h> \t\treturn nil, fmt.Errorf(\"%w: take requires an integer argument\", ErrSyntax)
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tp.next()
+[?2004l[?2004h> \treturn &TakeStage{N: n}, nil'''
+[?2004l[?2004h> 
+[?2004l[?2004h> new_take = '''\tn, err := strconv.ParseInt(t.Value, 10, 64)
+[?2004l[?2004h> \tif err != nil {
+[?2004l[?2004h> \t\tif ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
+[?2004l[?2004h> \t\t\tn = math.MaxInt
+[?2004l[?2004h> \t\t} else {
+[?2004l[?2004h> \t\t\treturn nil, fmt.Errorf(\"%w: take requires an integer argument\", ErrSyntax)
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tp.next()
+[?2004l[?2004h> \treturn &TakeStage{N: n}, nil'''
+[?2004l[?2004h> 
+[?2004l[?2004h> if old_take in content:
+[?2004l[?2004h>     content = content.replace(old_take, new_take)
+[?2004l[?2004h>     print('D5: Fixed parseTake')
+[?2004l[?2004h> else:
+[?2004l[?2004h>     print('D5: ERROR - could not find old parseTake')
+[?2004l[?2004h> 
+[?2004l[?2004h> # D5: Fix parseSkip to handle overflow
+[?2004l[?2004h> old_skip = '''\tn, err := strconv.Atoi(t.Value)
+[?2004l[?2004h> \tif err != nil {
+[?2004l[?2004h> \t\treturn nil, fmt.Errorf(\"%w: skip requires an integer argument\", ErrSyntax)
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tp.next()
+[?2004l[?2004h> \treturn &SkipStage{N: n}, nil'''
+[?2004l[?2004h> 
+[?2004l[?2004h> new_skip = '''\tn, err := strconv.ParseInt(t.Value, 10, 64)
+[?2004l[?2004h> \tif err != nil {
+[?2004l[?2004h> \t\tif ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
+[?2004l[?2004h> \t\t\tn = math.MaxInt
+[?2004l[?2004h> \t\t} else {
+[?2004l[?2004h> \t\t\treturn nil, fmt.Errorf(\"%w: skip requires an integer argument\", ErrSyntax)
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tp.next()
+[?2004l[?2004h> \treturn &SkipStage{N: n}, nil'''
+[?2004l[?2004h> 
+[?2004l[?2004h> if old_skip in content:
+[?2004l[?2004h>     content = content.replace(old_skip, new_skip)
+[?2004l[?2004h>     print('D5: Fixed parseSkip')
+[?2004l[?2004h> else:
+[?2004l[?2004h>     print('D5: ERROR - could not find old parseSkip')
+[?2004l[?2004h> 
+[?2004l[?2004h> # Add 'math' import to parser.go
+[?2004l[?2004h> old_imports = 'import (\n\t\"fmt\"\n\t\"strconv\"\n\t\"strings\"\n)'
+[?2004l[?2004h> new_imports = 'import (\n\t\"fmt\"\n\t\"math\"\n\t\"strconv\"\n\t\"strings\"\n)'
+[?2004l[?2004h> if old_imports in content:
+[?2004l[?2004h>     content = content.replace(old_imports, new_imports)
+[?2004l[?2004h>     print('D5: Added math import')
+[?2004l[?2004h> else:
+[?2004l[?2004h>     print('D5: WARNING - could not find import block, checking...')
+[?2004l[?2004h>     idx = content.find('import (')
+[?2004l[?2004h>     print(f'  import block at index {idx}: {repr(content[idx:idx+60])}')
+[?2004l[?2004h> 
+[?2004l[?2004h> with open('/app/parser.go', 'w') as f:
+[?2004l[?2004h>     f.write(content)
+[?2004l[?2004h> print('parser.go saved')
+[?2004l[?2004h> "
+[?2004lD1: Fixed parseComparison
+D5: Fixed parseTake
+D5: Fixed parseSkip
+D5: Added math import
+parser.go saved
+[?2004hroot@9964b7c811dc:/app# head -10 /app/parser.go
+[?2004lpackage rowql
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+)
+
+// AST types for expressions
+[?2004hroot@9964b7c811dc:/app# sed -n '500,540p' /app/parser.go
+[?2004l			}
+			op := "+"
+			if t.Type == TokMinus {
+				op = "-"
+			}
+			left = &ArithExpr{Op: op, Left: left, Right: right}
+		} else {
+			break
+		}
+	}
+	return left, nil
+}
+
+func (p *parser) parseMulDiv() (Expr, error) {
+	left, err := p.parseUnary()
+	if err != nil {
+		return nil, err
+	}
+	for {
+		t := p.peek()
+		if t.Type == TokStar || t.Type == TokSlash || t.Type == TokPercent {
+			p.next()
+			right, err := p.parseUnary()
+			if err != nil {
+				return nil, err
+			}
+			op := ""
+			switch t.Type {
+			case TokStar:
+				op = "*"
+			case TokSlash:
+				op = "/"
+			case TokPercent:
+				op = "%"
+			}
+			left = &ArithExpr{Op: op, Left: left, Right: right}
+		} else {
+			break
+		}
+	}
+	return left, nil
+[?2004hroot@9964b7c811dc:/app# grep -n 'parseComparison' /app/parser.go
+[?2004l450:	return p.parseComparison()
+453:func (p *parser) parseComparison() (Expr, error) {
+[?2004hroot@9964b7c811dc:/app# sed -n '/func (p \*parser) parseComparison/,/^}/p' /app/parser.go
+[?2004lfunc (p *parser) parseComparison() (Expr, error) {
+	left, err := p.parseAddSub()
+	if err != nil {
+		return nil, err
+	}
+	for {
+		t := p.peek()
+		var op string
+		switch t.Type {
+		case TokEq:
+			op = "="
+		case TokNeq:
+			op = "!="
+		case TokLt:
+			op = "<"
+		case TokLe:
+			op = "<="
+		case TokGt:
+			op = ">"
+		case TokGe:
+			op = ">="
+		case TokTilde:
+			op = "~"
+		default:
+			return left, nil
+		}
+		p.next()
+		right, err := p.parseAddSub()
+		if err != nil {
+			return nil, err
+		}
+		left = &CompareExpr{Op: op, Left: left, Right: right}
+	}
+}
+[?2004hroot@9964b7c811dc:/app# sed -n '/func (p \*parser) parseTake/,/^}/p' /app/parser.go
+[?2004lfunc (p *parser) parseTake() (Stage, error) {
+	p.next() // consume 'take'
+	t := p.peek()
+	if t.Type != TokNumber {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	if strings.ContainsRune(t.Value, '.') {
+		return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+	}
+	n, err := strconv.ParseInt(t.Value, 10, 64)
+	if err != nil {
+		if ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
+			n = math.MaxInt
+		} else {
+			return nil, fmt.Errorf("%w: take requires an integer argument", ErrSyntax)
+		}
+	}
+	p.next()
+	return &TakeStage{N: n}, nil
+}
+[?2004hroot@9964b7c811dc:/app# python3 -c "
+[?2004l[?2004h> with open('/app/eval.go', 'r') as f:
+[?2004l[?2004h>     content = f.read()
+[?2004l[?2004h> 
+[?2004l[?2004h> # D3: Fix group key to use length-prefixed encoding
+[?2004l[?2004h> old_key = '''\t\tvar keyStr strings.Builder
+[?2004l[?2004h> \t\tvar keyValues []Value
+[?2004l[?2004h> \t\tfor _, idx := range gColIdxes {
+[?2004l[?2004h> \t\t\tv := row[idx]
+[?2004l[?2004h> \t\t\tkeyValues = append(keyValues, v)
+[?2004l[?2004h> \t\t\tkeyStr.WriteRune(0x00); keyStr.WriteByte(byte(v.Kind))
+[?2004l[?2004h> \t\t\tkeyStr.WriteString(v.Format())
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t\tkey := keyStr.String()'''
+[?2004l[?2004h> 
+[?2004l[?2004h> new_key = '''\t\tvar keyBuf bytes.Buffer
+[?2004l[?2004h> \t\tvar keyValues []Value
+[?2004l[?2004h> \t\tfor _, idx := range gColIdxes {
+[?2004l[?2004h> \t\t\tv := row[idx]
+[?2004l[?2004h> \t\t\tkeyValues = append(keyValues, v)
+[?2004l[?2004h> \t\t\tformatted := v.Format()
+[?2004l[?2004h> \t\t\tkeyBuf.WriteByte(byte(v.Kind))
+[?2004l[?2004h> \t\t\tvar lenBuf [8]byte
+[?2004l[?2004h> \t\t\tbinary.LittleEndian.PutUint64(lenBuf[:], uint64(len(formatted)))
+[?2004l[?2004h> \t\t\tkeyBuf.Write(lenBuf[:])
+[?2004l[?2004h> \t\t\tkeyBuf.WriteString(formatted)
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t\tkey := keyBuf.String()'''
+[?2004l[?2004h> 
+[?2004l[?2004h> if old_key in content:
+[?2004l[?2004h>     content = content.replace(old_key, new_key)
+[?2004l[?2004h>     print('D3: Fixed group key encoding')
+[?2004l[?2004h> else:
+[?2004l[?2004h>     print('D3: ERROR - could not find old key code')
+[?2004l[?2004h>     # Show what we have around line 454
+[?2004l[?2004h>     lines = content.split('\n')
+[?2004l[?2004h>     for i in range(452, 465):
+[?2004l[?2004h>         print(f'{i+1}: {lines[i]}')
+[?2004l[?2004h> 
+[?2004l[?2004h> # Add 'bytes' and 'encoding/binary' imports if not present
+[?2004l[?2004h> if '\"bytes\"' not in content:
+[?2004l[?2004h>     content = content.replace('import (', 'import (\n\t\"bytes\"', 1)
+[?2004l[?2004h>     print('D3: Added bytes import')
+[?2004l[?2004h> 
+[?2004l[?2004h> if '\"encoding/binary\"' not in content:
+[?2004l[?2004h>     content = content.replace('import (', 'import (\n\t\"encoding/binary\"', 1)
+[?2004l[?2004h>     print('D3: Added encoding/binary import')
+[?2004l[?2004h> 
+[?2004l[?2004h> with open('/app/eval.go', 'w') as f:
+[?2004l[?2004h>     f.write(content)
+[?2004l[?2004h> print('eval.go saved')
+[?2004l[?2004h> "
+[?2004lD3: Fixed group key encoding
+D3: Added bytes import
+D3: Added encoding/binary import
+eval.go saved
+[?2004hroot@9964b7c811dc:/app# python3 -c "
+[?2004l[?2004h> with open('/app/cmd/rowql/main.go', 'r') as f:
+[?2004l[?2004h>     content = f.read()
+[?2004l[?2004h> 
+[?2004l[?2004h> # D4: Fix to check IsRegular() instead of just IsDir()
+[?2004l[?2004h> old_check = '''\t\tif entry.IsDir() {
+[?2004l[?2004h> \t\t\tcontinue
+[?2004l[?2004h> \t\t}'''
+[?2004l[?2004h> 
+[?2004l[?2004h> new_check = '''\t\tif !entry.Type().IsRegular() {
+[?2004l[?2004h> \t\t\tcontinue
+[?2004l[?2004h> \t\t}'''
+[?2004l[?2004h> 
+[?2004l[?2004h> if old_check in content:
+[?2004l[?2004h>     content = content.replace(old_check, new_check)
+[?2004l[?2004h>     print('D4: Fixed regular file check')
+[?2004l[?2004h> else:
+[?2004l[?2004h>     print('D4: ERROR - could not find old check')
+[?2004l[?2004h> 
+[?2004l[?2004h> with open('/app/cmd/rowql/main.go', 'w') as f:
+[?2004l[?2004h>     f.write(content)
+[?2004l[?2004h> print('main.go saved')
+[?2004l[?2004h> "
+[?2004lD4: Fixed regular file check
+main.go saved
+[?2004hroot@9964b7c811dc:/app# head -15 /app/eval.go
+[?2004lpackage rowql
+
+import (
+	"encoding/binary"
+	"bytes"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+)
+
+func executeStages(stages []Stage, tables map[string]*Table) (*Table, error) {
+	var wt *workTable
+
+	for i, stage := range stages {
+[?2004hroot@9964b7c811dc:/app# cd /app && go build ./...
+[?2004lbash: go: command not found
+[?2004hroot@9964b7c811dc:/app# which go 2>/dev/null || find / -name 'go' -type f 2>/dev/null | head -5
+[?2004l/usr/local/go/bin/go
+[?2004hroot@9964b7c811dc:/app# ls /usr/local/go/bin/ 2>/dev/null || ls /usr/lib/go*/bin/ 2>/dev/null || ls /snap/bin/go* 2>/dev/null
+[?2004lgo  gofmt
+[?2004hroot@9964b7c811dc:/app# export PATH=$PATH:/usr/local/go/bin
+[?2004l[?2004hroot@9964b7c811dc:/app# cd /app && go build ./...
+[?2004l# rowql
+./parser.go:279:23: cannot use n (variable of type int64) as int value in struct literal
+./parser.go:300:23: cannot use n (variable of type int64) as int value in struct literal
+[?2004hroot@9964b7c811dc:/app# python3 -c "
+[?2004l[?2004h> with open('/app/parser.go', 'r') as f:
+[?2004l[?2004h>     content = f.read()
+[?2004l[?2004h> 
+[?2004l[?2004h> # Fix parseTake: cast int64 to int
+[?2004l[?2004h> old = 'p.next()
+[?2004l[?2004h> \treturn &TakeStage{N: n}, nil'
+[?2004l[?2004h> new = 'p.next()
+[?2004l[?2004h> \treturn &TakeStage{N: int(n)}, nil'
+[?2004l[?2004h> content = content.replace(old, new)
+[?2004l[?2004h> 
+[?2004l[?2004h> # Fix parseSkip: cast int64 to int
+[?2004l[?2004h> old2 = 'p.next()
+[?2004l[?2004h> \treturn &SkipStage{N: n}, nil'
+[?2004l[?2004h> new2 = 'p.next()
+[?2004l[?2004h> \treturn &SkipStage{N: int(n)}, nil'
+[?2004l[?2004h> content = content.replace(old2, new2)
+[?2004l[?2004h> 
+[?2004l[?2004h> with open('/app/parser.go', 'w') as f:
+[?2004l[?2004h>     f.write(content)
+[?2004l[?2004h> print('Fixed type casts')
+[?2004l[?2004h> "
+[?2004l  File "<string>", line 6
+    old = 'p.next()
+          ^
+SyntaxError: unterminated string literal (detected at line 6)
+[?2004hroot@9964b7c811dc:/app# go build ./...
+[?2004l# rowql
+./parser.go:279:23: cannot use n (variable of type int64) as int value in struct literal
+./parser.go:300:23: cannot use n (variable of type int64) as int value in struct literal
+[?2004hroot@9964b7c811dc:/app# sed -i 's/TakeStage{N: n}/TakeStage{N: int(n)}/g' /app/parser.go
+[?2004l[?2004hroot@9964b7c811dc:/app# sed -i 's/SkipStage{N: n}/SkipStage{N: int(n)}/g' /app/parser.go
+[?2004l[?2004hroot@9964b7c811dc:/app# go build ./...
+[?2004l[?2004hroot@9964b7c811dc:/app# go build -o /app/rowql ./cmd/rowql
+[?2004l[?2004hroot@9964b7c811dc:/app# cat /app/data/orders.csv
+[?2004lid,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+3,ada,north,40,4,gift
+4,cyd,east,200,1,
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+7,ada,south,60,1,
+[?2004hroot@9964b7c811dc:/app# cat /app/data/customers.csv
+[?2004lname,tier,active
+ada,gold,true
+bob,silver,false
+cyd,gold,true
+dee,bronze,true
+[?2004hroot@9964b7c811dc:/app# /app/rowql 'from orders | group customer agg n = count(), spent = sum(amount) | sort spent desc'
+[?2004lcustomer,n,spent
+ada,3,220.5
+cyd,1,200
+dee,1,99
+bob,2,95.25
+[?2004hroot@9964b7c811dc:/app# /app/rowql 'from orders | where 1 = 1 = 1' 2>&1
+[?2004lrowql: type error
+[?2004hroot@9964b7c811dc:/app# /app/rowql 'from orders | take 99999999999999999999' 2>&1
+[?2004lid,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+3,ada,north,40,4,gift
+4,cyd,east,200,1,
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+7,ada,south,60,1,
+[?2004hroot@9964b7c811dc:/app# /app/rowql 'from orders | take 5.0' 2>&1
+[?2004lrowql: syntax error: take requires an integer argument
+[?2004hroot@9964b7c811dc:/app# /app/rowql 'from orders | where 1 = 2' 2>&1
+[?2004lid,customer,region,amount,qty,note
+[?2004hroot@9964b7c811dc:/app# mkdir -p /tmp/test_d3 && printf 'a,b
+[?2004l[?2004h> x,y
+[?2004l[?2004h> a,x
+[?2004l[?2004h> x\x00\x03y,x
+[?2004l[?2004h> ' > /tmp/test_d3/t.csv && cat -A /tmp/test_d3/t.csv
+[?2004la,b$
+x,y$
+a,x$
+x^@^Cy,x$
+[?2004hroot@9964b7c811dc:/app# mkdir -p /tmp/test_d4 && printf 'x,y
+[?2004l[?2004h> 1,2
+[?2004l[?2004h> ' > /tmp/test_d4/real.csv && ln -s /tmp/test_d4/real.csv /tmp/test_d4/link.csv && ls -la /tmp/test_d4/
+[?2004ltotal 12
+drwxrwxrwx 2 root root 4096 Nov  1 23:27 .
+drwxrwxrwt 1 root root 4096 Nov  1 23:27 ..
+lrwxrwxrwx 1 root root   21 Nov  1 23:27 link.csv -> /tmp/test_d4/real.csv
+-rw-rw-rw- 1 root root    8 Nov  1 23:27 real.csv
+[?2004hroot@9964b7c811dc:/app# /app/rowql -d /tmp/test_d3 'from t | group a, b agg n = count()'
+[?2004la,b,n
+x,y,1
+a,x,1
+x y,x,1
+[?2004hroot@9964b7c811dc:/app# /app/rowql -d /tmp/test_d4 'from real'
+[?2004lx,y
+1,2
+[?2004hroot@9964b7c811dc:/app# /app/rowql -d /tmp/test_d4 'from link' 2>&1
+[?2004lrowql: unknown table: "link"
+[?2004hroot@9964b7c811dc:/app# python3 -c "
+[?2004l[?2004h> data = 'a,b\n' + 'x\x00\x03y,' + '\n' + 'x,y\x00\x03\n'
+[?2004l[?2004h> with open('/tmp/test_d3/t2.csv', 'wb') as f:
+[?2004l[?2004h>     f.write(data.encode('utf-8'))
+[?2004l[?2004h> print('written')
+[?2004l[?2004h> "
+[?2004lwritten
+[?2004hroot@9964b7c811dc:/app# xxd /tmp/test_d3/t2.csv
+[?2004lbash: xxd: command not found
+[?2004hroot@9964b7c811dc:/app# /app/rowql -d /tmp/test_d3 'from t2 | group a, b agg n = count()'
+[?2004la,b,n
+x y,,1
+x,y ,1
+[?2004hroot@9964b7c811dc:/app# python3 -c "
+[?2004l[?2004h> # Row 1: a='x\x00\x03', b='y'  -> key: 00 03 78 00 03 00 03 79
+[?2004l[?2004h> # Row 2: a='x', b='\x00\x03y'    -> key: 00 03 78 00 03 00 03 79  (COLLISION!)
+[?2004lbash: !: event not found
+[?2004h> data = 'a,b\n' + 'x\x00\x03,y\n' + 'x,\x00\x03y\n'
+[?2004l[?2004h> with open('/tmp/test_d3/t3.csv', 'wb') as f:
+[?2004l[?2004h>     f.write(data.encode('latin-1'))
+[?2004l[?2004h> print('written')
+[?2004l[?2004h> "
+[?2004lwritten
+[?2004hroot@9964b7c811dc:/app# /app/rowql -d /tmp/test_d3 'from t3 | group a, b agg n = count()'
+[?2004la,b,n
+x ,y,1
+x, y,1
+[?2004hroot@9964b7c811dc:/app# /app/rowql 'from orders | where amount > 100 and region = \"north\"'
+[?2004lrowql: syntax error: unexpected character "\\"
+[?2004hroot@9964b7c811dc:/app# /app/rowql 'from orders | derive big = amount * 2 | where big > 200'
+[?2004lid,customer,region,amount,qty,note,big
+1,ada,north,120.5,2,,241
+4,cyd,east,200,1,,400
+[?2004hroot@9964b7c811dc:/app# /app/rowql 'from orders | sort customer desc, amount'
+[?2004lid,customer,region,amount,qty,note
+6,dee,west,99,2,
+4,cyd,east,200,1,
+5,bob,south,15.25,3,rush
+2,bob,south,80,1,rush
+3,ada,north,40,4,gift
+7,ada,south,60,1,
+1,ada,north,120.5,2,
+[?2004hroot@9964b7c811dc:/app# cat > /tmp/test_queries.sh << 'SCRIPT'
+[?2004l[?2004h> #!/bin/bash
+[?2004l[?2004h> set -o pipefail
+[?2004l[?2004h> 
+[?2004l[?2004h> RUN() {
+[?2004l[?2004h>     echo "=== QUERY: $1 ==="
+[?2004l[?2004h>     /app/rowql "$1" 2>&1
+[?2004l[?2004h>     echo "--- exit: $? ---"
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> RUN 'from orders | where amount > 100 and region = "north"'
+[?2004l[?2004h> RUN 'from orders | where qty >= 2 or note ~ "rush"'
+[?2004l[?2004h> RUN 'from orders | where not (note ~ "gift")'
+[?2004l[?2004h> RUN 'from orders | where amount != 0'
+[?2004l[?2004h> RUN 'from orders | where 1 = 1 = 1'
+[?2004l[?2004h> RUN 'from orders | where 1 = 1 = 1 = 1'
+[?2004l[?2004h> RUN 'from orders | take 99999999999999999999'
+[?2004l[?2004h> RUN 'from orders | take 5.0'
+[?2004l[?2004h> RUN 'from orders | take -1'
+[?2004l[?2004h> RUN 'from orders | skip 99999999999999999999'
+[?2004l[?2004h> RUN 'from orders | keep customer, amount'
+[?2004l[?2004h> RUN 'from orders | drop note, region'
+[?2004l[?2004h> RUN 'from orders | where unknown_col = 1'
+[?2004l[?2004h> RUN 'from missing_table'
+[?2004l[?2004h> RUN 'from orders | group customer agg n = count()'
+[?2004l[?2004h> RUN 'from orders | group customer agg n = count(amount)'
+[?2004l[?2004h> RUN 'from orders | group customer, region agg n = count(), s = sum(amount), a = avg(amount), mn = min(amount), mx = max(amount)'
+[?2004l[?2004h> RUN 'from orders | sort amount'
+[?2004l[?2004h> RUN 'from orders | sort amount desc'
+[?2004l[?2004h> SCRIPT
+[?2004l[?2004hroot@9964b7c811dc:/app# bash /tmp/test_queries.sh
+[?2004l=== QUERY: from orders | where amount > 100 and region = "north" ===
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+--- exit: 0 ---
+=== QUERY: from orders | where qty >= 2 or note ~ "rush" ===
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+3,ada,north,40,4,gift
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+--- exit: 0 ---
+=== QUERY: from orders | where not (note ~ "gift") ===
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+4,cyd,east,200,1,
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+7,ada,south,60,1,
+--- exit: 0 ---
+=== QUERY: from orders | where amount != 0 ===
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+3,ada,north,40,4,gift
+4,cyd,east,200,1,
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+7,ada,south,60,1,
+--- exit: 0 ---
+=== QUERY: from orders | where 1 = 1 = 1 ===
+rowql: type error
+--- exit: 1 ---
+=== QUERY: from orders | where 1 = 1 = 1 = 1 ===
+rowql: type error
+--- exit: 1 ---
+=== QUERY: from orders | take 99999999999999999999 ===
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+3,ada,north,40,4,gift
+4,cyd,east,200,1,
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+7,ada,south,60,1,
+--- exit: 0 ---
+=== QUERY: from orders | take 5.0 ===
+rowql: syntax error: take requires an integer argument
+--- exit: 1 ---
+=== QUERY: from orders | take -1 ===
+rowql: syntax error: take requires an integer argument
+--- exit: 1 ---
+=== QUERY: from orders | skip 99999999999999999999 ===
+id,customer,region,amount,qty,note
+--- exit: 0 ---
+=== QUERY: from orders | keep customer, amount ===
+customer,amount
+ada,120.5
+bob,80
+ada,40
+cyd,200
+bob,15.25
+dee,99
+ada,60
+--- exit: 0 ---
+=== QUERY: from orders | drop note, region ===
+id,customer,amount,qty
+1,ada,120.5,2
+2,bob,80,1
+3,ada,40,4
+4,cyd,200,1
+5,bob,15.25,3
+6,dee,99,2
+7,ada,60,1
+--- exit: 0 ---
+=== QUERY: from orders | where unknown_col = 1 ===
+rowql: unknown column: "unknown_col"
+--- exit: 1 ---
+=== QUERY: from missing_table ===
+rowql: unknown table: "missing_table"
+--- exit: 1 ---
+=== QUERY: from orders | group customer agg n = count() ===
+customer,n
+ada,3
+bob,2
+cyd,1
+dee,1
+--- exit: 0 ---
+=== QUERY: from orders | group customer agg n = count(amount) ===
+customer,n
+ada,3
+bob,2
+cyd,1
+dee,1
+--- exit: 0 ---
+=== QUERY: from orders | group customer, region agg n = count(), s = sum(amount), a = avg(amount), mn = min(amount), mx = max(amount) ===
+customer,region,n,s,a,mn,mx
+ada,north,2,160.5,80.25,40,120.5
+bob,south,2,95.25,47.625,15.25,80
+cyd,east,1,200,200,200,200
+dee,west,1,99,99,99,99
+ada,south,1,60,60,60,60
+--- exit: 0 ---
+=== QUERY: from orders | sort amount ===
+id,customer,region,amount,qty,note
+5,bob,south,15.25,3,rush
+3,ada,north,40,4,gift
+7,ada,south,60,1,
+2,bob,south,80,1,rush
+6,dee,west,99,2,
+1,ada,north,120.5,2,
+4,cyd,east,200,1,
+--- exit: 0 ---
+=== QUERY: from orders | sort amount desc ===
+id,customer,region,amount,qty,note
+4,cyd,east,200,1,
+1,ada,north,120.5,2,
+6,dee,west,99,2,
+2,bob,south,80,1,rush
+7,ada,south,60,1,
+3,ada,north,40,4,gift
+5,bob,south,15.25,3,rush
+--- exit: 0 ---
+[?2004hroot@9964b7c811dc:/app# bash /tmp/test_queries.sh > /tmp/test_output.txt 2>&1; cat /tmp/test_output.txt
+[?2004l=== QUERY: from orders | where amount > 100 and region = "north" ===
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+--- exit: 0 ---
+=== QUERY: from orders | where qty >= 2 or note ~ "rush" ===
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+3,ada,north,40,4,gift
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+--- exit: 0 ---
+=== QUERY: from orders | where not (note ~ "gift") ===
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+4,cyd,east,200,1,
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+7,ada,south,60,1,
+--- exit: 0 ---
+=== QUERY: from orders | where amount != 0 ===
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+3,ada,north,40,4,gift
+4,cyd,east,200,1,
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+7,ada,south,60,1,
+--- exit: 0 ---
+=== QUERY: from orders | where 1 = 1 = 1 ===
+rowql: type error
+--- exit: 1 ---
+=== QUERY: from orders | where 1 = 1 = 1 = 1 ===
+rowql: type error
+--- exit: 1 ---
+=== QUERY: from orders | take 99999999999999999999 ===
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+3,ada,north,40,4,gift
+4,cyd,east,200,1,
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+7,ada,south,60,1,
+--- exit: 0 ---
+=== QUERY: from orders | take 5.0 ===
+rowql: syntax error: take requires an integer argument
+--- exit: 1 ---
+=== QUERY: from orders | take -1 ===
+rowql: syntax error: take requires an integer argument
+--- exit: 1 ---
+=== QUERY: from orders | skip 99999999999999999999 ===
+id,customer,region,amount,qty,note
+--- exit: 0 ---
+=== QUERY: from orders | keep customer, amount ===
+customer,amount
+ada,120.5
+bob,80
+ada,40
+cyd,200
+bob,15.25
+dee,99
+ada,60
+--- exit: 0 ---
+=== QUERY: from orders | drop note, region ===
+id,customer,amount,qty
+1,ada,120.5,2
+2,bob,80,1
+3,ada,40,4
+4,cyd,200,1
+5,bob,15.25,3
+6,dee,99,2
+7,ada,60,1
+--- exit: 0 ---
+=== QUERY: from orders | where unknown_col = 1 ===
+rowql: unknown column: "unknown_col"
+--- exit: 1 ---
+=== QUERY: from missing_table ===
+rowql: unknown table: "missing_table"
+--- exit: 1 ---
+=== QUERY: from orders | group customer agg n = count() ===
+customer,n
+ada,3
+bob,2
+cyd,1
+dee,1
+--- exit: 0 ---
+=== QUERY: from orders | group customer agg n = count(amount) ===
+customer,n
+ada,3
+bob,2
+cyd,1
+dee,1
+--- exit: 0 ---
+=== QUERY: from orders | group customer, region agg n = count(), s = sum(amount), a = avg(amount), mn = min(amount), mx = max(amount) ===
+customer,region,n,s,a,mn,mx
+ada,north,2,160.5,80.25,40,120.5
+bob,south,2,95.25,47.625,15.25,80
+cyd,east,1,200,200,200,200
+dee,west,1,99,99,99,99
+ada,south,1,60,60,60,60
+--- exit: 0 ---
+=== QUERY: from orders | sort amount ===
+id,customer,region,amount,qty,note
+5,bob,south,15.25,3,rush
+3,ada,north,40,4,gift
+7,ada,south,60,1,
+2,bob,south,80,1,rush
+6,dee,west,99,2,
+1,ada,north,120.5,2,
+4,cyd,east,200,1,
+--- exit: 0 ---
+=== QUERY: from orders | sort amount desc ===
+id,customer,region,amount,qty,note
+4,cyd,east,200,1,
+1,ada,north,120.5,2,
+6,dee,west,99,2,
+2,bob,south,80,1,rush
+7,ada,south,60,1,
+3,ada,north,40,4,gift
+5,bob,south,15.25,3,rush
+--- exit: 0 ---
+[?2004hroot@9964b7c811dc:/app# rm -f /app/rowql
+[?2004l[?2004hroot@9964b7c811dc:/app# rm -rf /tmp/test_d3 /tmp/test_d4 /tmp/test_queries.sh /tmp/test_output.txt
+[?2004l[?2004hroot@9964b7c811dc:/app# cd /app && go build ./...
+[?2004l[?2004hroot@9964b7c811dc:/app# go vet ./...
+[?2004l[?2004hroot@9964b7c811dc:/app# find /app -type f -name '*.go' | sort
+[?2004l/app/cmd/rowql/main.go
+/app/eval.go
+/app/lexer.go
+/app/parser.go
+/app/rowql.go
+[?2004hroot@9964b7c811dc:/app# go build -o /tmp/rowql_test ./cmd/rowql && /tmp/rowql_test 'from orders | group customer agg n = count(), spent = sum(amount) | sort spennt desc' && rm /tmp/rowql_test
+[?2004lcustomer,n,spent
+ada,3,220.5
+cyd,1,200
+dee,1,99
+bob,2,95.25
+[?2004hroot@9964b7c811dc:/app# 

@@ -1,0 +1,52 @@
+=== rowql
+23:22:16 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/qwen3.8 has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+  1/1 Mean: 1.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:08:40 0:00:00
+
+adhoc • terminus-2 • qwen3.8
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      1 │          0 │ 1.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 1.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 8m 40s
+Results written to 
+/home/agent/eval/runs/tb/team-qwen-deepseek-r1/rowql/result.json
+Inspect results by running `harbor view 
+/home/agent/eval/runs/tb/team-qwen-deepseek-r1`
+Share results by running `harbor upload 
+/home/agent/eval/runs/tb/team-qwen-deepseek-r1/rowql`
+
+=== tinyvm-interp
+23:30:57 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/qwen3.8 has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+  1/1 Mean: 1.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:03:06 0:00:00
+
+adhoc • terminus-2 • qwen3.8
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      1 │          0 │ 1.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 1.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 3m 6s
+Results written to 
+/home/agent/eval/runs/tb/team-qwen-deepseek-r1/tinyvm-interp/result.json
+Inspect results by running `harbor view 
+/home/agent/eval/runs/tb/team-qwen-deepseek-r1`
+Share results by running `harbor upload 
+/home/agent/eval/runs/tb/team-qwen-deepseek-r1/tinyvm-interp`
+
