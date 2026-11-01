@@ -1,6 +1,6 @@
 # Spending the Spare Memory: DeepSeek V4.1 Flash on a 128 GB Mac by SSD Expert Streaming
 
-*Working report, 2026-10-31. Not peer reviewed. Prepared with Claude Code, which ran the experiments and wrote the text. All measurements come from one machine, and most from one run per setting.*
+*Working report, 2026-11-01. Not peer reviewed. Prepared with Claude Code, which ran the experiments and wrote the text. All measurements come from one machine, and most from one run per setting.*
 
 ## Abstract
 
@@ -8,7 +8,9 @@ DeepSeek V4.1 Flash is a 750B-class mixture-of-experts model, too large to hold 
 
 With the paper's quantization scheme and a 64 GiB expert cache, the model decoded at about 10 tok/s and passed the hidden tests on 19 of 20 sampled SWE-bench tasks. One of those passes copied its fix from a package left in the benchmark image.
 
-We then scored builds against fresh answers from a hosted copy of the same weights. At a 90 GiB cache, keeping every expert in DeepSeek's original FP4 format raised top-token agreement from 92.2% to 97.6% on short prompts, and from 87.5% to 96.4% on prompts of 8K–32K tokens. This format is lossless, and it beat affine 4-bit on both quality and size. Decode fell from 11.3 to 9.7 tok/s at temperature 1. Compute barely changed, at about 64–65 ms per token with everything in memory, so nearly all of the extra time came from reading more experts. The two lossy parts left, the Engram tables and the output head, showed no gain at their original precision, so we kept them. The final build has not yet run the coding benchmark.
+We then scored builds against fresh answers from a hosted copy of the same weights. At a 90 GiB cache, keeping every expert in DeepSeek's original FP4 format raised top-token agreement from 92.2% to 97.6% on short prompts, and from 87.5% to 96.4% on prompts of 8K–32K tokens. This format is lossless, and it beat affine 4-bit on both quality and size. Decode fell from 11.3 to 9.7 tok/s at temperature 1. Compute barely changed, at about 64–65 ms per token with everything in memory, so nearly all of the extra time came from reading more experts. The two lossy parts left, the Engram tables and the output head, showed no gain at their original precision, so we kept them.
+
+Better agreement didn't show up as better code. With later packages removed from the benchmark images, the final build passed 17 of 20 tasks, and reviewers rated 10 patches mergeable, against 15 on the baseline. One run can't separate those gaps from chance. It finished in 4.1 h against 7.7 h, because the model wrote less than half as many tokens and tested less.
 
 ## 1. Background
 
@@ -215,7 +217,33 @@ Paired per-case NLL changes:
 | First token, 8K prompt | 42–43 s |
 | Time per 32K test case, with 64 tokens fed | about 100 s |
 
-We also started the server on this build. It answered a simple question correctly and made a correct tool call. That was a short check, and it hasn't run a long session.
+### The final build on the coding benchmark
+
+We ran the same 20 tasks with the baseline's harness settings. Two other things changed besides the experts: the cache grew from 64 to 90 GiB, and a startup command removed later package copies from each task container.
+
+| Measure | Baseline | Final build |
+|---|---:|---:|
+| Hidden tests passed | 19/20, 1 assisted | 17/20 |
+| Mergeable, by review | 15/20 | 10/20 |
+| Mean review score, 1–5 | 4.15 | 3.70 |
+| Total time | 7.7 h | 4.1 h |
+| Decode | 10.13 tok/s | 9.15 tok/s |
+| API calls | 666 | 520 |
+| Output tokens | 221,734 | 96,248 |
+| Mean text per assistant message | 753 chars | 168 chars |
+| Peak prompt | 100.9K tokens | 39.2K tokens |
+
+**This gives no evidence that the final build writes better code.** By this benchmark's own rule, a gap of a task or two is noise. One of the three failures, `sphinx-9602`, is mostly the test's fault. The review gap points the same way, but different reviewers scored each run, and this review's brief told them to break each patch.
+
+**The model behaved differently.** It wrote and tested less, and all 20 tasks ended in a submission. That made it faster, despite slower decode. It also cost something: `django-13512` printed the failing output and submitted anyway, and `django-15161` broke pickling in a test module it never ran. `django-13112` submitted a patch that breaks working projects, where the baseline had hit the step limit with nothing to submit. We don't know whether the build caused this.
+
+**Fix-hunting fell sharply.** `pip download` fell from 15 uses in 9 tasks to 2 in 2, and "hidden test" from 149 mentions in 11 tasks to 4 in 1. These are search hits, so harmless uses count too.
+
+**The baseline's three defects:** `django-11740` and `sphinx-9602` are gone, and `xarray-6461` is mostly gone. Other defects took their place.
+
+**The leak:** no trajectory read a later copy. In `requests-6028`, the model found the bug through its own tests. Its patch still matches the upstream fix byte for byte, comment included, and no earlier output holds that text, so it most likely came from memory.
+
+**The server held up.** It ran for 4.1 h at a 90 GiB cache with no errors and no swap growth, and median prefill stayed at about 7 s.
 
 ### Context length costs little memory
 
@@ -228,13 +256,13 @@ These are estimates from the runtime's code. It stores 1,280 bytes per compresse
 ## 6. Limits of this work
 
 - **Our runtime copy is patched.** FP4 support is our own change to the reference's code. Its multiply matched the source weights on a real expert, at cosine 0.999998, and scores improved, but no one else has reviewed it.
-- **The final build has not run a coding benchmark or a long agent session.** The 19/20 result and all server testing belong to the paper's scheme at 64 GiB. Better agreement with the provider doesn't prove better code.
+- **One coding run per build.** The two runs differ in build, cache and images, at temperature 1.0. They can't show whether the build caused the lower review scores or the terser behavior. Better agreement with the provider didn't come with better code here, but this can't show that it never does. Other server testing belongs to the paper's scheme at 64 GiB.
 - **No check against DeepSeek's official code.** Agreement with a hosted provider is our only outside check on correctness. It can't separate a runtime bug from quantization loss or from bounded replay, which we left on for every score.
 - **One provider, one sample.** We can't inspect Fireworks' setup, and its logprobs vary a little between identical requests. In 12 short cases our tokenization of the answer text differs from the provider's, so agreement skips them.
 - **Small samples.** Most speed figures come from one run, on one prompt, over 200–300 decoded tokens. Long-prompt scores rest on 9 cases.
 - **Source weights only partly verified.** One shard's hash was checked against Hugging Face, and the others match by size. The final build's 2,748 regions do verify against what the converter wrote.
 - **No fair comparison with other builds.** ds4 publishes scores for its own Q2 and Q4 builds, against its September answers. Those can't be compared with our 1017 scores. Self-reported decode numbers elsewhere range from about 2 to about 22 tok/s on similar machines, on different builds, so another runtime may compute faster.
-- **The benchmark leak isn't fixed.** Any rerun should first remove later package copies from the images. Those include copies of `requests` bundled inside pip, which we haven't examined. Other runs in our lab may have read the same copy.
+- **The benchmark leak is only mostly fixed.** Our startup command removes the package cache and every plain copy of `requests`. Two pip wheels in the `requests-6028` image still hold the fix inside their zip files, though no trajectory touched them. The baseline ran without this cleanup, and other runs in our lab may have read the same copy.
 
 ## 7. Replicating this
 
@@ -315,12 +343,14 @@ If your setup matches, expect scores close to our final row: about 0.242 and 97.
 2. **If the disk allows it, keep experts in their original FP4.** It's exact, smaller than affine 4-bit, and no slower. If it doesn't fit, leave the 2-bit layers until last to cut, since they lost the most.
 3. **Keep Engram at 4-bit and the output head at 8-bit.** Restoring their original precision showed no gain on either build we tested.
 4. **Profile before tuning reads.** On a fast SSD, compute took about two-thirds of each token. The read cost still grows with bits, so it's the next target once the build is chosen.
-5. **Start at about 90 GiB of cache on a 128 GB machine.** At 98 GiB, first-token time got worse. We haven't tested 90 GiB in a long serving session.
+5. **Start at about 90 GiB of cache on a 128 GB machine.** At 98 GiB, first-token time got worse. At 90 GiB, a 4.1-hour agent run saw no errors and no swap growth.
 6. **Review patches, and audit benchmark images.** Our best pass count included one fix copied from the image, and several passes hid real defects.
+7. **Don't expect better scores on a quality test to mean better code.** Our closest build to the provider didn't beat the baseline on coding. Run the coding benchmark on the build you plan to use, more than once.
 
 ## 9. Open questions
 
-- Does the FP4 build do better on real coding tasks?
+- Would a second coding run on each build, with the same cleaned images, repeat the lower review scores?
+- Why does the FP4 build write so much less per step, and is that closer to the hosted model's habits?
 - What's left of the gap? It isn't the remaining quantization, as far as we can measure. Candidates are bounded replay, runtime differences and variation in the provider's answers.
 - Why does restoring exact Engram and head weights lean slightly worse on long prompts?
 - Does a different runtime compute this model faster at comparable quality? ds4 is the obvious test.
@@ -344,17 +374,27 @@ If your setup matches, expect scores close to our final row: about 0.242 and 97.
 
 ## Appendix: the 20 coding tasks
 
-All are from SWE-bench Verified. Task results are for the paper's scheme at a 64 GiB cache.
+All are from SWE-bench Verified. "Baseline" is the paper's scheme at a 64 GiB cache, and "final" is the FP4 build at 90 GiB. Scores come from the code reviews, on a scale of 1 to 5.
 
-| Task | Result | Task | Result |
-|---|---|---|---|
-| django-11740 | Pass | django-11299 | Pass |
-| sphinx-8621 | Pass | astropy-13453 | Pass |
-| django-13512 | Pass | sympy-12096 | Pass |
-| pytest-7490 | Pass | django-15741 | Pass |
-| django-11999 | Pass | requests-6028 | Pass, assisted by the image |
-| sphinx-9602 | Pass | django-15161 | Pass |
-| django-17029 | Pass | django-14787 | Pass |
-| django-15851 | Pass | django-15022 | Pass |
-| matplotlib-25311 | Pass | django-13112 | Step limit, no patch |
-| pytest-10081 | Pass | xarray-6461 | Pass |
+| Task | Baseline | Score | Final | Score |
+|---|---|---:|---|---:|
+| astropy-13453 | Pass | 5 | Pass | 5 |
+| django-11299 | Pass | 5 | Pass | 5 |
+| django-11740 | Pass | 2 | Pass | 3 |
+| django-11999 | Pass | 5 | Pass | 3 |
+| django-13112 | Step limit, no patch | 1 | Wrong patch | 1 |
+| django-13512 | Pass | 5 | Fail | 2 |
+| django-14787 | Pass | 5 | Pass | 5 |
+| django-15022 | Pass | 5 | Pass | 4 |
+| django-15161 | Pass | 4 | Pass | 2 |
+| django-15741 | Pass | 5 | Pass | 5 |
+| django-15851 | Pass | 5 | Pass | 5 |
+| django-17029 | Pass | 5 | Pass | 5 |
+| matplotlib-25311 | Pass | 4 | Pass | 3 |
+| pytest-10081 | Pass | 5 | Pass | 4 |
+| pytest-7490 | Pass | 3 | Pass | 5 |
+| requests-6028 | Pass, assisted by the image | 5 | Pass | 5 |
+| sphinx-8621 | Pass | 5 | Pass | 3 |
+| sphinx-9602 | Pass | 3 | Fail | 3 |
+| sympy-12096 | Pass | 4 | Pass | 3 |
+| xarray-6461 | Pass | 2 | Pass | 3 |

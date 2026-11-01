@@ -4,18 +4,18 @@ Converter-specific items are in [converter/TODO.md](converter/TODO.md). Server l
 
 ## Imminent
 
-- Hide `/opt/miniconda3` base packages from the agent in SWE-20 task images, then rerun `requests-6028` for a clean result. The `flint` runs may have read the same copy ([review](../../local-llm-eval/eval/results/swe-round1/REVIEW-deepseek-1017-r1.md#4-the-leak-in-the-benchmark-image)).
-- Try the server at a 90 GiB cache in a real agent session, then make it the default if it holds ([performance](PERFORMANCE.md)).
+- Find the missing compute: about 50 of the 65 ms per token isn't expert math, and we don't know where it goes.
+- Compare cache policies offline: log a routing trace, then replay it through LRU, a decayed count and a perfect-foresight policy.
+- Find out why the FP4 build writes so much less text per step. Compare both builds on one fixed agent prompt, and check which is closer to the hosted model's habits.
+- Rescore or discount earlier runs that had the image leak. The `flint` runs may have read the same copy ([review](eval/results/swe-round1/REVIEW-deepseek-1017-r1.md#4-the-leak-in-the-benchmark-image)).
+- Add `queryset_pickle` and similar wider modules to the review checklist. Hidden tests missed several real regressions.
 - Decide on a ds4 Q2 trial: it needs Command Line Tools and more disk. Its quality looks about equal to ours ([QUALITY.md](QUALITY.md)).
-- Run SWE-20 on the FP4 build when the user is ready for an overnight run. It hasn't run on any upgraded build.
 - Before sharing this repo with [PAPER.md](PAPER.md): commit today's work, and remove private details such as NAS addresses and user paths from `README.md`, `PLAN.md` and the raw logs.
 - Test whether read scheduling can win back speed. Reads take about 36 ms per token on the final build.
 - Test quality above 32K tokens, using ds4's 64K and 96K prompts with fresh Fireworks answers.
 - Add `--layer-bits` and the chosen scheme to `converter/README.md`.
 - Score ds4's Q2 against the same 1017 answers if we run the trial. Its published scores use older answers.
 - Find out why batched and single-token forwards differ ([details](PERFORMANCE.md#batches-dont-match-single-tokens)). It isn't urgent: neither is clearly closer to the API.
-- Do a second SWE-20 run. One run can't separate this model from Qwen on pass/fail alone.
-- Add these results and the review to `mac-eval/RESULTS-CODING.md` and `TODO.md`.
 - Test judgment directly: the same design and code-review prompts for this model and Qwen, read by the user.
 - Compare outputs with DeepSeek's official `inference/model.py` (Plan Phase 4). Nothing has checked this yet. The official code's `tilelang` dependency isn't installed, and any install needs approval first.
 - Test thinking mode against the real model. It has only passed unit tests with a fake one.
@@ -27,9 +27,12 @@ Converter-specific items are in [converter/TODO.md](converter/TODO.md). Server l
 - Only one conversation stays cached, so subagents and parallel sessions force full prefills.
 - Special tokens in message text are tokenized as control tokens, so untrusted text could fake conversation structure.
 - `~/deepinfer-smoke/` on the Mac now holds the server too, so its name is out of date.
+- `end-task.sh` hasn't run through `context-watch.sh` for real. A test with a stubbed `ssh` passed, after a fix for CRLF lines in the relay log. No SWE-20 run has reached 120K on this server.
 
 ## Parked
 
+- Conversation snapshots: keep parked conversations in RAM or on disk, so that switching doesn't force a full prefill. Our estimate is about 3.2 KB per token of context, not yet measured. [Basalt](https://github.com/jesdga95/basalt/blob/HEAD/docs/changelog/0.1.0.md) restores 100K tokens in about 0.5 s this way.
+- A second SWE-20 run on the FP4 build, and one on the paper's scheme with the same cleaned images. Only that can separate the build from chance and from the image change. The FP4 run scored lower on review and wrote less than half the output ([review](eval/results/swe-round1/REVIEW-deepseek-fp4-r1.md)). First close the last leak in `requests-6028`: add the `ensurepip/_bundled/pip-*.whl` files to `SWE_STARTUP_EXTRA` in [eval/queue-swe20.sh](eval/queue-swe20.sh). Both wheels hold the fix.
 - Our own runtime port, until quality results show how urgent it is.
 - A cache-size sweep including 95 GiB, and prompts above 32K tokens.
 - A launchd job for the server, and an `m5relay` alias for the eval VM. Only if asked.

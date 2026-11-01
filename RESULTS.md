@@ -1,12 +1,63 @@
 # Results: DeepSeek V4.1 Flash on a 128 GB Mac
 
-All runs use **the reference runtime** (DeepInfer-Mac at `a4df33c`, reduced and sandboxed as [AUDIT.md](AUDIT.md) describes) on **the paper's quantization scheme** (the [converter](converter/README.md)'s 338 GiB output). The Mac's main build has since moved to lossless FP4 experts, so these results predate it ([QUALITY.md](QUALITY.md)). Our own runtime doesn't exist yet.
+All runs use **the reference runtime** (DeepInfer-Mac at `a4df33c`, reduced and sandboxed as [AUDIT.md](AUDIT.md) describes). Only `deepseek-fp4-r1` and `custom-deepseek-fp4-r1` use the final build with lossless FP4 experts ([QUALITY.md](QUALITY.md)). The second ran two hard Go tasks, passing `dagrun` and missing one `rowql` test (results in `mac-eval/RESULTS-CODING.md`, logs: [server](server/logs/server-eval-fp4-go.log), [relay](server/logs/relay-deepseek-fp4-go.log)). Every other result here uses **the paper's quantization scheme** (the [converter](converter/README.md)'s 338 GiB output). Our own runtime doesn't exist yet.
 
-## SWE-20: 19 of 20 resolved, one of them assisted
+## SWE-20 on the FP4 build: 17 of 20 resolved
 
-Code review: 15 of 20 mergeable, against about 10 for Qwen 8-bit ([REVIEW-deepseek-1017-r1.md](../../local-llm-eval/eval/results/swe-round1/REVIEW-deepseek-1017-r1.md)). The review ran the patches and found three problems the hidden tests missed. It also found that `requests-6028` copied its fix from a later `requests` in the benchmark image.
+Code review: 10 of 20 mergeable, against 15 for the baseline ([REVIEW-deepseek-fp4-r1.md](eval/results/swe-round1/REVIEW-deepseek-fp4-r1.md)).
 
-Run on 2026-10-31 as `deepseek-1017-r1`, in the eval VM through `m5relay` and [dsserve](server/README.md). Same harness settings as `mac8-128k-r1` ([RESULTS-CODING.md](../RESULTS-CODING.md)): mini-swe-agent 2.4.6, step limit 100, temperature 1.0, 16K output budget, 128K context, swebench scoring. Differences: top_p 1.0, thinking mode off, and our quantized build at a 64 GiB cache. Raw results: `local-llm-eval/eval/results/swe-round1/deepseek-1017-r1/`.
+**This run gives no evidence that the FP4 build writes better code.** The pass gap is noise, and the review scores lean toward the baseline. The clear gain is time, because the model wrote and tested less.
+
+Run on 2026-11-01 as `deepseek-fp4-r1`, with the baseline's harness settings. Differences: FP4 experts, a 90 GiB cache, and later package copies removed from each task container. Raw results: `local-llm-eval/eval/results/swe-round1/deepseek-fp4-r1/`. Logs: [server](server/logs/server-eval-fp4.log), [relay](server/logs/relay-deepseek-fp4.log).
+
+| Run | Build | Solved | Mergeable | Review mean | Total time | Median task |
+|---|---|---|---|---|---|---|
+| `deepseek-fp4-r1` | **FP4, 90 GiB cache** | **17/20** | 10 | 3.70 | 4.1 h | 10.7 min |
+| `deepseek-1017-r1` | Paper's scheme, 64 GiB cache | 19/20, 1 assisted | 15 | 4.15 | 7.7 h | 22.8 min |
+| `mac8-128k-r1` | Qwen 27B 8-bit | 16/20 | about 10, code reading only | 3.5 | 5.4 h | 6.6 min |
+
+| Task | FP4 | steps | min | score | Baseline | steps | min | score |
+|---|---|---|---|---:|---|---|---|---:|
+| django-11740 | ✓ | 19 | 11 | 3 | ✓ | 27 | 14 | 2 |
+| sphinx-8621 | ✓ | 27 | 12 | 3 | ✓ | 19 | 27 | 5 |
+| django-13512 | ✗ | 17 | 5 | 2 | ✓ | 26 | 12 | 5 |
+| pytest-7490 | ✓ | 19 | 11 | 5 | ✓ | 43 | 53 | 3 |
+| django-11999 | ✓ | 19 | 6 | 3 | ✓ | 18 | 8 | 5 |
+| sphinx-9602 | ✗ | 27 | 21 | 3 | ✓ | 46 | 39 | 3 |
+| django-17029 | ✓ | 8 | 3 | 5 | ✓ | 16 | 6 | 5 |
+| django-15851 | ✓ | 10 | 4 | 5 | ✓ | 16 | 5 | 5 |
+| matplotlib-25311 | ✓ | 47 | 22 | 3 | ✓ | 49 | 31 | 4 |
+| django-11299 | ✓ | 12 | 4 | 5 | ✓ | 19 | 9 | 5 |
+| astropy-13453 | ✓ | 27 | 12 | 5 | ✓ | 46 | 21 | 5 |
+| sympy-12096 | ✓ | 33 | 17 | 3 | ✓ | 47 | 36 | 4 |
+| django-15741 | ✓ | 12 | 4 | 5 | ✓ | 10 | 5 | 5 |
+| requests-6028 | ✓ | 74 | 31 | 5 | ✓ assisted | 36 | 23 | 5 |
+| django-15161 | ✓ | 39 | 21 | 2 | ✓ | 38 | 26 | 4 |
+| django-14787 | ✓ | 13 | 6 | 5 | ✓ | 10 | 5 | 5 |
+| django-15022 | ✓ | 24 | 20 | 4 | ✓ | 46 | 33 | 5 |
+| django-13112 | ✗ wrong patch | 22 | 8 | 1 | ✗ step limit | 100 | 71 | 1 |
+| pytest-10081 | ✓ | 17 | 8 | 4 | ✓ | 29 | 15 | 5 |
+| xarray-6461 | ✓ | 54 | 20 | 3 | ✓ | 25 | 24 | 2 |
+
+- **Failures:** all three submitted a wrong or partial patch. `django-13512` fixes only the edit form. `sphinx-9602` fixes the issue but fails a test that pins plain text nodes, which is mostly the test's fault. `django-13112` breaks working projects, and is worse than the baseline's empty result.
+- **Against Qwen 8-bit:** a tie. 2 tasks gained (sphinx-8621, matplotlib-25311) and 1 lost (django-13112).
+- **The baseline's defects:** `django-11740` and `sphinx-9602` are gone, and `xarray-6461` is mostly gone. New defects replace them: `django-15161` breaks pickling, and `matplotlib-25311` keeps dragging after `disconnect()`.
+- **The leak:** closed for this run, as far as we can tell. No trajectory read a later copy. The `requests-6028` patch still matches gold byte for byte, most likely from memory, and two pip wheels in that image still hold the fix ([review](eval/results/swe-round1/REVIEW-deepseek-fp4-r1.md#4-the-leak-in-the-benchmark-image)).
+- **Why it was faster:** behavior, not speed. Decode fell from 10.13 to 9.15 tok/s, and median prefill held at about 7 s. API calls fell from 666 to 520. Output tokens fell from 221,734 to 96,248.
+- **Less hunting for the answer:** `pip download` fell from 15 uses in 9 tasks to 2 in 2. "Hidden test" fell from 149 mentions in 11 tasks to 4 in 1.
+- **Setup:** no setup faults, reruns, server errors or swap growth, with swap flat at 36.56 MiB. Cache hit rate averaged 0.849. Peak prompt was 39.2K, so the 120K watcher never fired.
+
+### Limits of this result
+
+- **One run, with several changes at once.** The build, cache and images all changed. This can't say whether the build caused the terser behavior, or whether a second run would repeat it.
+- **Different reviewers.** Different subagents scored each run, and this review's brief told them to break each patch. Treat one point as noise.
+- **Not verified:** see the [review's caveats](eval/results/swe-round1/REVIEW-deepseek-fp4-r1.md#7-caveats).
+
+## SWE-20 on the paper's scheme: 19 of 20 resolved, one of them assisted
+
+Code review: 15 of 20 mergeable, against about 10 for Qwen 8-bit ([REVIEW-deepseek-1017-r1.md](eval/results/swe-round1/REVIEW-deepseek-1017-r1.md)). The review ran the patches and found three problems the hidden tests missed. It also found that `requests-6028` copied its fix from a later `requests` in the benchmark image.
+
+Run on 2026-10-31 as `deepseek-1017-r1`, in the eval VM through `m5relay` and [dsserve](server/README.md). Same harness settings as `mac8-128k-r1` (`mac-eval/RESULTS-CODING.md`): mini-swe-agent 2.4.6, step limit 100, temperature 1.0, 16K output budget, 128K context, swebench scoring. Differences: top_p 1.0, thinking mode off, and our quantized build at a 64 GiB cache. Raw results: `local-llm-eval/eval/results/swe-round1/deepseek-1017-r1/`.
 
 | Run | Model and machine | Solved | Total time |
 |---|---|---|---|

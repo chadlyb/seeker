@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs on the PC, from Git Bash. Applies the benchmark's context rule without a person watching:
 # when a request reaches 120K total tokens, end the running task with the VM's end-task.sh.
-# run-deepseek-seq.sh in the VM then moves on to the next task. See local-llm-eval/eval/HANDOFF.md.
+# queue-swe20.sh in the VM then moves on to the next task. See local-llm-eval/eval/HANDOFF.md.
 #
 #   context-watch.sh <relay log> <run name>
 set -uo pipefail
@@ -11,6 +11,7 @@ run=$2
 limit=120000
 
 tail -n0 -F "$log" 2>/dev/null | while read -r line; do
+    line=${line%$'\r'} # Tee-Object writes CRLF
     case "$line" in
     *"usage prompt="*) ;;
     *) continue ;;

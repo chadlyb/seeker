@@ -67,6 +67,7 @@ What it claims (from the paper's text and tables, as read on 2026-10-29):
 
 ## Our context
 
+- **Evaluation material:** results, reviews, tasks, harness scripts and tools are indexed in [eval/README.md](eval/README.md).
 - **The Mac:** Apple M5 Max, 128 GB, macOS 27.2, 1 TB internal SSD. Setup: the Mac setup notes in the separate `system-setup` project. Model evaluation: `mac-eval\README.md`.
 - **Memory:** the GPU wired-memory limit is raised to 112 GB at every boot (`iogpu.wired_limit_mb=114688`).
 - **Why not Unsloth's 1-bit GGUF:** its smallest build (UD-IQ1_S, 233 GB) needs about **122 GB resident**, which is over that limit (https://unsloth.ai/docs/models/deepseek-v4.1-flash). The streaming approach needs ~8 GB resident, plus a cache as big as we choose.

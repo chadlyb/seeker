@@ -12,7 +12,7 @@ Measured results are in [../RESULTS.md](../RESULTS.md).
 ~/deepinfer-smoke/run-server.sh --cache-gb 90
 ```
 
-The 90 GiB cache suits the current build, and peaked at about 102 GiB of MLX memory in tests. It hasn't yet run a long serving session. To stop it:
+The 90 GiB cache suits the current build, and peaked at about 102 GiB of MLX memory in tests. It held for a 4-hour benchmark run with no swap growth ([results](../RESULTS.md)). To stop it:
 
 ```bash
 pkill -f dsserve.py
