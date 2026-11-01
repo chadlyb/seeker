@@ -1,0 +1,101 @@
+{"Time":"2026-11-01T19:30:31.261463054Z","Action":"start","Package":"rowql"}
+{"Time":"2026-11-01T19:30:31.267088735Z","Action":"run","Package":"rowql","Test":"TestFromOnly"}
+{"Time":"2026-11-01T19:30:31.267141415Z","Action":"output","Package":"rowql","Test":"TestFromOnly","Output":"=== RUN   TestFromOnly\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.267219456Z","Action":"output","Package":"rowql","Test":"TestFromOnly","Output":"--- PASS: TestFromOnly (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.267231828Z","Action":"pass","Package":"rowql","Test":"TestFromOnly","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.267238316Z","Action":"run","Package":"rowql","Test":"TestWhereAndKeep"}
+{"Time":"2026-11-01T19:30:31.267239499Z","Action":"output","Package":"rowql","Test":"TestWhereAndKeep","Output":"=== RUN   TestWhereAndKeep\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.267694091Z","Action":"output","Package":"rowql","Test":"TestWhereAndKeep","Output":"--- PASS: TestWhereAndKeep (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.267701689Z","Action":"pass","Package":"rowql","Test":"TestWhereAndKeep","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.267723658Z","Action":"run","Package":"rowql","Test":"TestKeywordsNeedBrackets"}
+{"Time":"2026-11-01T19:30:31.267726771Z","Action":"output","Package":"rowql","Test":"TestKeywordsNeedBrackets","Output":"=== RUN   TestKeywordsNeedBrackets\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.267851636Z","Action":"output","Package":"rowql","Test":"TestKeywordsNeedBrackets","Output":"--- PASS: TestKeywordsNeedBrackets (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.267855011Z","Action":"pass","Package":"rowql","Test":"TestKeywordsNeedBrackets","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.267857434Z","Action":"run","Package":"rowql","Test":"TestNumberFormatting"}
+{"Time":"2026-11-01T19:30:31.267858454Z","Action":"output","Package":"rowql","Test":"TestNumberFormatting","Output":"=== RUN   TestNumberFormatting\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.267987916Z","Action":"output","Package":"rowql","Test":"TestNumberFormatting","Output":"--- PASS: TestNumberFormatting (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.26799112Z","Action":"pass","Package":"rowql","Test":"TestNumberFormatting","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.268010504Z","Action":"run","Package":"rowql","Test":"TestDeriveAndArithmetic"}
+{"Time":"2026-11-01T19:30:31.268011977Z","Action":"output","Package":"rowql","Test":"TestDeriveAndArithmetic","Output":"=== RUN   TestDeriveAndArithmetic\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.287602941Z","Action":"output","Package":"rowql","Test":"TestDeriveAndArithmetic","Output":"--- PASS: TestDeriveAndArithmetic (0.02s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.287615728Z","Action":"pass","Package":"rowql","Test":"TestDeriveAndArithmetic","Elapsed":0.02}
+{"Time":"2026-11-01T19:30:31.287624395Z","Action":"run","Package":"rowql","Test":"TestDrop"}
+{"Time":"2026-11-01T19:30:31.287625558Z","Action":"output","Package":"rowql","Test":"TestDrop","Output":"=== RUN   TestDrop\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.287720887Z","Action":"output","Package":"rowql","Test":"TestDrop","Output":"--- PASS: TestDrop (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.287729023Z","Action":"pass","Package":"rowql","Test":"TestDrop","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.287731503Z","Action":"run","Package":"rowql","Test":"TestSort"}
+{"Time":"2026-11-01T19:30:31.287732586Z","Action":"output","Package":"rowql","Test":"TestSort","Output":"=== RUN   TestSort\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.287979427Z","Action":"output","Package":"rowql","Test":"TestSort","Output":"--- PASS: TestSort (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.287984047Z","Action":"pass","Package":"rowql","Test":"TestSort","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.287985994Z","Action":"run","Package":"rowql","Test":"TestTakeSkip"}
+{"Time":"2026-11-01T19:30:31.287987174Z","Action":"output","Package":"rowql","Test":"TestTakeSkip","Output":"=== RUN   TestTakeSkip\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.288164175Z","Action":"output","Package":"rowql","Test":"TestTakeSkip","Output":"--- PASS: TestTakeSkip (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.288167245Z","Action":"pass","Package":"rowql","Test":"TestTakeSkip","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.288169337Z","Action":"run","Package":"rowql","Test":"TestGroupAggregates"}
+{"Time":"2026-11-01T19:30:31.288170535Z","Action":"output","Package":"rowql","Test":"TestGroupAggregates","Output":"=== RUN   TestGroupAggregates\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.28865183Z","Action":"output","Package":"rowql","Test":"TestGroupAggregates","Output":"--- PASS: TestGroupAggregates (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.288670261Z","Action":"pass","Package":"rowql","Test":"TestGroupAggregates","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.288687335Z","Action":"run","Package":"rowql","Test":"TestUnknownTableAndColumns"}
+{"Time":"2026-11-01T19:30:31.28868882Z","Action":"output","Package":"rowql","Test":"TestUnknownTableAndColumns","Output":"=== RUN   TestUnknownTableAndColumns\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.28908691Z","Action":"output","Package":"rowql","Test":"TestUnknownTableAndColumns","Output":"--- PASS: TestUnknownTableAndColumns (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.289094445Z","Action":"pass","Package":"rowql","Test":"TestUnknownTableAndColumns","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.289109259Z","Action":"run","Package":"rowql","Test":"TestTypeErrors"}
+{"Time":"2026-11-01T19:30:31.289113279Z","Action":"output","Package":"rowql","Test":"TestTypeErrors","Output":"=== RUN   TestTypeErrors\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.289466059Z","Action":"output","Package":"rowql","Test":"TestTypeErrors","Output":"    rowql_test.go:273: query \"from mixed | group k agg m = min(v) | where false\": expected error rowql: type error, got \u0026{Columns:[k m] Rows:[]}\n","OutputType":"error"}
+{"Time":"2026-11-01T19:30:31.289471868Z","Action":"output","Package":"rowql","Test":"TestTypeErrors","Output":"--- FAIL: TestTypeErrors (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.2895013Z","Action":"fail","Package":"rowql","Test":"TestTypeErrors","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.289510368Z","Action":"run","Package":"rowql","Test":"TestNullDoesNotTypeError"}
+{"Time":"2026-11-01T19:30:31.289511917Z","Action":"output","Package":"rowql","Test":"TestNullDoesNotTypeError","Output":"=== RUN   TestNullDoesNotTypeError\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.289619733Z","Action":"output","Package":"rowql","Test":"TestNullDoesNotTypeError","Output":"--- PASS: TestNullDoesNotTypeError (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.289623061Z","Action":"pass","Package":"rowql","Test":"TestNullDoesNotTypeError","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.289625639Z","Action":"run","Package":"rowql","Test":"TestSyntaxErrors"}
+{"Time":"2026-11-01T19:30:31.289626751Z","Action":"output","Package":"rowql","Test":"TestSyntaxErrors","Output":"=== RUN   TestSyntaxErrors\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.290051966Z","Action":"output","Package":"rowql","Test":"TestSyntaxErrors","Output":"--- PASS: TestSyntaxErrors (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.29005422Z","Action":"pass","Package":"rowql","Test":"TestSyntaxErrors","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.290077941Z","Action":"run","Package":"rowql","Test":"TestResultIsIndependentOfInput"}
+{"Time":"2026-11-01T19:30:31.290079404Z","Action":"output","Package":"rowql","Test":"TestResultIsIndependentOfInput","Output":"=== RUN   TestResultIsIndependentOfInput\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.290161535Z","Action":"output","Package":"rowql","Test":"TestResultIsIndependentOfInput","Output":"--- PASS: TestResultIsIndependentOfInput (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.290167367Z","Action":"pass","Package":"rowql","Test":"TestResultIsIndependentOfInput","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.290172421Z","Action":"run","Package":"rowql","Test":"TestWhitespaceAndNewlines"}
+{"Time":"2026-11-01T19:30:31.290173501Z","Action":"output","Package":"rowql","Test":"TestWhitespaceAndNewlines","Output":"=== RUN   TestWhitespaceAndNewlines\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.290227881Z","Action":"output","Package":"rowql","Test":"TestWhitespaceAndNewlines","Output":"--- PASS: TestWhitespaceAndNewlines (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.290259151Z","Action":"pass","Package":"rowql","Test":"TestWhitespaceAndNewlines","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.290260768Z","Action":"output","Package":"rowql","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.291036967Z","Action":"output","Package":"rowql","Output":"FAIL\trowql\t0.029s\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.291043956Z","Action":"fail","Package":"rowql","Elapsed":0.03}
+{"Time":"2026-11-01T19:30:31.358115579Z","Action":"start","Package":"rowql/cmd/rowql"}
+{"Time":"2026-11-01T19:30:31.449335091Z","Action":"run","Package":"rowql/cmd/rowql","Test":"TestCLIDefaultDirExample"}
+{"Time":"2026-11-01T19:30:31.449370964Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIDefaultDirExample","Output":"=== RUN   TestCLIDefaultDirExample\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.450487028Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIDefaultDirExample","Output":"--- PASS: TestCLIDefaultDirExample (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.450520106Z","Action":"pass","Package":"rowql/cmd/rowql","Test":"TestCLIDefaultDirExample","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.450537152Z","Action":"run","Package":"rowql/cmd/rowql","Test":"TestCLIWithDirFlag"}
+{"Time":"2026-11-01T19:30:31.450539033Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIWithDirFlag","Output":"=== RUN   TestCLIWithDirFlag\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.452436349Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIWithDirFlag","Output":"--- PASS: TestCLIWithDirFlag (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.452450475Z","Action":"pass","Package":"rowql/cmd/rowql","Test":"TestCLIWithDirFlag","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.452455032Z","Action":"run","Package":"rowql/cmd/rowql","Test":"TestCLIEmptyResultPrintsHeader"}
+{"Time":"2026-11-01T19:30:31.452468409Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIEmptyResultPrintsHeader","Output":"=== RUN   TestCLIEmptyResultPrintsHeader\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.453415666Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIEmptyResultPrintsHeader","Output":"--- PASS: TestCLIEmptyResultPrintsHeader (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.453425834Z","Action":"pass","Package":"rowql/cmd/rowql","Test":"TestCLIEmptyResultPrintsHeader","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.453429809Z","Action":"run","Package":"rowql/cmd/rowql","Test":"TestCLICSVQuoting"}
+{"Time":"2026-11-01T19:30:31.453432192Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLICSVQuoting","Output":"=== RUN   TestCLICSVQuoting\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.455737467Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLICSVQuoting","Output":"--- PASS: TestCLICSVQuoting (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.455748514Z","Action":"pass","Package":"rowql/cmd/rowql","Test":"TestCLICSVQuoting","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.45576606Z","Action":"run","Package":"rowql/cmd/rowql","Test":"TestCLIEmptyCSVFile"}
+{"Time":"2026-11-01T19:30:31.455767909Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIEmptyCSVFile","Output":"=== RUN   TestCLIEmptyCSVFile\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.457803396Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIEmptyCSVFile","Output":"--- PASS: TestCLIEmptyCSVFile (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.457817567Z","Action":"pass","Package":"rowql/cmd/rowql","Test":"TestCLIEmptyCSVFile","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.457820083Z","Action":"run","Package":"rowql/cmd/rowql","Test":"TestCLIQueryErrors"}
+{"Time":"2026-11-01T19:30:31.457821377Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIQueryErrors","Output":"=== RUN   TestCLIQueryErrors\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.460349652Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIQueryErrors","Output":"--- PASS: TestCLIQueryErrors (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.460360724Z","Action":"pass","Package":"rowql/cmd/rowql","Test":"TestCLIQueryErrors","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.460363272Z","Action":"run","Package":"rowql/cmd/rowql","Test":"TestCLIUsage"}
+{"Time":"2026-11-01T19:30:31.460364507Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIUsage","Output":"=== RUN   TestCLIUsage\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.461873776Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIUsage","Output":"--- PASS: TestCLIUsage (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.461883938Z","Action":"pass","Package":"rowql/cmd/rowql","Test":"TestCLIUsage","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.461886933Z","Action":"run","Package":"rowql/cmd/rowql","Test":"TestCLIBadDirectory"}
+{"Time":"2026-11-01T19:30:31.461888058Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIBadDirectory","Output":"=== RUN   TestCLIBadDirectory\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.463935866Z","Action":"output","Package":"rowql/cmd/rowql","Test":"TestCLIBadDirectory","Output":"--- PASS: TestCLIBadDirectory (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.463945655Z","Action":"pass","Package":"rowql/cmd/rowql","Test":"TestCLIBadDirectory","Elapsed":0}
+{"Time":"2026-11-01T19:30:31.463947596Z","Action":"output","Package":"rowql/cmd/rowql","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:32.468282144Z","Action":"output","Package":"rowql/cmd/rowql","Output":"ok  \trowql/cmd/rowql\t1.110s\n"}
+{"Time":"2026-11-01T19:30:32.468372948Z","Action":"pass","Package":"rowql/cmd/rowql","Elapsed":1.11}

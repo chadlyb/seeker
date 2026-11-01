@@ -1,0 +1,103 @@
+=== tagrle-codec
+--- gofmt:
+--- vet:
+--- hidden:
+ok  	tagrle	1.027s
+--- break:
+=== RUN   TestEncodeAllBytesBoundaryLengths
+--- PASS: TestEncodeAllBytesBoundaryLengths (0.04s)
+=== RUN   TestDecodeShortStringsExhaustive
+--- PASS: TestDecodeShortStringsExhaustive (0.59s)
+=== RUN   TestDecodeRunCounts
+--- PASS: TestDecodeRunCounts (0.01s)
+=== RUN   TestDecodeRandomDifferential
+--- PASS: TestDecodeRandomDifferential (0.24s)
+=== RUN   TestEncodeRandomDifferential
+--- PASS: TestEncodeRandomDifferential (0.04s)
+=== RUN   TestEncodeNilEmptyAndDecodeEmptyNonNil
+--- PASS: TestEncodeNilEmptyAndDecodeEmptyNonNil (0.00s)
+=== RUN   TestLargeInputFigures
+    break_test.go:220: bomb: in=7000000 out=999000000 err=<nil> in 1.516373901s
+    break_test.go:228: random 50 MiB: Encode 256.967012ms, output 119609401
+    break_test.go:231: random 50 MiB: Decode 307.94644ms, ok=true err=<nil>
+    break_test.go:236: short runs 20 MB: model Encode 141.260348ms, output 20000000
+    break_test.go:239: short runs 20 MB: reference Encode 38.760174ms, same=true
+--- PASS: TestLargeInputFigures (2.30s)
+PASS
+ok  	tagrle	3.330s
+=== logtally-cli
+--- gofmt:
+--- vet:
+--- hidden:
+ok  	logtally/cmd/logtally	1.118s
+--- sample:
+db	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+--- break:
+=== RUN   TestLineGrammar
+--- PASS: TestLineGrammar (0.03s)
+=== RUN   TestFileSelection
+--- PASS: TestFileSelection (0.00s)
+=== RUN   TestFIFONamedLogDoesNotHang
+--- PASS: TestFIFONamedLogDoesNotHang (0.00s)
+=== RUN   TestSymlinkToDirAsDIR
+    break_test.go:172: model code=0 out="files=0 lines=0 malformed=0\n"; reference code=0 out="files=0 lines=0 malformed=0\n"
+    break_test.go:174: symlink DIR: out="files=0 lines=0 malformed=0\n" want "a\t1\t0\t0\nfiles=1 lines=1 malformed=0\n"
+--- FAIL: TestSymlinkToDirAsDIR (0.00s)
+=== RUN   TestUnreadableFile
+--- PASS: TestUnreadableFile (0.00s)
+=== RUN   TestUnreadableSubdir
+    break_test.go:201: model code=1 out="" err="logtally: open /tmp/TestUnreadableSubdir2987420313/001/sub: permission denied\n"
+    break_test.go:202: ref   code=1 out="" err="logtally: /tmp/TestUnreadableSubdir2987420313/001/sub: permission denied\n"
+--- PASS: TestUnreadableSubdir (0.00s)
+=== RUN   TestFlagEdges
+    break_test.go:224: [-min abc /tmp/TestFlagEdges1102074604/001]
+          model code=2 err="invalid value \"abc\" for flag -min: parse error\nUsage of /tmp/lt3858733870/model:\n  -min int\n    \tminimum total lines per component (default 1)\n  -top int\n    \tmaximum number of component lines to print\n"
+          ref   code=2 err="invalid value \"abc\" for flag -min: parse error\nusage: logtally [-min N] [-top K] DIR\n"
+    break_test.go:224: [-nope /tmp/TestFlagEdges1102074604/001]
+          model code=2 err="flag provided but not defined: -nope\nUsage of /tmp/lt3858733870/model:\n  -min int\n    \tminimum total lines per component (default 1)\n  -top int\n    \tmaximum number of component lines to print\n"
+          ref   code=2 err="flag provided but not defined: -nope\nusage: logtally [-min N] [-top K] DIR\n"
+    break_test.go:224: [-h]
+          model code=0 err="Usage of /tmp/lt3858733870/model:\n  -min int\n    \tminimum total lines per component (default 1)\n  -top int\n    \tmaximum number of component lines to print\n"
+          ref   code=0 err="usage: logtally [-min N] [-top K] DIR\n"
+--- PASS: TestFlagEdges (0.01s)
+=== RUN   TestDevFull
+    break_test.go:236: write to /dev/full: model code=0 err=""; reference code=0 err=""
+--- PASS: TestDevFull (0.00s)
+=== RUN   TestHugeLine
+    break_test.go:244: 20 MiB line: model code=0 out="a\t1\t0\t0\nb\t1\t0\t0\nfiles=1 lines=2 malformed=0\n" 17.010853ms
+    break_test.go:245: 20 MiB line: ref   code=1 out="" err="logtally: /tmp/TestHugeLine1622655464/001: bufio.Scanner: token too long\n" 12.429302ms
+    break_test.go:244: 200 MiB line: model code=0 out="a\t1\t0\t0\nb\t1\t0\t0\nfiles=1 lines=2 malformed=0\n" 170.038391ms
+    break_test.go:245: 200 MiB line: ref   code=1 out="" err="logtally: /tmp/TestHugeLine1622655464/002: bufio.Scanner: token too long\n" 13.299005ms
+--- PASS: TestHugeLine (0.41s)
+=== RUN   TestManyLinesAndFiles
+    break_test.go:262: 5M lines: model 539.858688ms; ref 526.99591ms; same=true
+--- PASS: TestManyLinesAndFiles (1.52s)
+=== RUN   TestRandomDifferential
+--- PASS: TestRandomDifferential (0.81s)
+=== RUN   TestReadLoopCopyFaults
+    break_test.go:370: sticky error after partial malformed line: err=input/output error
+    break_test.go:372: one-shot error after partial malformed line: err=<nil>
+--- PASS: TestReadLoopCopyFaults (0.00s)
+FAIL
+FAIL	logtally/breakt	2.975s
+FAIL
+=== agenda-bugfix
+--- gofmt:
+--- vet:
+--- hidden:
+ok  	scheduler/agenda	1.009s
+--- break:
+--- PASS: TestMergeFreeAgainstBitmap (2.68s)
+    break_test.go:101: Merge=[{-9223372036854775808 9223372036854775807}]
+    break_test.go:102: Free=[]
+    break_test.go:103: Free(nil,MinInt,MaxInt)=[{-9223372036854775808 9223372036854775807}]
+--- PASS: TestExtremeValuesDoNotPanic (0.03s)
+    break_test.go:150: checked 490000 strings
+--- PASS: TestParseSpanGrid (0.17s)
+--- PASS: TestParseSpanMalformedShapes (0.00s)
+PASS
+ok  	scheduler/agenda	2.887s

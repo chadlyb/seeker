@@ -1,0 +1,32 @@
+##### hidden, as submitted
+pass=22 fail=1
+	case "not":
+		if v.kind == kindNull {
+			return boolValue(true), nil
+		}
+		best := vals[0]
+		if best.kind != kindNumber && best.kind != kindText {
+			return value{}, ErrType
+		}
+		for _, v := range vals[1:] {
+##### hidden, with two fixes
+pass=23 fail=0
+##### break tests, with two fixes
+--- PASS: TestNotNullIsTrue (0.00s)
+--- PASS: TestMinMaxSingleBool (0.00s)
+    break_test.go:103: from c | drop b, b: unexpected error rowql: syntax error
+--- FAIL: TestDropDuplicateAllowed (0.00s)
+    break_test.go:118: want 2 groups, got 1: [["p\x003:q" "r" "2"]]
+--- FAIL: TestGroupKeyNulCollision (0.00s)
+    break_test.go:125: from c | take 99999999999999999999 | keep k: unexpected error rowql: syntax error
+    break_test.go:126: from c | skip 99999999999999999999 | keep k: unexpected error rowql: syntax error
+--- FAIL: TestTakeHugeInt (0.00s)
+    break_test.go:133: panic: runtime error: invalid memory address or nil pointer dereference
+--- FAIL: TestNilTableEntry (0.00s)
+--- PASS: TestCellConversion (0.00s)
+--- PASS: TestStages (0.00s)
+--- PASS: TestInputNotMutated (0.00s)
+--- PASS: TestNoAliasingAcrossStages (0.00s)
+FAIL
+FAIL	rowql	0.002s
+FAIL

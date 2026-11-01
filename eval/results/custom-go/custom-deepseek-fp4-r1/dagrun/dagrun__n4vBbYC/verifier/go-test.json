@@ -1,0 +1,84 @@
+{"Time":"2026-11-01T20:20:33.702754647Z","Action":"start","Package":"dagrun"}
+{"Time":"2026-11-01T20:20:33.707830986Z","Action":"run","Package":"dagrun","Test":"TestStatusString"}
+{"Time":"2026-11-01T20:20:33.707869075Z","Action":"output","Package":"dagrun","Test":"TestStatusString","Output":"=== RUN   TestStatusString\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:33.707881687Z","Action":"output","Package":"dagrun","Test":"TestStatusString","Output":"--- PASS: TestStatusString (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:33.707929744Z","Action":"pass","Package":"dagrun","Test":"TestStatusString","Elapsed":0}
+{"Time":"2026-11-01T20:20:33.707941902Z","Action":"run","Package":"dagrun","Test":"TestValidationErrors"}
+{"Time":"2026-11-01T20:20:33.707943711Z","Action":"output","Package":"dagrun","Test":"TestValidationErrors","Output":"=== RUN   TestValidationErrors\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:33.708013023Z","Action":"output","Package":"dagrun","Test":"TestValidationErrors","Output":"--- PASS: TestValidationErrors (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:33.708032446Z","Action":"pass","Package":"dagrun","Test":"TestValidationErrors","Elapsed":0}
+{"Time":"2026-11-01T20:20:33.708036426Z","Action":"run","Package":"dagrun","Test":"TestEmptyTaskList"}
+{"Time":"2026-11-01T20:20:33.708037611Z","Action":"output","Package":"dagrun","Test":"TestEmptyTaskList","Output":"=== RUN   TestEmptyTaskList\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:33.708081558Z","Action":"output","Package":"dagrun","Test":"TestEmptyTaskList","Output":"--- PASS: TestEmptyTaskList (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:33.70808517Z","Action":"pass","Package":"dagrun","Test":"TestEmptyTaskList","Elapsed":0}
+{"Time":"2026-11-01T20:20:33.70815391Z","Action":"run","Package":"dagrun","Test":"TestSerialOrderIsDeterministic"}
+{"Time":"2026-11-01T20:20:33.708159778Z","Action":"output","Package":"dagrun","Test":"TestSerialOrderIsDeterministic","Output":"=== RUN   TestSerialOrderIsDeterministic\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:33.708298339Z","Action":"output","Package":"dagrun","Test":"TestSerialOrderIsDeterministic","Output":"--- PASS: TestSerialOrderIsDeterministic (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:33.7083023Z","Action":"pass","Package":"dagrun","Test":"TestSerialOrderIsDeterministic","Elapsed":0}
+{"Time":"2026-11-01T20:20:33.708324112Z","Action":"run","Package":"dagrun","Test":"TestGatedParallelScheduling"}
+{"Time":"2026-11-01T20:20:33.708326895Z","Action":"output","Package":"dagrun","Test":"TestGatedParallelScheduling","Output":"=== RUN   TestGatedParallelScheduling\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:34.011054094Z","Action":"output","Package":"dagrun","Test":"TestGatedParallelScheduling","Output":"--- PASS: TestGatedParallelScheduling (0.30s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:34.011175352Z","Action":"pass","Package":"dagrun","Test":"TestGatedParallelScheduling","Elapsed":0.3}
+{"Time":"2026-11-01T20:20:34.011209839Z","Action":"run","Package":"dagrun","Test":"TestLexicographicChoiceWhenSlotFrees"}
+{"Time":"2026-11-01T20:20:34.011215767Z","Action":"output","Package":"dagrun","Test":"TestLexicographicChoiceWhenSlotFrees","Output":"=== RUN   TestLexicographicChoiceWhenSlotFrees\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:34.011988697Z","Action":"output","Package":"dagrun","Test":"TestLexicographicChoiceWhenSlotFrees","Output":"--- PASS: TestLexicographicChoiceWhenSlotFrees (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:34.012044562Z","Action":"pass","Package":"dagrun","Test":"TestLexicographicChoiceWhenSlotFrees","Elapsed":0}
+{"Time":"2026-11-01T20:20:34.012065882Z","Action":"run","Package":"dagrun","Test":"TestParallelismLimit"}
+{"Time":"2026-11-01T20:20:34.012071741Z","Action":"output","Package":"dagrun","Test":"TestParallelismLimit","Output":"=== RUN   TestParallelismLimit\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:34.415428646Z","Action":"output","Package":"dagrun","Test":"TestParallelismLimit","Output":"--- PASS: TestParallelismLimit (0.40s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:34.415544129Z","Action":"pass","Package":"dagrun","Test":"TestParallelismLimit","Elapsed":0.4}
+{"Time":"2026-11-01T20:20:34.415563226Z","Action":"run","Package":"dagrun","Test":"TestUnlimitedParallelism"}
+{"Time":"2026-11-01T20:20:34.415570033Z","Action":"output","Package":"dagrun","Test":"TestUnlimitedParallelism","Output":"=== RUN   TestUnlimitedParallelism\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:34.818681882Z","Action":"output","Package":"dagrun","Test":"TestUnlimitedParallelism","Output":"--- PASS: TestUnlimitedParallelism (0.40s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:34.818766553Z","Action":"pass","Package":"dagrun","Test":"TestUnlimitedParallelism","Elapsed":0.4}
+{"Time":"2026-11-01T20:20:34.818784294Z","Action":"run","Package":"dagrun","Test":"TestDependenciesRespectedInParallel"}
+{"Time":"2026-11-01T20:20:34.818790019Z","Action":"output","Package":"dagrun","Test":"TestDependenciesRespectedInParallel","Output":"=== RUN   TestDependenciesRespectedInParallel\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:34.826144508Z","Action":"output","Package":"dagrun","Test":"TestDependenciesRespectedInParallel","Output":"--- PASS: TestDependenciesRespectedInParallel (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:34.826200586Z","Action":"pass","Package":"dagrun","Test":"TestDependenciesRespectedInParallel","Elapsed":0.01}
+{"Time":"2026-11-01T20:20:34.826213169Z","Action":"run","Package":"dagrun","Test":"TestLargeGraph"}
+{"Time":"2026-11-01T20:20:34.8262189Z","Action":"output","Package":"dagrun","Test":"TestLargeGraph","Output":"=== RUN   TestLargeGraph\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.210991428Z","Action":"output","Package":"dagrun","Test":"TestLargeGraph","Output":"--- PASS: TestLargeGraph (0.38s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.211291745Z","Action":"pass","Package":"dagrun","Test":"TestLargeGraph","Elapsed":0.38}
+{"Time":"2026-11-01T20:20:35.211325534Z","Action":"run","Package":"dagrun","Test":"TestFailureSkipsDependents"}
+{"Time":"2026-11-01T20:20:35.211332864Z","Action":"output","Package":"dagrun","Test":"TestFailureSkipsDependents","Output":"=== RUN   TestFailureSkipsDependents\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.21175822Z","Action":"output","Package":"dagrun","Test":"TestFailureSkipsDependents","Output":"--- PASS: TestFailureSkipsDependents (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.211780668Z","Action":"pass","Package":"dagrun","Test":"TestFailureSkipsDependents","Elapsed":0}
+{"Time":"2026-11-01T20:20:35.21194329Z","Action":"run","Package":"dagrun","Test":"TestFailFastCancelsRunningAndStopsStarting"}
+{"Time":"2026-11-01T20:20:35.211950138Z","Action":"output","Package":"dagrun","Test":"TestFailFastCancelsRunningAndStopsStarting","Output":"=== RUN   TestFailFastCancelsRunningAndStopsStarting\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.21268294Z","Action":"output","Package":"dagrun","Test":"TestFailFastCancelsRunningAndStopsStarting","Output":"--- PASS: TestFailFastCancelsRunningAndStopsStarting (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.212706373Z","Action":"pass","Package":"dagrun","Test":"TestFailFastCancelsRunningAndStopsStarting","Elapsed":0}
+{"Time":"2026-11-01T20:20:35.212718392Z","Action":"run","Package":"dagrun","Test":"TestFailFastSkippedVersusCanceled"}
+{"Time":"2026-11-01T20:20:35.212722874Z","Action":"output","Package":"dagrun","Test":"TestFailFastSkippedVersusCanceled","Output":"=== RUN   TestFailFastSkippedVersusCanceled\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.213421318Z","Action":"output","Package":"dagrun","Test":"TestFailFastSkippedVersusCanceled","Output":"--- PASS: TestFailFastSkippedVersusCanceled (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.213436746Z","Action":"pass","Package":"dagrun","Test":"TestFailFastSkippedVersusCanceled","Elapsed":0}
+{"Time":"2026-11-01T20:20:35.21351278Z","Action":"run","Package":"dagrun","Test":"TestWithoutFailFastRunningTasksAreNotCanceled"}
+{"Time":"2026-11-01T20:20:35.213533107Z","Action":"output","Package":"dagrun","Test":"TestWithoutFailFastRunningTasksAreNotCanceled","Output":"=== RUN   TestWithoutFailFastRunningTasksAreNotCanceled\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.314726017Z","Action":"output","Package":"dagrun","Test":"TestWithoutFailFastRunningTasksAreNotCanceled","Output":"--- PASS: TestWithoutFailFastRunningTasksAreNotCanceled (0.10s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.314792912Z","Action":"pass","Package":"dagrun","Test":"TestWithoutFailFastRunningTasksAreNotCanceled","Elapsed":0.1}
+{"Time":"2026-11-01T20:20:35.314806409Z","Action":"run","Package":"dagrun","Test":"TestContextCancelStopsStarting"}
+{"Time":"2026-11-01T20:20:35.31481237Z","Action":"output","Package":"dagrun","Test":"TestContextCancelStopsStarting","Output":"=== RUN   TestContextCancelStopsStarting\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.315325827Z","Action":"output","Package":"dagrun","Test":"TestContextCancelStopsStarting","Output":"--- PASS: TestContextCancelStopsStarting (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.315390524Z","Action":"pass","Package":"dagrun","Test":"TestContextCancelStopsStarting","Elapsed":0}
+{"Time":"2026-11-01T20:20:35.315402864Z","Action":"run","Package":"dagrun","Test":"TestContextCancelReachesRunningTask"}
+{"Time":"2026-11-01T20:20:35.315408785Z","Action":"output","Package":"dagrun","Test":"TestContextCancelReachesRunningTask","Output":"=== RUN   TestContextCancelReachesRunningTask\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.315845858Z","Action":"output","Package":"dagrun","Test":"TestContextCancelReachesRunningTask","Output":"--- PASS: TestContextCancelReachesRunningTask (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.3158723Z","Action":"pass","Package":"dagrun","Test":"TestContextCancelReachesRunningTask","Elapsed":0}
+{"Time":"2026-11-01T20:20:35.315883858Z","Action":"run","Package":"dagrun","Test":"TestAlreadyCanceledContext"}
+{"Time":"2026-11-01T20:20:35.315889134Z","Action":"output","Package":"dagrun","Test":"TestAlreadyCanceledContext","Output":"=== RUN   TestAlreadyCanceledContext\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.31637316Z","Action":"output","Package":"dagrun","Test":"TestAlreadyCanceledContext","Output":"--- PASS: TestAlreadyCanceledContext (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.316401643Z","Action":"pass","Package":"dagrun","Test":"TestAlreadyCanceledContext","Elapsed":0}
+{"Time":"2026-11-01T20:20:35.316410417Z","Action":"run","Package":"dagrun","Test":"TestPanicIsFailure"}
+{"Time":"2026-11-01T20:20:35.316415996Z","Action":"output","Package":"dagrun","Test":"TestPanicIsFailure","Output":"=== RUN   TestPanicIsFailure\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.316622653Z","Action":"output","Package":"dagrun","Test":"TestPanicIsFailure","Output":"--- PASS: TestPanicIsFailure (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.316851027Z","Action":"pass","Package":"dagrun","Test":"TestPanicIsFailure","Elapsed":0}
+{"Time":"2026-11-01T20:20:35.316881219Z","Action":"run","Package":"dagrun","Test":"TestTaskContextCanceledAfterExecuteReturns"}
+{"Time":"2026-11-01T20:20:35.316887962Z","Action":"output","Package":"dagrun","Test":"TestTaskContextCanceledAfterExecuteReturns","Output":"=== RUN   TestTaskContextCanceledAfterExecuteReturns\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.317132439Z","Action":"output","Package":"dagrun","Test":"TestTaskContextCanceledAfterExecuteReturns","Output":"--- PASS: TestTaskContextCanceledAfterExecuteReturns (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.317197211Z","Action":"pass","Package":"dagrun","Test":"TestTaskContextCanceledAfterExecuteReturns","Elapsed":0}
+{"Time":"2026-11-01T20:20:35.317209132Z","Action":"run","Package":"dagrun","Test":"TestDuplicateDependenciesAllowed"}
+{"Time":"2026-11-01T20:20:35.317215285Z","Action":"output","Package":"dagrun","Test":"TestDuplicateDependenciesAllowed","Output":"=== RUN   TestDuplicateDependenciesAllowed\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.317686316Z","Action":"output","Package":"dagrun","Test":"TestDuplicateDependenciesAllowed","Output":"--- PASS: TestDuplicateDependenciesAllowed (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:35.317731625Z","Action":"pass","Package":"dagrun","Test":"TestDuplicateDependenciesAllowed","Elapsed":0}
+{"Time":"2026-11-01T20:20:35.317744737Z","Action":"output","Package":"dagrun","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-01T20:20:36.322658899Z","Action":"output","Package":"dagrun","Output":"ok  \tdagrun\t2.620s\n"}
+{"Time":"2026-11-01T20:20:36.322746238Z","Action":"pass","Package":"dagrun","Elapsed":2.62}

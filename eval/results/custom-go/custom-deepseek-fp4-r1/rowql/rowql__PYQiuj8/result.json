@@ -1,0 +1,197 @@
+{
+    "id": "63b2edc2-bd6b-46b1-8d99-deeaf942018b",
+    "task_name": "custom-go/rowql",
+    "trial_name": "rowql__PYQiuj8",
+    "trial_uri": "file:///home/agent/eval/runs/tb/custom-deepseek-fp4-r1/rowql/rowql__PYQiuj8",
+    "task_id": {
+        "path": "/home/agent/eval/custom-tasks-run/go/rowql"
+    },
+    "source": null,
+    "task_checksum": "3757f6b64dd5406a2591e3b10964d1b2e3d6df270e591269c3d3205d96762a33",
+    "config": {
+        "task": {
+            "path": "/home/agent/eval/custom-tasks-run/go/rowql",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": null
+        },
+        "trial_name": "rowql__PYQiuj8",
+        "trials_dir": "/home/agent/eval/runs/tb/custom-deepseek-fp4-r1/rowql",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": 2.0,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "terminus-2",
+            "import_path": null,
+            "model_name": "openai/deepseek-flash-mac",
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {
+                "api_base": "http://192.168.0.169:8080/v1",
+                "temperature": 1.0,
+                "model_info": {
+                    "max_input_tokens": 131072,
+                    "max_output_tokens": 16384,
+                    "input_cost_per_token": 0,
+                    "output_cost_per_token": 0
+                },
+                "record_terminal_session": false
+            },
+            "mcp_servers": []
+        },
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "job_id": "6b45d12c-a3b3-43bd-ae88-2f4d161481db"
+    },
+    "agent_info": {
+        "name": "terminus-2",
+        "version": "2.0.0",
+        "model_info": {
+            "name": "deepseek-flash-mac",
+            "provider": "openai"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 3222836,
+        "n_cache_tokens": 3189431,
+        "n_output_tokens": 34699,
+        "cost_usd": null,
+        "rollout_details": [],
+        "metadata": {
+            "n_episodes": 69,
+            "api_request_times_msec": [
+                35739.83192443848,
+                24059.650659561157,
+                265053.1303882599,
+                36644.87338066101,
+                22003.10182571411,
+                22792.806148529053,
+                11726.400375366211,
+                53960.246086120605,
+                140996.37532234192,
+                184163.06376457214,
+                216015.4206752777,
+                169663.34700584412,
+                182062.09135055542,
+                19939.502239227295,
+                87305.80830574036,
+                26004.38904762268,
+                39853.71375083923,
+                42511.4529132843,
+                61039.12043571472,
+                60237.868547439575,
+                65194.13709640503,
+                68058.55226516724,
+                47542.02055931091,
+                99141.00790023804,
+                56499.65810775757,
+                75014.47439193726,
+                78745.24807929993,
+                51827.96835899353,
+                35000.41055679321,
+                24662.015914916992,
+                22084.049940109253,
+                22597.898483276367,
+                30356.12940788269,
+                68492.84672737122,
+                36106.08506202698,
+                38731.22715950012,
+                185655.99036216736,
+                26743.727445602417,
+                58455.72090148926,
+                37340.27862548828,
+                67385.26368141174,
+                52158.83493423462,
+                31428.84850502014,
+                39643.2249546051,
+                36835.652351379395,
+                24050.240755081177,
+                30380.98645210266,
+                39796.563148498535,
+                35438.536167144775,
+                49887.38179206848,
+                51415.8353805542,
+                54602.62417793274,
+                39777.02355384827,
+                71077.29744911194,
+                26936.845779418945,
+                31452.099561691284,
+                27739.676237106323,
+                38766.706228256226,
+                25731.06861114502,
+                26963.53530883789,
+                28353.48129272461,
+                32941.1940574646,
+                25061.039447784424,
+                25520.48683166504,
+                29116.08600616455,
+                57466.87436103821,
+                45721.59671783447,
+                181565.31929969788,
+                11102.046489715576
+            ],
+            "summarization_count": 0
+        }
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.0
+        }
+    },
+    "exception_info": null,
+    "started_at": "2026-11-01T18:15:25.957686Z",
+    "finished_at": "2026-11-01T19:30:42.903539Z",
+    "environment_setup": {
+        "started_at": "2026-11-01T18:15:25.967959Z",
+        "finished_at": "2026-11-01T18:15:26.773461Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-11-01T18:15:26.773493Z",
+        "finished_at": "2026-11-01T18:15:26.946858Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-11-01T18:15:26.946923Z",
+        "finished_at": "2026-11-01T19:30:24.023249Z"
+    },
+    "verifier": {
+        "started_at": "2026-11-01T19:30:24.212426Z",
+        "finished_at": "2026-11-01T19:30:32.490475Z"
+    },
+    "step_results": null
+}

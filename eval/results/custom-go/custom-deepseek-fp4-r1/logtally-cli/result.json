@@ -1,0 +1,43 @@
+{
+    "id": "e8a8887c-fc61-4e84-8675-61eed60b69d1",
+    "started_at": "2026-11-01T21:08:49.619485",
+    "updated_at": "2026-11-01T21:39:10.559815",
+    "finished_at": "2026-11-01T21:39:10.559815",
+    "n_total_trials": 1,
+    "stats": {
+        "n_completed_trials": 1,
+        "n_errored_trials": 1,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "terminus-2__deepseek-flash-mac__adhoc": {
+                "n_trials": 1,
+                "n_errors": 1,
+                "metrics": [
+                    {
+                        "mean": 1.0
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "1.0": [
+                            "logtally-cli__7ZXmvoM"
+                        ]
+                    }
+                },
+                "exception_stats": {
+                    "AgentTimeoutError": [
+                        "logtally-cli__7ZXmvoM"
+                    ]
+                }
+            }
+        },
+        "n_input_tokens": 273925,
+        "n_cache_tokens": 261933,
+        "n_output_tokens": 7540,
+        "cost_usd": null
+    }
+}

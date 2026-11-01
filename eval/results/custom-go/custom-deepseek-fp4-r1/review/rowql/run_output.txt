@@ -1,0 +1,290 @@
+##### build, vet, gofmt
+go version go1.27.3 linux/amd64
+build ok
+vet ok
+gofmt -l: []
+##### hidden tests, model
+--- FAIL: TestTypeErrors (0.00s)
+    rowql_test.go:273: query "from mixed | group k agg m = min(v) | where false": expected error rowql: type error, got &{Columns:[k m] Rows:[]}
+FAIL
+FAIL	rowql	0.009s
+ok  	rowql/cmd/rowql	1.110s
+FAIL
+##### break tests, model
+    break_test.go:86: from t | where not null | keep id: rows "", want "1;2;3"
+    break_test.go:88: from t | where id = 3 | derive x = not flag | keep x: rows "false", want "true"
+    break_test.go:89: from t | where not flag | keep id: rows "2", want "2;3"
+    break_test.go:90: from t | where id = 1 | derive x = not not null | keep x: rows "true", want "false"
+--- FAIL: TestNotNullIsTrue (0.00s)
+    break_test.go:95: from c | group k agg m = max(b): want rowql: type error, got rows "solo,true"
+    break_test.go:96: from c | group k agg m = min(b): want rowql: type error, got rows "solo,true"
+    break_test.go:97: from bn | group k agg m = max(b): want rowql: type error, got rows "g,true"
+    break_test.go:98: from c | group k agg m = min(true): want rowql: type error, got rows "solo,true"
+--- FAIL: TestMinMaxSingleBool (0.00s)
+    break_test.go:103: from c | drop b, b: unexpected error rowql: syntax error
+--- FAIL: TestDropDuplicateAllowed (0.00s)
+    break_test.go:118: want 2 groups, got 1: [["p\x003:q" "r" "2"]]
+--- FAIL: TestGroupKeyNulCollision (0.00s)
+    break_test.go:125: from c | take 99999999999999999999 | keep k: unexpected error rowql: syntax error
+    break_test.go:126: from c | skip 99999999999999999999 | keep k: unexpected error rowql: syntax error
+--- FAIL: TestTakeHugeInt (0.00s)
+    break_test.go:133: panic: runtime error: invalid memory address or nil pointer dereference
+--- FAIL: TestNilTableEntry (0.00s)
+    break_test.go:156: cell "100000000000000000000000": got "100000000000000000000000", want "99999999999999991611392"
+--- FAIL: TestCellConversion (0.00s)
+--- PASS: TestExprPrecedence (0.00s)
+--- PASS: TestLexicalAndGrammar (0.00s)
+--- PASS: TestUnknownNames (0.00s)
+    break_test.go:297: from t | group id agg s = min(id = 1): want rowql: type error, got rows "1,true;2,false;3,false"
+--- FAIL: TestStages (0.00s)
+--- PASS: TestInputNotMutated (0.00s)
+--- PASS: TestNoAliasingAcrossStages (0.00s)
+--- PASS: TestConcurrentRun (0.01s)
+    break_test.go:363: sort reversed n=10000: 222ms
+    break_test.go:363: sort reversed n=20000: 909ms
+    break_test.go:363: sort reversed n=40000: 3.675s
+    break_test.go:363: sort reversed n=80000: 14.789s
+--- PASS: TestTimingSortReversed (19.60s)
+    break_test.go:383: wide table where: 878ms
+--- PASS: TestTimingWideTable (0.95s)
+FAIL
+FAIL	rowql	20.622s
+FAIL
+##### break tests, race, model (no timing)
+ok  	rowql	1.024s
+##### break tests, reference
+--- PASS: TestNotNullIsTrue (0.00s)
+--- PASS: TestMinMaxSingleBool (0.00s)
+--- PASS: TestDropDuplicateAllowed (0.00s)
+    break_test.go:118: want 2 groups, got 1: [["p\x003:q" "r" "2"]]
+--- FAIL: TestGroupKeyNulCollision (0.00s)
+    break_test.go:125: from c | take 99999999999999999999 | keep k: unexpected error rowql: syntax error: unexpected "99999999999999999999" at 14
+    break_test.go:126: from c | skip 99999999999999999999 | keep k: unexpected error rowql: syntax error: unexpected "99999999999999999999" at 14
+--- FAIL: TestTakeHugeInt (0.00s)
+    break_test.go:137: err = rowql: unknown table "x"
+--- PASS: TestNilTableEntry (0.00s)
+    break_test.go:156: cell "100000000000000000000000": got "100000000000000000000000", want "99999999999999991611392"
+--- FAIL: TestCellConversion (0.00s)
+--- PASS: TestExprPrecedence (0.00s)
+--- PASS: TestLexicalAndGrammar (0.00s)
+--- PASS: TestUnknownNames (0.00s)
+--- PASS: TestStages (0.00s)
+--- PASS: TestInputNotMutated (0.00s)
+--- PASS: TestNoAliasingAcrossStages (0.00s)
+--- PASS: TestConcurrentRun (0.01s)
+    break_test.go:363: sort reversed n=10000: 4ms
+    break_test.go:363: sort reversed n=20000: 8ms
+    break_test.go:363: sort reversed n=40000: 17ms
+    break_test.go:363: sort reversed n=80000: 33ms
+--- PASS: TestTimingSortReversed (0.07s)
+    break_test.go:383: wide table where: 789ms
+--- PASS: TestTimingWideTable (0.86s)
+FAIL
+FAIL	rowql	1.005s
+FAIL
+##### CLI, model vs reference diff
+== no args
+rc=2
+stdout:  
+stderr: usage: rowql [-d DIR] QUERY
+== extra args
+rc=2
+stdout:  
+stderr: usage: rowql [-d DIR] QUERY
+== flag after query
+rc=2
+stdout:  
+stderr: usage: rowql [-d DIR] QUERY
+== unknown flag
+rc=2
+stdout:  
+stderr: flag provided but not defined: -z
+Usage of /tmp/model:
+  -d string
+    	data directory (default "/app/data")
+== missing dir
+rc=1
+stdout:  
+stderr: rowql: W/nope: open W/nope: no such file or directory
+== dir is file
+rc=1
+stdout:  
+stderr: rowql: W/d/q.csv: open W/d/q.csv: not a directory
+== usage beats dir
+rc=2
+stdout:  
+stderr: usage: rowql [-d DIR] QUERY
+== quoting
+rc=0
+stdout: a , b \n 1 , " x , y " \n 2 , " l 1 \n l 2 " \n 3 , " q " " r " \n  
+stderr: 
+== empty file
+rc=0
+stdout: \n  
+stderr: 
+== blank file
+rc=0
+stdout: \n  
+stderr: 
+== header only
+rc=0
+stdout: a \n  
+stderr: 
+== upper suffix
+rc=1
+stdout:  
+stderr: rowql: unknown table: unknown table "UP"
+== txt ignored
+rc=1
+stdout:  
+stderr: rowql: unknown table: unknown table "notes"
+== dir named csv
+rc=1
+stdout:  
+stderr: rowql: unknown table: unknown table "dir"
+== fifo named csv
+rc=1
+stdout:  
+stderr: rowql: unknown table: unknown table "pipe"
+== symlink to file
+rc=0
+stdout: a , b \n 1 , " x , y " \n 2 , " l 1 \n l 2 " \n 3 , " q " " r " \n  
+stderr: 
+== symlink to dir
+rc=1
+stdout:  
+stderr: rowql: unknown table: unknown table "dirlink"
+== empty query
+rc=1
+stdout:  
+stderr: rowql: syntax error
+== syntax error
+rc=1
+stdout:  
+stderr: rowql: syntax error
+== type error
+rc=1
+stdout:  
+stderr: rowql: type error
+== unknown column
+rc=1
+stdout:  
+stderr: rowql: unknown column: unknown column "zz"
+== unknown table
+rc=1
+stdout:  
+stderr: rowql: unknown table: unknown table "zz"
+== drop all rows
+rc=0
+stdout: \n \n \n \n  
+stderr: 
+== dangling symlink
+rc=1
+stdout:  
+stderr: rowql: W/d/dangling.csv: stat W/d/dangling.csv: no such file or directory
+== ragged csv
+rc=1
+stdout:  
+stderr: rowql: W/bad/rag.csv: record on line 2: wrong number of fields
+== bad quote csv
+rc=1
+stdout:  
+stderr: rowql: W/bad/rag.csv: parse error on line 2, column 4: extraneous or missing " in quoted-field
+== write to /dev/full
+rowql: write /dev/stdout: no space left on device
+rc=1
+----- diff (model < > ref)
+17,19c17
+< Usage of /tmp/model:
+<   -d string
+<     	data directory (default "/app/data")
+---
+> usage: rowql [-d DIR] QUERY
+51c49
+< stderr: rowql: unknown table: unknown table "UP"
+---
+> stderr: rowql: unknown table "UP"
+55c53
+< stderr: rowql: unknown table: unknown table "notes"
+---
+> stderr: rowql: unknown table "notes"
+59c57
+< stderr: rowql: unknown table: unknown table "dir"
+---
+> stderr: rowql: unknown table "dir"
+63c61
+< stderr: rowql: unknown table: unknown table "pipe"
+---
+> stderr: rowql: unknown table "pipe"
+65,67c63,65
+< rc=0
+< stdout: a , b \n 1 , " x , y " \n 2 , " l 1 \n l 2 " \n 3 , " q " " r " \n  
+< stderr: 
+---
+> rc=1
+> stdout:  
+> stderr: rowql: unknown table "link"
+71c69
+< stderr: rowql: unknown table: unknown table "dirlink"
+---
+> stderr: rowql: unknown table "dirlink"
+75c73
+< stderr: rowql: syntax error
+---
+> stderr: rowql: syntax error: empty query
+79c77
+< stderr: rowql: syntax error
+---
+> stderr: rowql: syntax error: unexpected end of query
+83c81
+< stderr: rowql: type error
+---
+> stderr: rowql: type error: where expects bool, got number
+87c85
+< stderr: rowql: unknown column: unknown column "zz"
+---
+> stderr: rowql: unknown column "zz"
+91c89
+< stderr: rowql: unknown table: unknown table "zz"
+---
+> stderr: rowql: unknown table "zz"
+97,99c95,97
+< rc=1
+< stdout:  
+< stderr: rowql: W/d/dangling.csv: stat W/d/dangling.csv: no such file or directory
+---
+> rc=0
+> stdout: a , b \n 1 , " x , y " \n  
+> stderr: 
+##### deep nesting
+--- model n=10000
+ok rows: 1
+rc=0
+--- ref n=10000
+ok rows: 1
+rc=0
+--- model n=1000000
+runtime: goroutine stack exceeds 1000000000-byte limit
+runtime: sp=0x928ad446380 stack=[0x928ad446000, 0x928cd446000]
+rc=2
+--- ref n=1000000
+runtime: goroutine stack exceeds 1000000000-byte limit
+runtime: sp=0x53991a8e418 stack=[0x53991a8e000, 0x539b1a8e000]
+rc=2
+--- model n=5000000
+runtime: goroutine stack exceeds 1000000000-byte limit
+runtime: sp=0x3e731d384380 stack=[0x3e731d384000, 0x3e733d384000]
+rc=2
+--- ref n=5000000
+runtime: goroutine stack exceeds 1000000000-byte limit
+runtime: sp=0x23c92dc8e418 stack=[0x23c92dc8e000, 0x23c94dc8e000]
+rc=2
+##### CLI sort at scale
+--- ref 200k reversed, timeout 120s
+a
+1
+rc=0 elapsed=0.0963657
+--- model 200k reversed, timeout 120s
+a
+1
+rc=0 elapsed=94.5186

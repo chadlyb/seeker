@@ -1,0 +1,4 @@
+2025-03-01T13:00:00Z ERROR db: deadlock detected
+2025-03-01T13:00:01Z INFO worker-1: job 7 done
+2025-03-01T13:00:02Z FATAL worker-1: boom
+2025-03-01T13:00:03Z INFO worker-1: job 8 done

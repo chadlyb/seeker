@@ -1,0 +1,5 @@
+{"Time":"2026-11-01T19:30:31.289466059Z","Action":"output","Package":"rowql","Test":"TestTypeErrors","Output":"    rowql_test.go:273: query \"from mixed | group k agg m = min(v) | where false\": expected error rowql: type error, got \u0026{Columns:[k m] Rows:[]}\n","OutputType":"error"}
+{"Time":"2026-11-01T19:30:31.289471868Z","Action":"output","Package":"rowql","Test":"TestTypeErrors","Output":"--- FAIL: TestTypeErrors (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.290260768Z","Action":"output","Package":"rowql","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-01T19:30:31.291036967Z","Action":"output","Package":"rowql","Output":"FAIL\trowql\t0.029s\n","OutputType":"frame"}
+PASSED 22/23

@@ -1,0 +1,72 @@
+=== agenda: starter to model diff
+--- /home/agent/eval/custom-tasks-run/go/agenda-bugfix/environment/app/agenda/agenda.go	2026-10-28 07:18:40.118155635 +0000
++++ /home/agent/eval/review-go/code/agenda-bugfix/agenda/agenda.go	2026-11-01 22:04:18.000000000 +0000
+@@ -33,7 +33,12 @@
+ 	for _, s := range kept {
+ 		n := len(merged)
+ 		if n > 0 && s.Start <= merged[n-1].End {
+-			merged[n-1].End = s.End
++			if s.End > merged[n-1].End {
++				merged[n-1].End = s.End
++			}
++			if s.End > merged[n-1].End {
++				merged[n-1].End = s.End
++			}
+ 			continue
+ 		}
+ 		merged = append(merged, s)
+@@ -56,7 +61,7 @@
+ 		if b.Start >= dayEnd {
+ 			break
+ 		}
+-		if b.Start >= pos {
++		if b.Start > pos {
+ 			free = append(free, Span{Start: pos, End: b.Start})
+ 		}
+ 		pos = b.End
+--- /home/agent/eval/custom-tasks-run/go/agenda-bugfix/environment/app/agenda/clock.go	2026-10-28 07:18:40.118175325 +0000
++++ /home/agent/eval/review-go/code/agenda-bugfix/agenda/clock.go	2026-11-01 22:04:18.000000000 +0000
+@@ -35,7 +35,7 @@
+ 		return Span{}, bad
+ 	}
+ 	start, ok1 := parseClock(s[0:5], false)
+-	end, ok2 := parseClock(s[6:11], false)
++	end, ok2 := parseClock(s[6:11], true)
+ 	if !ok1 || !ok2 || end <= start {
+ 		return Span{}, bad
+ 	}
+agenda_test.go: identical to starter
+=== agenda: break test on STARTER code (must fail)
+--- FAIL: TestMergeFreeAgainstBitmap (0.00s)
+    break_test.go:66: Merge([{284 290} {521 508} {-45 -60} {1170 1185} {1360 1431} {589 606} {496 494} {907 951} {892 1184}])=[{284 290} {589 606} {892 951} {1170 1185} {
+--- FAIL: TestParseSpanGrid (0.00s)
+    break_test.go:135: ParseSpan("00:00-24:00")={0 0},agenda: bad span "00:00-24:00"
+FAIL
+FAIL	scheduler/agenda	0.038s
+FAIL
+=== agenda: break test on MODEL code
+--- PASS: TestMergeDisjoint (0.00s)
+--- PASS: TestMergeTouching (0.00s)
+--- PASS: TestFreeMiddle (0.00s)
+--- PASS: TestParseFormatRoundTrip (0.00s)
+--- PASS: TestParseRejectsReversed (0.00s)
+--- PASS: TestMergeFreeAgainstBitmap (2.66s)
+    break_test.go:101: Merge=[{-9223372036854775808 9223372036854775807}]
+    break_test.go:102: Free=[]
+    break_test.go:103: Free(nil,MinInt,MaxInt)=[{-9223372036854775808 9223372036854775807}]
+--- PASS: TestExtremeValuesDoNotPanic (0.03s)
+    break_test.go:150: checked 490000 strings
+--- PASS: TestParseSpanGrid (0.17s)
+--- PASS: TestParseSpanMalformedShapes (0.00s)
+PASS
+ok  	scheduler/agenda	2.863s
+=== logtally: break test
+--- FAIL: TestSymlinkToDirAsDIR (0.00s)
+FAIL
+FAIL	logtally/breakt	2.952s
+FAIL
+--- peak memory
+/tmp/model /tmp/long: code=0 peakRSS=411MiB t=0.17s stdout='a\t1\t0\t0\nfiles=1 lines=2 malformed=0\n' stderr=''
+/tmp/ref /tmp/long: code=1 peakRSS=33MiB t=0.01s stdout='' stderr='logtally: /tmp/long: bufio.Scanner: token too long\n'
+/tmp/model /tmp/many: code=0 peakRSS=8MiB t=0.54s stdout='c0\t5000\t0\t0\nfiles=1 lines=5000000 malformed=0\n' stderr=''
+/tmp/ref /tmp/many: code=0 peakRSS=8MiB t=0.52s stdout='c0\t5000\t0\t0\nfiles=1 lines=5000000 malformed=0\n' stderr=''

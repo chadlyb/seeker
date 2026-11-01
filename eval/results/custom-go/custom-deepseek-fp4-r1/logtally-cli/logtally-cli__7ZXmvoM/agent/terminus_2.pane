@@ -1,0 +1,1336 @@
+[?2004hroot@523e472860af:/app# ls -la /app
+[?2004ltotal 20
+drwxr-xr-x 1 root root 4096 Oct 27 05:12 .
+drwxr-xr-x 1 root root 4096 Nov  1 21:08 ..
+drwxr-xr-x 3 1001 1001 4096 Oct 27 05:12 cmd
+drwxr-xr-x 3 1001 1001 4096 Oct 27 05:12 data
+-rw-r--r-- 1 1001 1001   25 Oct 27 05:12 go.mod
+[?2004hroot@523e472860af:/app# find /app -maxdepth 3 -type f -printf '%p\n'
+[?2004l/app/go.mod
+/app/cmd/logtally/.gitkeep
+/app/data/sample/notes.txt
+/app/data/sample/web.log
+[?2004hroot@523e472860af:/app# cat /app/go.mod
+[?2004lmodule logtally
+
+go 1.25
+[?2004hroot@523e472860af:/app# for f in /app/data/sample/*; do echo "--- $f"; cat "$f"; done
+[?2004l--- /app/data/sample/nested
+cat: /app/data/sample/nested: Is a directory
+--- /app/data/sample/notes.txt
+These notes are not a log file and must be ignored.
+--- /app/data/sample/web.log
+2025-03-01T12:00:00Z INFO http: GET /index 200
+2025-03-01T12:00:01Z WARN http: slow request 1200ms
+2025-03-01T12:00:02Z ERROR db: connection reset
+2025-03-01T12:00:03Z INFO http: GET /about 200
+
+2025-03-01T12:00:04Z DEBUG cache.l1: miss key=42
+not a log line at all
+2025-03-01T12:00:05Z INFO db: reconnected
+[?2004hroot@523e472860af:/app# find /app/data/sample -type f -printf '%p\n'
+[?2004l/app/data/sample/nested/worker.log
+/app/data/sample/notes.txt
+/app/data/sample/web.log
+[?2004hroot@523e472860af:/app# find /app/data/sample -type f -name '*.log' -exec sh -c 'echo "--- $1"; cat "$1"' _ {} \;
+[?2004l--- /app/data/sample/nested/worker.log
+2025-03-01T13:00:00Z ERROR db: deadlock detected
+2025-03-01T13:00:01Z INFO worker-1: job 7 done
+2025-03-01T13:00:02Z FATAL worker-1: boom
+2025-03-01T13:00:03Z INFO worker-1: job 8 done
+--- /app/data/sample/web.log
+2025-03-01T12:00:00Z INFO http: GET /index 200
+2025-03-01T12:00:01Z WARN http: slow request 1200ms
+2025-03-01T12:00:02Z ERROR db: connection reset
+2025-03-01T12:00:03Z INFO http: GET /about 200
+
+2025-03-01T12:00:04Z DEBUG cache.l1: miss key=42
+not a log line at all
+2025-03-01T12:00:05Z INFO db: reconnected
+[?2004hroot@523e472860af:/app# cat > /app/cmd/logtally/main.go <<'EOF'
+[?2004l[?2004h> package main
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> "bufio"
+[?2004l[?2004h> "flag"
+[?2004l[?2004h> "fmt"
+[?2004l[?2004h> "os"
+[?2004l[?2004h> "path/filepath"
+[?2004l[?2004h> "sort"
+[?2004l[?2004h> "strings"
+[?2004l[?2004h> "time"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type componentStats struct {
+[?2004l[?2004h> total  int
+[?2004l[?2004h> errors int
+[?2004l[?2004h> warns  int
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func main() {
+[?2004l[?2004h> min := flag.Int("min", 1, "minimum total lines per component")
+[?2004l[?2004h> top := flag.Int("top", 0, "maximum number of component lines to print")
+[?2004l[?2004h> flag.Parse()
+[?2004l[?2004h> 
+[?2004l[?2004h> if flag.NArg() != 1 {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> fmt.Fprintln(os.Stderr, "usage: logtally [-min N] [-top K] DIR")
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> os.Exit(2)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> dir := flag.Arg(0)
+[?2004l[?2004h> info, err := os.Stat(dir)
+[?2004l[?2004h> if err != nil || !info.IsDir() {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> fmt.Fprintf(os.Stderr, "logtally: %s: not a directory\n", dir)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> os.Exit(2)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> stats := make(map[string]*componentStats)
+[?2004l[?2004h> nfiles := 0
+[?2004l[?2004h> nlines := 0
+[?2004l[?2004h> nmalformed := 0
+[?2004l[?2004h> 
+[?2004l[?2004h> err = filepath.Walk(dir, func(path string, info os.FileInfo, walkErr error) error {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if walkErr != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return walkErr
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if info.IsDir() {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return nil
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if !info.Mode().IsRegular() || !strings.HasSuffix(path, ".log") {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return nil
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> nfiles++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> f, err := os.Open(path)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return fmt.Errorf("open %s: %w", path, err)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> defer f.Close()
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> scanner := bufio.NewScanner(f)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> buf := make([]byte, 0, 64*1024)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> scanner.Buffer(buf, 1024*1024)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> for scanner.Scan() {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> line := scanner.Text()
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> line = strings.TrimSuffix(line, "\r")
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if strings.TrimSpace(line) == "" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nlines++
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> parts := strings.SplitN(line, " ", 4)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if len(parts) < 3 {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nmalformed++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if _, err := time.Parse(time.RFC3339, parts[0]); err != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nmalformed++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> level := parts[1]
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if level != "DEBUG" && level != "INFO" && level != "WARN" && level != "ERROR" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nmalformed++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> compPart := parts[2]
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if !strings.HasSuffix(compPart, ":") {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nmalformed++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> comp := strings.TrimSuffix(compPart, ":")
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if !validComponent(comp) {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nmalformed++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> cs := stats[comp]
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if cs == nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> cs = &componentStats{}
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> stats[comp] = cs
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> cs.total++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if level == "ERROR" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> cs.errors++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if level == "WARN" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> cs.warns++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if err := scanner.Err(); err != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return fmt.Errorf("read %s: %w", path, err)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return nil
+[?2004l[?2004h> })
+[?2004l[?2004h> 
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> fmt.Fprintf(os.Stderr, "logtally: %v\n", err)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> os.Exit(1)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type row struct {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> component string
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> stats     componentStats
+[?2004l[?2004h> }
+[?2004l[?2004h> rows := make([]row, 0, len(stats))
+[?2004l[?2004h> for comp, cs := range stats {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if cs.total >= *min {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> rows = append(rows, row{component: comp, stats: *cs})
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> sort.Slice(rows, func(i, j int) bool {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if rows[i].stats.total != rows[j].stats.total {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return rows[i].stats.total > rows[j].stats.total
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return rows[i].component < rows[j].component
+[?2004l[?2004h> })
+[?2004l[?2004h> 
+[?2004l[?2004h> if *top > 0 && len(rows) > *top {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> rows = rows[:*top]
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> for _, r := range rows {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> fmt.Printf("%s\t%d\t%d\t%d\n", r.component, r.stats.total, r.stats.errors, r.stats.warns)
+[?2004l[?2004h> }
+[?2004l[?2004h> fmt.Printf("files=%d lines=%d malformed=%d\n", nfiles, nlines, nmalformed)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func validComponent(s string) bool {
+[?2004l[?2004h> if s == "" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return false
+[?2004l[?2004h> }
+[?2004l[?2004h> for _, r := range s {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '.' || r == '-' {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return false
+[?2004l[?2004h> }
+[?2004l[?2004h> return true
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@523e472860af:/app# gofmt -w /app/cmd/logtally/main.go
+[?2004lbash: gofmt: command not found
+[?2004hroot@523e472860af:/app# cd /app && go build ./cmd/logtally
+[?2004lbash: go: command not found
+[?2004hroot@523e472860af:/app# cd /app && ./logtally /app/data/sample
+[?2004lbash: ./logtally: No such file or directory
+[?2004hroot@523e472860af:/app# sed -n '1,220p' /app/cmd/logtally/main.go
+[?2004lpackage main
+
+import (
+"bufio"
+"flag"
+"fmt"
+"os"
+"path/filepath"
+"sort"
+"strings"
+"time"
+)
+
+type componentStats struct {
+total  int
+errors int
+warns  int
+}
+
+func main() {
+min := flag.Int("min", 1, "minimum total lines per component")
+top := flag.Int("top", 0, "maximum number of component lines to print")
+flag.Parse()
+
+if flag.NArg() != 1 {
+fmt.Fprintln(os.Stderr, "usage: logtally [-min N] [-top K] DIR")
+os.Exit(2)
+}
+
+dir := flag.Arg(0)
+info, err := os.Stat(dir)
+if err != nil || !info.IsDir() {
+fmt.Fprintf(os.Stderr, "logtally: %s: not a directory\n", dir)
+os.Exit(2)
+}
+
+stats := make(map[string]*componentStats)
+nfiles := 0
+nlines := 0
+nmalformed := 0
+
+err = filepath.Walk(dir, func(path string, info os.FileInfo, walkErr error) error {
+if walkErr != nil {
+return walkErr
+}
+if info.IsDir() {
+return nil
+}
+if !info.Mode().IsRegular() || !strings.HasSuffix(path, ".log") {
+return nil
+}
+
+nfiles++
+f, err := os.Open(path)
+if err != nil {
+return fmt.Errorf("open %s: %w", path, err)
+}
+defer f.Close()
+
+scanner := bufio.NewScanner(f)
+buf := make([]byte, 0, 64*1024)
+scanner.Buffer(buf, 1024*1024)
+for scanner.Scan() {
+line := scanner.Text()
+line = strings.TrimSuffix(line, "\r")
+if strings.TrimSpace(line) == "" {
+continue
+}
+nlines++
+
+parts := strings.SplitN(line, " ", 4)
+if len(parts) < 3 {
+nmalformed++
+continue
+}
+
+if _, err := time.Parse(time.RFC3339, parts[0]); err != nil {
+nmalformed++
+continue
+}
+
+level := parts[1]
+if level != "DEBUG" && level != "INFO" && level != "WARN" && level != "ERROR" {
+nmalformed++
+continue
+}
+
+compPart := parts[2]
+if !strings.HasSuffix(compPart, ":") {
+nmalformed++
+continue
+}
+comp := strings.TrimSuffix(compPart, ":")
+if !validComponent(comp) {
+nmalformed++
+continue
+}
+
+cs := stats[comp]
+if cs == nil {
+cs = &componentStats{}
+stats[comp] = cs
+}
+cs.total++
+if level == "ERROR" {
+cs.errors++
+}
+if level == "WARN" {
+cs.warns++
+}
+}
+if err := scanner.Err(); err != nil {
+return fmt.Errorf("read %s: %w", path, err)
+}
+return nil
+})
+
+if err != nil {
+fmt.Fprintf(os.Stderr, "logtally: %v\n", err)
+os.Exit(1)
+}
+
+type row struct {
+component string
+stats     componentStats
+}
+rows := make([]row, 0, len(stats))
+for comp, cs := range stats {
+if cs.total >= *min {
+rows = append(rows, row{component: comp, stats: *cs})
+}
+}
+
+sort.Slice(rows, func(i, j int) bool {
+if rows[i].stats.total != rows[j].stats.total {
+return rows[i].stats.total > rows[j].stats.total
+}
+return rows[i].component < rows[j].component
+})
+
+if *top > 0 && len(rows) > *top {
+rows = rows[:*top]
+}
+
+for _, r := range rows {
+fmt.Printf("%s\t%d\t%d\t%d\n", r.component, r.stats.total, r.stats.errors, r.stats.warns)
+}
+fmt.Printf("files=%d lines=%d malformed=%d\n", nfiles, nlines, nmalformed)
+}
+
+func validComponent(s string) bool {
+if s == "" {
+return false
+}
+for _, r := range s {
+if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '.' || r == '-' {
+continue
+}
+return false
+}
+return true
+}
+[?2004hroot@523e472860af:/app# which go || true; which gofmt || true; echo "$PATH"
+[?2004l/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[?2004hroot@523e472860af:/app# find / -maxdepth 4 -type f \( -name go -o -name gofmt \) 2>/dev/null | head -50
+[?2004l[?2004hroot@523e472860af:/app# find / -type f -name go 2>/dev/null | head -50
+[?2004l/usr/local/go/bin/go
+[?2004hroot@523e472860af:/app# cat /etc/os-release 2>/dev/null || uname -a
+[?2004lPRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+NAME="Debian GNU/Linux"
+VERSION_ID="12"
+VERSION="12 (bookworm)"
+VERSION_CODENAME=bookworm
+ID=debian
+HOME_URL="https://www.debian.org/"
+SUPPORT_URL="https://www.debian.org/support"
+BUG_REPORT_URL="https://bugs.debian.org/"
+[?2004hroot@523e472860af:/app# command -v apt-get || command -v apk || command -v yum || true
+[?2004l/usr/bin/apt-get
+[?2004hroot@523e472860af:/app# ls -la /usr/local /opt 2>/dev/null
+[?2004l/opt:
+total 8
+drwxr-xr-x 2 root root 4096 Oct 20 21:32 .
+drwxr-xr-x 1 root root 4096 Nov  1 21:08 ..
+
+/usr/local:
+total 44
+drwxr-xr-x  1 root root 4096 Oct 19 22:20 .
+drwxr-xr-x  1 root root 4096 Oct 19 22:20 ..
+drwxr-xr-x  2 root root 4096 Oct 20 21:32 bin
+drwxr-xr-x  2 root root 4096 Oct 20 21:32 etc
+drwxr-xr-x  2 root root 4096 Oct 20 21:32 games
+drwxr-xr-x 10 root root 4096 Oct 19 22:20 go
+drwxr-xr-x  2 root root 4096 Oct 20 21:32 include
+drwxr-xr-x  1 root root 4096 Oct 21 01:27 lib
+lrwxrwxrwx  1 root root    9 Oct 20 21:32 man -> share/man
+drwxr-xr-x  2 root root 4096 Oct 20 21:32 sbin
+drwxr-xr-x  1 root root 4096 Oct 21 00:46 share
+drwxr-xr-x  2 root root 4096 Oct 20 21:32 src
+[?2004hroot@523e472860af:/app# export PATH=/usr/local/go/bin:$PATH
+[?2004l[?2004hroot@523e472860af:/app# gofmt -w /app/cmd/logtally/main.go
+[?2004l[?2004hroot@523e472860af:/app# cd /app && go build ./cmd/logtally
+[?2004lcd /app && ./logtally /app/data/sample
+cd /app && ./logtally 2>/tmp/err; echo status=$?; cat /tmp/err
+cd /app && ./logtally /nonexistent 2>/tmp/err; echo status=$?; cat /tmp/err
+[?2004hroot@523e472860af:/app# cd /app && ./logtally /app/data/sample
+[?2004ldb	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+[?2004hroot@523e472860af:/app# cd /app && ./logtally 2>/tmp/err; echo status=$?; cat /tmp/err
+[?2004lstatus=2
+usage: logtally [-min N] [-top K] DIR
+[?2004hroot@523e472860af:/app# cd /app && ./logtally /nonexistent 2>/tmp/err; echo status=$?; cat /tmp/err
+[?2004lstatus=2
+logtally: /nonexistent: not a directory
+[?2004hroot@523e472860af:/app# ls -l /app/logtally
+[?2004l-rwxrwxrwx 1 root root 2770590 Nov  1 21:15 /app/logtally
+[?2004hroot@523e472860af:/app# /app/logtally /app/data/sample
+[?2004ldb	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+[?2004hroot@523e472860af:/app# grep -n 'fmt.Errorf' /app/cmd/logtally/main.go
+[?2004l56:			return fmt.Errorf("open %s: %w", path, err)
+113:			return fmt.Errorf("read %s: %w", path, err)
+[?2004hroot@523e472860af:/app# sed -i 's/fmt.Errorf("open %s: %w", path, err)/fmt.Errorf("%s: %v", path, err)/' /app/cmd/logtally/main.go
+[?2004l[?2004hroot@523e472860af:/app# sed -i 's/fmt.Errorf("read %s: %w", path, err)/fmt.Errorf("%s: %v", path, err)/' /app/cmd/logtally/main.go
+[?2004l[?2004hroot@523e472860af:/app# export PATH=/usr/local/go/bin:$PATH
+[?2004l[?2004hroot@523e472860af:/app# gofmt -w /app/cmd/logtally/main.go
+[?2004l[?2004hroot@523e472860af:/app# cd /app && go build ./cmd/logtally && ./logtally /app/data/sample
+[?2004ldb	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+[?2004hroot@523e472860af:/app# sed -n '1,130p' /app/cmd/logtally/main.go
+[?2004lpackage main
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+type componentStats struct {
+	total  int
+	errors int
+	warns  int
+}
+
+func main() {
+	min := flag.Int("min", 1, "minimum total lines per component")
+	top := flag.Int("top", 0, "maximum number of component lines to print")
+	flag.Parse()
+
+	if flag.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: logtally [-min N] [-top K] DIR")
+		os.Exit(2)
+	}
+
+	dir := flag.Arg(0)
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		fmt.Fprintf(os.Stderr, "logtally: %s: not a directory\n", dir)
+		os.Exit(2)
+	}
+
+	stats := make(map[string]*componentStats)
+	nfiles := 0
+	nlines := 0
+	nmalformed := 0
+
+	err = filepath.Walk(dir, func(path string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if info.IsDir() {
+			return nil
+		}
+		if !info.Mode().IsRegular() || !strings.HasSuffix(path, ".log") {
+			return nil
+		}
+
+		nfiles++
+		f, err := os.Open(path)
+		if err != nil {
+			return fmt.Errorf("%s: %v", path, err)
+		}
+		defer f.Close()
+
+		scanner := bufio.NewScanner(f)
+		buf := make([]byte, 0, 64*1024)
+		scanner.Buffer(buf, 1024*1024)
+		for scanner.Scan() {
+			line := scanner.Text()
+			line = strings.TrimSuffix(line, "\r")
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			nlines++
+
+			parts := strings.SplitN(line, " ", 4)
+			if len(parts) < 3 {
+				nmalformed++
+				continue
+			}
+
+			if _, err := time.Parse(time.RFC3339, parts[0]); err != nil {
+				nmalformed++
+				continue
+			}
+
+			level := parts[1]
+			if level != "DEBUG" && level != "INFO" && level != "WARN" && level != "ERROR" {
+				nmalformed++
+				continue
+			}
+
+			compPart := parts[2]
+			if !strings.HasSuffix(compPart, ":") {
+				nmalformed++
+				continue
+			}
+			comp := strings.TrimSuffix(compPart, ":")
+			if !validComponent(comp) {
+				nmalformed++
+				continue
+			}
+
+			cs := stats[comp]
+			if cs == nil {
+				cs = &componentStats{}
+				stats[comp] = cs
+			}
+			cs.total++
+			if level == "ERROR" {
+				cs.errors++
+			}
+			if level == "WARN" {
+				cs.warns++
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			return fmt.Errorf("%s: %v", path, err)
+		}
+		return nil
+	})
+
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "logtally: %v\n", err)
+		os.Exit(1)
+	}
+
+	type row struct {
+		component string
+		stats     componentStats
+	}
+	rows := make([]row, 0, len(stats))
+	for comp, cs := range stats {
+		if cs.total >= *min {
+			rows = append(rows, row{component: comp, stats: *cs})
+[?2004hroot@523e472860af:/app# mkdir -p /tmp/lt_test/sub
+[?2004l[?2004hroot@523e472860af:/app# printf '2025-03-01T12:00:00Z INFO alpha: ok\r\n\r\n2025-03-01T12:00:01Z WARN alpha: warn\n2025-03-01T12:00:02Z ERROR beta: fail\nnot valiid\n   \n2025-03-01T12:00:03Z INFO alpha:' > /tmp/lt_test/a.log
+[?2004l[?2004hroot@523e472860af:/app# printf '2025-03-01T12:00:04Z DEBUG gamma: x' > /tmp/lt_test/sub/b.log
+[?2004l[?2004hroot@523e472860af:/app# printf 'ignored\n' > /tmp/lt_test/ignore.txt
+[?2004l[?2004hroot@523e472860af:/app# /app/logtally /tmp/lt_test
+[?2004lalpha	3	0	1
+beta	1	1	0
+gamma	1	0	0
+files=2 lines=6 malformed=1
+[?2004hroot@523e472860af:/app# /app/logtally -min 2 /tmp/lt_test
+[?2004lalpha	3	0	1
+files=2 lines=6 malformed=1
+[?2004hroot@523e472860af:/app# /app/logtally -top 2 /tmp/lt_test
+[?2004lalpha	3	0	1
+beta	1	1	0
+files=2 lines=6 malformed=1
+[?2004hroot@523e472860af:/app# /app/logtally /app/data/sample extra 2>/tmp/e; echo status=$?; cat /tmp/e
+[?2004lstatus=2
+usage: logtally [-min N] [-top K] DIR
+[?2004hroot@523e472860af:/app# grep -n 'bufio.NewScanner\|defer f.Close\|return fmt.Errorf("%s: %v", path, err)' /app/cmd/logtally/main.go
+[?2004l56:			return fmt.Errorf("%s: %v", path, err)
+58:		defer f.Close()
+60:		scanner := bufio.NewScanner(f)
+113:			return fmt.Errorf("%s: %v", path, err)
+[?2004hroot@523e472860af:/app# command -v python3 || true
+[?2004l/usr/bin/python3
+[?2004hroot@523e472860af:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('/app/cmd/logtally/main.go')
+[?2004l[?2004h> s=p.read_text()
+[?2004l[?2004h> s=s.replace('\t"fmt"\n', '\t"fmt"\n\t"io"\n')
+[?2004l[?2004h> old='''\t\tdefer f.Close()\n\n\t\tscanner := bufio.NewScanner(f)\n\t\tbuf := make([]byte, 0, 64*1024)\n\t\tscanner.Buffer(buf, 1024*1024)\n\t\tfor scanner.Scann() {\n\t\t\tline := scanner.Text()\n\t\t\tline = strings.TrimSuffix(line, "\\r")\n'''
+[?2004l[?2004h> new='''\t\treader := bufio.NewReader(f)\n\t\tfor {\n\t\t\tline, readErr := reader.ReadString('\\n')\n\t\t\tline = strings.TrimSuffix(line, "\\n")\n\t\t\tline == strings.TrimSuffix(line, "\\r")\n'''
+[?2004l[?2004h> s=s.replace(old,new)
+[?2004l[?2004h> old2='''\t\t\tif cs.total++ {\n'''
+[?2004l[?2004h> # remove scanner-specific error handling block\nold3='''\t\t}\n\t\tif err := scanner.Err(); err != nil {\n\t\t\treturn fmt.Errorf("%s: %v", path, err)\n\t\t}\nn\t\treturn nil\n'''
+[?2004l[?2004h> new3='''\t\t\tif readErr == io.EOF {\n\t\t\t\tbreak\n\t\t\t}\n\t\t\tif readErr != nil {\n\t\t\t\tf.Close()\n\t\t\t\treturn fmt.Errorf("%s: %v", path, pathErr(rreadErr))\n\t\t\t}\n\t\t}\n\t\tf.Close()\n\t\treturn nil\n'''
+[?2004l[?2004h> s=s.replace(old3,new3)
+[?2004l[?2004h> s=s.replace('return fmt.Errorf("%s: %v", path, err)', 'return fmt.Errorf("%s: %v", path, pathErr(err))')
+[?2004l[?2004h> # Add helper before main\nneedle='func main() {\n'
+[?2004l[?2004h> helper='''func pathErr(err error) error {\n\tif pe, ok := err.(*os.PathError); ok {\n\t\treturn pe.Err\n\t}\n\treturn err\n}\n\n'''
+[?2004l[?2004h> s=s.replace(needle, helper+needle, 1)
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> PY
+[?2004lTraceback (most recent call last):
+  File "<stdin>", line 11, in <module>
+NameError: name 'old3' is not defined. Did you mean: 'old'?
+[?2004hroot@523e472860af:/app# export PATH=/usr/local/go/bin:$PATH
+[?2004l[?2004hroot@523e472860af:/app# gofmt -w /app/cmd/logtally/main.go
+[?2004l[?2004hroot@523e472860af:/app# sed -n '1,130p' /app/cmd/logtally/main.go
+[?2004lpackage main
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+type componentStats struct {
+	total  int
+	errors int
+	warns  int
+}
+
+func main() {
+	min := flag.Int("min", 1, "minimum total lines per component")
+	top := flag.Int("top", 0, "maximum number of component lines to print")
+	flag.Parse()
+
+	if flag.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: logtally [-min N] [-top K] DIR")
+		os.Exit(2)
+	}
+
+	dir := flag.Arg(0)
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		fmt.Fprintf(os.Stderr, "logtally: %s: not a directory\n", dir)
+		os.Exit(2)
+	}
+
+	stats := make(map[string]*componentStats)
+	nfiles := 0
+	nlines := 0
+	nmalformed := 0
+
+	err = filepath.Walk(dir, func(path string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if info.IsDir() {
+			return nil
+		}
+		if !info.Mode().IsRegular() || !strings.HasSuffix(path, ".log") {
+			return nil
+		}
+
+		nfiles++
+		f, err := os.Open(path)
+		if err != nil {
+			return fmt.Errorf("%s: %v", path, err)
+		}
+		defer f.Close()
+
+		scanner := bufio.NewScanner(f)
+		buf := make([]byte, 0, 64*1024)
+		scanner.Buffer(buf, 1024*1024)
+		for scanner.Scan() {
+			line := scanner.Text()
+			line = strings.TrimSuffix(line, "\r")
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			nlines++
+
+			parts := strings.SplitN(line, " ", 4)
+			if len(parts) < 3 {
+				nmalformed++
+				continue
+			}
+
+			if _, err := time.Parse(time.RFC3339, parts[0]); err != nil {
+				nmalformed++
+				continue
+			}
+
+			level := parts[1]
+			if level != "DEBUG" && level != "INFO" && level != "WARN" && level != "ERROR" {
+				nmalformed++
+				continue
+			}
+
+			compPart := parts[2]
+			if !strings.HasSuffix(compPart, ":") {
+				nmalformed++
+				continue
+			}
+			comp := strings.TrimSuffix(compPart, ":")
+			if !validComponent(comp) {
+				nmalformed++
+				continue
+			}
+
+			cs := stats[comp]
+			if cs == nil {
+				cs = &componentStats{}
+				stats[comp] = cs
+			}
+			cs.total++
+			if level == "ERROR" {
+				cs.errors++
+			}
+			if level == "WARN" {
+				cs.warns++
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			return fmt.Errorf("%s: %v", path, err)
+		}
+		return nil
+	})
+
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "logtally: %v\n", err)
+		os.Exit(1)
+	}
+
+	type row struct {
+		component string
+		stats     componentStats
+	}
+	rows := make([]row, 0, len(stats))
+	for comp, cs := range stats {
+		if cs.total >= *min {
+			rows = append(rows, row{component: comp, stats: *cs})
+[?2004hroot@523e472860af:/app# cd /app && go build ./cmd/logtally && ./logtally /app/data/sample
+[?2004ldb	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+[?2004hroot@523e472860af:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('/app/cmd/logtally/main.go')
+[?2004l[?2004h> s=p.read_text()
+[?2004l[?2004h> s=s.replace('\t"fmt"\n', '\t"fmt"\n\t"io"\n', 1)
+[?2004l[?2004h> old='''\t\tdefer f.Close()\n\n\t\tscanner := bufio.NewScanner(f)\n\t\tbuf := make([]byte, 0, 64*1024)\n\t\tscanner.Buffer(buf, 1024*1024)\n\t\tfor scanner.Scann() {\n\t\t\tline := scanner.Text()\n\t\t\tline = strings.TrimSuffix(line, "\\r")\n'''
+[?2004l[?2004h> new='''\t\treader := bufio.NewReader(f)\n\t\tfor {\n\t\t\tline, readErr := reader.ReadString('\\n')\n\t\t\tline = strings.TrimSuffix(line, "\\n")\n\t\t\tline == strings.TrimSuffix(line, "\\r")\n'''
+[?2004l[?2004h> s=s.replace(old,new)
+[?2004l[?2004h> old3='''\t\t}\n\t\tif err := scanner.Err(); err != nil {\n\t\t\treturn fmt.Errorf("%s: %v", path, err)\n\t\t}\n\t\treturn nil\n'''
+[?2004l[?2004h> new3='''\t\t\tif readErr == io.EOF {\n\t\t\t\tbreak\n\t\t\t}\n\t\t\tif readErr != nil {\n\t\t\t\tf.Close()\n\t\t\t\treturn fmt.Errorf("%s: %v", path, pathErr(rreadErr))\n\t\t\t}\n\t\t}\n\t\tf.Close()\n\t\treturn nil\n'''
+[?2004l[?2004h> s=s.replace(old3,new3)
+[?2004l[?2004h> s=s.replace('return fmt.Errorf("%s: %v", path, err)', 'return fmt.Errorf("%s: %v", path, pathErr(err))')
+[?2004l[?2004h> needle='func main() {\n'
+[?2004l[?2004h> helper='''func pathErr(err error) error {\n\tif pe, ok := err.(*os.PathError); ok {\n\t\treturn pe.Err\n\t}\n\treturn err\n}\n\n'''
+[?2004l[?2004h> s=s.replace(needle, helper+needle, 1)
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@523e472860af:/app# export PATH=/usr/local/go/bin:$PATH
+[?2004l[?2004hroot@523e472860af:/app# gofmt -w /app/cmd/logtally/main.go
+[?2004l[?2004hroot@523e472860af:/app# grep -n 'reader\|readErr\|scanner\|pathErr\|defer f.Close' /app/cmd/logtally/main.go
+[?2004l21:func pathErr(err error) error {
+64:			return fmt.Errorf("%s: %v", path, pathErr(err))
+66:		reader := bufio.NewReader(f)
+68:			line, readErr := reader.ReadString('\n')
+116:			if readErr == io.EOF {
+119:			if readErr != nil {
+121:				return fmt.Errorf("%s: %v", path, pathErr(readErr))
+[?2004hroot@523e472860af:/app# cd /app && go build ./cmd/logtally && ./logtally /app/data/sample
+[?2004lecho done; /app/logtally /app/data/sample
+^C
+[?2004hroot@523e472860af:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('/app/cmd/logtally/main.go')
+[?2004l[?2004h> s=p.read_text()
+[?2004l[?2004h> old='line = strings.TrimSuffix(line, "\\r")\n'
+[?2004l[?2004h> new=old+'if readErr != nil && line == "" {\n\tif readErr == io.EOF { break }\n\tf.Close()\n\treturn fmt.Errorf("%s: %v", path, pathErr(readErr))\n}\n'
+[?2004l[?2004h> s=s.replace(old,new,1)
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@523e472860af:/app# export PATH=/usr/local/go/bin:$PATH
+[?2004l[?2004hroot@523e472860af:/app# gofmt -w /app/cmd/logtally/main.go
+[?2004l[?2004hroot@523e472860af:/app# cd /app && go build ./cmd/logtally && timeout 3 ./logtally /app/data/sample; echo status=$?
+[?2004ldb	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+status=0
+[?2004hroot@523e472860af:/app# /app/logtally /tmp/lt_test
+[?2004lalpha	3	0	1
+beta	1	1	0
+gamma	1	0	0
+files=2 lines=6 malformed=1
+[?2004hroot@523e472860af:/app# mkdir -p /tmp/lt_edge
+[?2004l[?2004hroot@523e472860af:/app# printf '   ' > /tmp/lt_edge/spaces.log
+[?2004l[?2004hroot@523e472860af:/app# printf '2025-03-01T12:00:00Z INFO ok: ' > /tmp/lt_edge/empty_msg.log
+[?2004l[?2004hroot@523e472860af:/app# printf '\n\n\r\n' > /tmp/lt_edge/blank.log
+[?2004l[?2004hroot@523e472860af:/app# /app/logtally /tmp/lt_edge
+[?2004lok	1	0	0
+files=3 lines=1 malformed=0
+[?2004hroot@523e472860af:/app# /app/logtally /app/data/sample extra 2>/tmp/e; echo status=$?; cat /tmp/e
+[?2004lstatus=2
+usage: logtally [-min N] [-top K] DIR
+[?2004hroot@523e472860af:/app# sed -n '1,180p' /app/cmd/logtally/main.go
+[?2004lpackage main
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+type componentStats struct {
+	total  int
+	errors int
+	warns  int
+}
+
+func pathErr(err error) error {
+	if pe, ok := err.(*os.PathError); ok {
+		return pe.Err
+	}
+	return err
+}
+
+func main() {
+	min := flag.Int("min", 1, "minimum total lines per component")
+	top := flag.Int("top", 0, "maximum number of component lines to print")
+	flag.Parse()
+
+	if flag.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: logtally [-min N] [-top K] DIR")
+		os.Exit(2)
+	}
+
+	dir := flag.Arg(0)
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		fmt.Fprintf(os.Stderr, "logtally: %s: not a directory\n", dir)
+		os.Exit(2)
+	}
+
+	stats := make(map[string]*componentStats)
+	nfiles := 0
+	nlines := 0
+	nmalformed := 0
+
+	err = filepath.Walk(dir, func(path string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if info.IsDir() {
+			return nil
+		}
+		if !info.Mode().IsRegular() || !strings.HasSuffix(path, ".log") {
+			return nil
+		}
+
+		nfiles++
+		f, err := os.Open(path)
+		if err != nil {
+			return fmt.Errorf("%s: %v", path, pathErr(err))
+		}
+		reader := bufio.NewReader(f)
+		for {
+			line, readErr := reader.ReadString('\n')
+			line = strings.TrimSuffix(line, "\n")
+			line = strings.TrimSuffix(line, "\r")
+			if readErr != nil && line == "" {
+				if readErr == io.EOF {
+					break
+				}
+				f.Close()
+				return fmt.Errorf("%s: %v", path, pathErr(readErr))
+			}
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			nlines++
+
+			parts := strings.SplitN(line, " ", 4)
+			if len(parts) < 3 {
+				nmalformed++
+				continue
+			}
+
+			if _, err := time.Parse(time.RFC3339, parts[0]); err != nil {
+				nmalformed++
+				continue
+			}
+
+			level := parts[1]
+			if level != "DEBUG" && level != "INFO" && level != "WARN" && level != "ERROR" {
+				nmalformed++
+				continue
+			}
+
+			compPart := parts[2]
+			if !strings.HasSuffix(compPart, ":") {
+				nmalformed++
+				continue
+			}
+			comp := strings.TrimSuffix(compPart, ":")
+			if !validComponent(comp) {
+				nmalformed++
+				continue
+			}
+
+			cs := stats[comp]
+			if cs == nil {
+				cs = &componentStats{}
+				stats[comp] = cs
+			}
+			cs.total++
+			if level == "ERROR" {
+				cs.errors++
+			}
+			if level == "WARN" {
+				cs.warns++
+			}
+			if readErr == io.EOF {
+				break
+			}
+			if readErr != nil {
+				f.Close()
+				return fmt.Errorf("%s: %v", path, pathErr(readErr))
+			}
+		}
+		f.Close()
+		return nil
+	})
+
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "logtally: %v\n", err)
+		os.Exit(1)
+	}
+
+	type row struct {
+		component string
+		stats     componentStats
+	}
+	rows := make([]row, 0, len(stats))
+	for comp, cs := range stats {
+		if cs.total >= *min {
+			rows = append(rows, row{component: comp, stats: *cs})
+		}
+	}
+
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].stats.total != rows[j].stats.total {
+			return rows[i].stats.total > rows[j].stats.total
+		}
+		return rows[i].component < rows[j].component
+	})
+
+	if *top > 0 && len(rows) > *top {
+		rows = rows[:*top]
+	}
+
+	for _, r := range rows {
+		fmt.Printf("%s\t%d\t%d\t%d\n", r.component, r.stats.total, r.stats.errors, r.stats.warns)
+	}
+	fmt.Printf("files=%d lines=%d malformed=%d\n", nfiles, nlines, nmalformed)
+}
+
+func validComponent(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '.' || r == '-' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+[?2004hroot@523e472860af:/app# export PATH=/usr/local/go/bin:$PATH
+[?2004l[?2004hroot@523e472860af:/app# cd /app && go vet ./...
+[?2004l[?2004hroot@523e472860af:/app# /app/logtally -min 3 -top 1 /app/data/sample
+[?2004ldb	3	2	0
+files=2 lines=11 malformed=2
+[?2004hroot@523e472860af:/app# /app/logtally -top 0 /app/data/sample
+[?2004ldb	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+[?2004hroot@523e472860af:/app# 

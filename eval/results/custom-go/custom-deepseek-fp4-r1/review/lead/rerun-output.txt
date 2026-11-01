@@ -1,0 +1,38 @@
+--- where not v (null row 1 should stay if not null is true)
+id,v
+3,false
+exit=0
+--- derive n = not v
+id,v,n
+1,,false
+2,true,false
+3,false,true
+exit=0
+--- drop v, v
+rowql: syntax error
+exit=1
+--- lone bool min
+id,m
+1,
+2,true
+3,false
+exit=0
+--- sort reversed 25000 rows: 1.44329 s
+--- sort reversed 50000 rows: 5.83107 s
+--- sort reversed 100000 rows: 23.3378 s
+
+0
+0
+--- dagrun scaling, lead's wide_test.go
+    wide_test.go:22: wide n=10000: 145.436947ms
+    wide_test.go:22: wide n=20000: 565.587176ms
+    wide_test.go:22: wide n=40000: 2.327475656s
+ok  	dagrun	3.045s
+0
+break_test_dagrun.go
+code
+dagrun.sh
+replay.py
+rerun.sh
+rowql.sh
+wide_test.go

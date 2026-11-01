@@ -1,0 +1,24 @@
+{
+    "task": {
+        "path": "/home/agent/eval/custom-tasks-run/go/logtally-cli"
+    },
+    "trial_name": "logtally-cli__7ZXmvoM",
+    "trials_dir": "/home/agent/eval/runs/tb/custom-deepseek-fp4-r1/logtally-cli",
+    "agent_timeout_multiplier": 2.0,
+    "agent": {
+        "name": "terminus-2",
+        "model_name": "openai/deepseek-flash-mac",
+        "kwargs": {
+            "api_base": "http://192.168.0.169:8080/v1",
+            "temperature": 1.0,
+            "model_info": {
+                "max_input_tokens": 131072,
+                "max_output_tokens": 16384,
+                "input_cost_per_token": 0,
+                "output_cost_per_token": 0
+            },
+            "record_terminal_session": false
+        }
+    },
+    "job_id": "e8a8887c-fc61-4e84-8675-61eed60b69d1"
+}

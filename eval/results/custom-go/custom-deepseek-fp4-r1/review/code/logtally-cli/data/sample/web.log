@@ -1,0 +1,8 @@
+2025-03-01T12:00:00Z INFO http: GET /index 200
+2025-03-01T12:00:01Z WARN http: slow request 1200ms
+2025-03-01T12:00:02Z ERROR db: connection reset
+2025-03-01T12:00:03Z INFO http: GET /about 200
+
+2025-03-01T12:00:04Z DEBUG cache.l1: miss key=42
+not a log line at all
+2025-03-01T12:00:05Z INFO db: reconnected

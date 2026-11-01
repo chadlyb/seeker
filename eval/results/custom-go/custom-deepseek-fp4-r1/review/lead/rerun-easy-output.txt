@@ -1,0 +1,6 @@
+--- real dir
+files=2 lines=11 malformed=2
+exit=0
+--- symlink to dir
+files=0 lines=0 malformed=0
+exit=0
