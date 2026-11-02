@@ -132,6 +132,78 @@ Single-token decoding repeats exactly, so this isn't noise between runs. The cau
 
 **Limits:** this leaves out the runtime's activation fake-quantization, its compiled graphs and its per-layer syncs. The slab is small and random weights aren't real ones, though the math shouldn't depend on their values. FP4's speed gain in a real run would come mainly from its records being about 5.6% smaller, and that isn't measured.
 
+## Where compute goes
+
+Measured on 2026-11-01 with [profile_compute.py](smoke/profile_compute.py), on the final FP4 build at a 90 GiB cache, with every expert in memory. It replays 20 tokens from the same state. Logs: `smoke/logs/profile-compute-*.log`, [sweep-compute.log](smoke/logs/sweep-compute.log).
+
+A token takes 63.2 ms, and 63.8 ms after a 32K prompt, so context barely matters. About 55 ms is spent waiting in 48 host syncs (40 for routing, 8 for the indexer). About 8.5 ms is Python building graphs.
+
+Evaluating after each model part gives identical logits but takes 132 ms, because each eval costs about 130 us even for a trivial job. So the gross figures below overstate parts with many evals. The net column subtracts 130 us per eval, and it's an estimate.
+
+| Part | Evals per token | Gross eval ms | Net ms, estimate |
+|---|---:|---:|---:|
+| hc mixes, including Sinkhorn | 80 | 29.2 | 19 |
+| Attention core | 40 | 18.3 | 13 |
+| Routed experts | 40 | 15.4 | 10 |
+| Attention projections | 40 | 14.2 | 9 |
+| Router and shared expert | 40 | 12.8 | 8 |
+| hc post | 80 | 11.4 | 1 |
+| hc pre | 80 | 10.5 | 0 |
+| Attention ring | 40 | 5.4 | 0 |
+| Head | 1 | 1.4 | 1 |
+| Engram | 3 | 1.1 | 1 |
+
+MLX buffer settings matter little. `MLX_MAX_OPS_PER_BUFFER=20` gives 62.2 ms and `1000` gives 69.2 ms. `MLX_MAX_MB_PER_BUFFER=4096` and `MLX_METAL_FAST_SYNCH=1` change nothing measurable.
+
+### The one-kernel Sinkhorn
+
+Each hc mix runs 20 Sinkhorn iterations on a 4x4 matrix, twice per layer. Done op by op, this is many small GPU jobs. [hc_kernel.py](smoke/hc_kernel.py) runs all of it as one Metal kernel. The server turns it on by default. Set `DEEPINFER_HC_KERNEL=` to turn it off.
+
+| Measure | Op by op | One kernel |
+|---|---:|---:|
+| Compute, all in memory | 63.2 ms | 55.3 ms |
+| Real decode, two fresh runs each | 9.87, 9.88 tok/s | 10.97, 10.84 tok/s |
+| Short prompts: NLL, agreement | 0.2418, 97.55% | 0.2390, 97.48% |
+
+The results aren't bit-identical. They differ by up to about 45 units in the last place on random inputs ([sinkhorn_parity.py](smoke/sinkhorn_parity.py)). So we measured how far long-prompt scores move under about one ULP of random noise:
+
+| Build | Long-prompt NLL, four draws | Mean | Mean agreement |
+|---|---|---:|---:|
+| Op by op: unperturbed, then 3 noise seeds | 0.3316, 0.3230, 0.3438, 0.3422 | 0.3352 | 96.61% |
+| One kernel: unperturbed, then 3 noise seeds | 0.3481, 0.3393, 0.3448, 0.3350 | 0.3418 | 96.48% |
+
+The gap in means is 0.0066, with a standard error of about 0.0055 from the spread of four draws. So the kernel is within this test's noise, but the test can't rule out a small real cost. Short prompts show none: 0.0000 ± 0.0039 per case. We adopted it because the speed gain is measured and the quality difference isn't.
+
+**This also resets how to read long-prompt scores.** One ULP of noise moves the 9-case NLL by about ±0.01. Earlier small differences, such as restoring the exact Engram and head (+0.012), sit inside that range.
+
+Limits: the kernel hasn't run a coding benchmark, and the server test was a short check on a cold cache. The net-ms column and the idea that small jobs cause the cost are estimates. The kernel saved 8 ms, not the 15 ms or so the net figure suggested.
+
+## Cache policies
+
+[trace_routes.py](smoke/trace_routes.py) replays real agent sessions through the model and records routing. [simulate_cache.py](smoke/simulate_cache.py) replays that trace through eviction policies, at 4,893 slots (90 GiB). Sessions: `tagrle-codec` and `dagrun`, 26,000 decoded tokens in all. Raw: [simulate-cache.log](smoke/logs/simulate-cache.log), `smoke/logs/traces/`.
+
+| Policy | Decode misses per token | Prefill misses, thousands |
+|---|---:|---:|
+| LRU with speculative reads (today) | 15.0, 16.0 | 51, 133 |
+| Segmented LRU, 20% probation, with speculative reads | 14.2, 15.0 | 41, 102 |
+| LRU, no speculation | 18.9, 20.4 | 51, 133 |
+| Segmented LRU, 20% probation, no speculation | 17.8, 18.7 | 41, 102 |
+| LRU-2, no speculation | 19.7, 20.7 | 39, 98 |
+| Decayed count, half-life 2,000 accesses | 18.7, 20.1 | 49, 129 |
+| Decayed count, half-life 20,000 accesses | 18.2, 18.7 | 40, 100 |
+| Decayed count, half-life 200,000 accesses | 27.1, 26.8 | 37, 88 |
+| Perfect foresight, no speculation | 7.7, 8.3 | 29, 70 |
+
+- **The simulator is close on demand misses.** Simulated LRU totals are within 5.7% and 0.3% of the real store's. It's less close on speculation, at about 10 reads per token against about 18 in the real store, and it has no timing. So treat the speculation benefit as approximate.
+- **Eviction policy is a small win.** Segmented LRU saves about 1 miss per token, or about 2 ms at about 1.8 ms per miss. It also cuts prefill misses by about a fifth.
+- **Recency matters.** Long-memory counts are much worse.
+- **Prediction has more room.** Perfect foresight halves misses, worth about 14 ms. No real policy reaches that.
+- **Cache size has more effect than policy.** At 3,479 slots (64 GiB), LRU misses rise to 25.6 and 26.4.
+
+## Ideas not yet tested
+
+[docs/speed-brainstorm-fable.md](docs/speed-brainstorm-fable.md) is an independent analysis of this profile. It ran nothing, so its figures are estimates. It argues that speculative decoding lost because of how the runtime handles small batches.
+
 ## What this doesn't show
 
 - **One prompt, greedy decoding, short runs.** A real agent session has a different and larger set of experts over time.

@@ -18,6 +18,8 @@ The 90 GiB cache suits the current build, and peaked at about 102 GiB of MLX mem
 pkill -f dsserve.py
 ```
 
+`run-server.sh` turns on the one-kernel hc Sinkhorn, which decodes about 11% faster ([results](../PERFORMANCE.md#the-one-kernel-sinkhorn)). To turn it off, start the server with `DEEPINFER_HC_KERNEL=` set to empty.
+
 To reach it from the PC, open a tunnel:
 
 ```bash
