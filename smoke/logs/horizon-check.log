@@ -1,0 +1,10 @@
+{"horizon": 1, "k": 3, "recall_all": 0.421, "misses_per_token": 20.23, "caught_per_token": 5.54, "miss_recall": 0.274, "wasted_per_token": 5.11}
+{"horizon": 1, "k": 6, "recall_all": 0.662, "misses_per_token": 20.23, "caught_per_token": 10.26, "miss_recall": 0.507, "wasted_per_token": 22.81}
+{"horizon": 2, "k": 3, "recall_all": 0.38, "misses_per_token": 19.46, "caught_per_token": 4.86, "miss_recall": 0.25, "wasted_per_token": 8.05}
+{"horizon": 2, "k": 6, "recall_all": 0.576, "misses_per_token": 19.46, "caught_per_token": 8.29, "miss_recall": 0.426, "wasted_per_token": 31.21}
+{"horizon": 3, "k": 3, "recall_all": 0.341, "misses_per_token": 18.85, "caught_per_token": 4.35, "miss_recall": 0.231, "wasted_per_token": 11.56}
+{"horizon": 3, "k": 6, "recall_all": 0.508, "misses_per_token": 18.85, "caught_per_token": 7.05, "miss_recall": 0.374, "wasted_per_token": 38.78}
+{"horizon": 5, "k": 3, "recall_all": 0.281, "misses_per_token": 17.7, "caught_per_token": 3.61, "miss_recall": 0.204, "wasted_per_token": 17.23}
+{"horizon": 5, "k": 6, "recall_all": 0.411, "misses_per_token": 17.7, "caught_per_token": 5.54, "miss_recall": 0.313, "wasted_per_token": 50.79}
+{"horizon": 8, "k": 3, "recall_all": 0.229, "misses_per_token": 16.18, "caught_per_token": 2.95, "miss_recall": 0.182, "wasted_per_token": 22.76}
+{"horizon": 8, "k": 6, "recall_all": 0.331, "misses_per_token": 16.18, "caught_per_token": 4.35, "miss_recall": 0.269, "wasted_per_token": 59.91}

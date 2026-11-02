@@ -1,0 +1,34 @@
+--- FAIL: TestKeepDrop (0.00s)
+    --- FAIL: TestKeepDrop/keep-dup-is-syntax-regardless-of-earlier-stages (0.00s)
+        break_test.go:80: query "from nosuch | keep a, a"
+              got  "ERR:table" (err=rowql: unknown table: "nosuch")
+              want "ERR:syntax"
+        break_test.go:80: query "from t | keep nope | keep a, a"
+              got  "ERR:col" (err=rowql: unknown column: "nope")
+              want "ERR:syntax"
+        break_test.go:80: query "from t | where nope | keep a, a"
+              got  "ERR:col" (err=rowql: unknown column: "nope")
+              want "ERR:syntax"
+        break_test.go:80: query "from t | where 1 | keep a, a"
+              got  "ERR:type" (err=rowql: type error)
+              want "ERR:syntax"
+        break_test.go:80: query "from nosuch | keep s | keep a, a | take 1"
+              got  "ERR:table" (err=rowql: unknown table: "nosuch")
+              want "ERR:syntax"
+--- FAIL: TestIntArgs (0.00s)
+    --- FAIL: TestIntArgs/int-overflow-is-grammatical (0.00s)
+        break_test.go:80: query "from t | take 99999999999999999999 | keep a"
+              got  "ERR:syntax" (err=rowql: syntax error: invalid integer)
+              want "1;2;3"
+        break_test.go:80: query "from t | skip 99999999999999999999 | keep a"
+              got  "ERR:syntax" (err=rowql: syntax error: invalid integer)
+              want ""
+--- FAIL: TestDeterministicError (0.01s)
+    break_test.go:291: error text varies across identical runs: map[rowql: unknown column: "zz1":382 rowql: unknown column: "zz2":61 rowql: unknown column: "zz3":57]
+--- FAIL: TestGroupKeyCollision (0.00s)
+    break_test.go:306: distinct groups merged: [["x\x00s:y" "z" "2"]]
+--- FAIL: TestNilTablePointer (0.00s)
+    break_test.go:325: panic on nil *Table entry: runtime error: invalid memory address or nil pointer dereference
+FAIL
+FAIL	rowql	0.048s
+FAIL

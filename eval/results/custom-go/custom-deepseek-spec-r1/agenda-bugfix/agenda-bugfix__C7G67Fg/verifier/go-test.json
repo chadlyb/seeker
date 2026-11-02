@@ -1,0 +1,72 @@
+{"Time":"2026-11-02T06:41:00.638564954Z","Action":"start","Package":"scheduler/agenda"}
+{"Time":"2026-11-02T06:41:00.643742742Z","Action":"run","Package":"scheduler/agenda","Test":"TestMergeBasic"}
+{"Time":"2026-11-02T06:41:00.643772243Z","Action":"output","Package":"scheduler/agenda","Test":"TestMergeBasic","Output":"=== RUN   TestMergeBasic\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.643831547Z","Action":"output","Package":"scheduler/agenda","Test":"TestMergeBasic","Output":"--- PASS: TestMergeBasic (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.643858729Z","Action":"pass","Package":"scheduler/agenda","Test":"TestMergeBasic","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.643863455Z","Action":"run","Package":"scheduler/agenda","Test":"TestMergeDropsEmptyAndNegative"}
+{"Time":"2026-11-02T06:41:00.643864599Z","Action":"output","Package":"scheduler/agenda","Test":"TestMergeDropsEmptyAndNegative","Output":"=== RUN   TestMergeDropsEmptyAndNegative\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.643910675Z","Action":"output","Package":"scheduler/agenda","Test":"TestMergeDropsEmptyAndNegative","Output":"--- PASS: TestMergeDropsEmptyAndNegative (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.643930861Z","Action":"pass","Package":"scheduler/agenda","Test":"TestMergeDropsEmptyAndNegative","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.64395086Z","Action":"run","Package":"scheduler/agenda","Test":"TestMergeContainedThenOverlapping"}
+{"Time":"2026-11-02T06:41:00.643952648Z","Action":"output","Package":"scheduler/agenda","Test":"TestMergeContainedThenOverlapping","Output":"=== RUN   TestMergeContainedThenOverlapping\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.64400326Z","Action":"output","Package":"scheduler/agenda","Test":"TestMergeContainedThenOverlapping","Output":"--- PASS: TestMergeContainedThenOverlapping (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644022742Z","Action":"pass","Package":"scheduler/agenda","Test":"TestMergeContainedThenOverlapping","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644024722Z","Action":"run","Package":"scheduler/agenda","Test":"TestMergeDoesNotModifyInput"}
+{"Time":"2026-11-02T06:41:00.644025828Z","Action":"output","Package":"scheduler/agenda","Test":"TestMergeDoesNotModifyInput","Output":"=== RUN   TestMergeDoesNotModifyInput\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644071711Z","Action":"output","Package":"scheduler/agenda","Test":"TestMergeDoesNotModifyInput","Output":"--- PASS: TestMergeDoesNotModifyInput (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644091857Z","Action":"pass","Package":"scheduler/agenda","Test":"TestMergeDoesNotModifyInput","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644093775Z","Action":"run","Package":"scheduler/agenda","Test":"TestMergeResultIsDisjointAndSorted"}
+{"Time":"2026-11-02T06:41:00.644107226Z","Action":"output","Package":"scheduler/agenda","Test":"TestMergeResultIsDisjointAndSorted","Output":"=== RUN   TestMergeResultIsDisjointAndSorted\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644159309Z","Action":"output","Package":"scheduler/agenda","Test":"TestMergeResultIsDisjointAndSorted","Output":"--- PASS: TestMergeResultIsDisjointAndSorted (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.64417143Z","Action":"pass","Package":"scheduler/agenda","Test":"TestMergeResultIsDisjointAndSorted","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644174365Z","Action":"run","Package":"scheduler/agenda","Test":"TestFreeBasic"}
+{"Time":"2026-11-02T06:41:00.644175667Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeBasic","Output":"=== RUN   TestFreeBasic\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644221749Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeBasic","Output":"--- PASS: TestFreeBasic (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644226906Z","Action":"pass","Package":"scheduler/agenda","Test":"TestFreeBasic","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644246334Z","Action":"run","Package":"scheduler/agenda","Test":"TestFreeBusyAtDayStart"}
+{"Time":"2026-11-02T06:41:00.644252162Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeBusyAtDayStart","Output":"=== RUN   TestFreeBusyAtDayStart\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644296516Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeBusyAtDayStart","Output":"--- PASS: TestFreeBusyAtDayStart (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.64430596Z","Action":"pass","Package":"scheduler/agenda","Test":"TestFreeBusyAtDayStart","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644308236Z","Action":"run","Package":"scheduler/agenda","Test":"TestFreeBusyOutsideDay"}
+{"Time":"2026-11-02T06:41:00.644309449Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeBusyOutsideDay","Output":"=== RUN   TestFreeBusyOutsideDay\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644366805Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeBusyOutsideDay","Output":"--- PASS: TestFreeBusyOutsideDay (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644370336Z","Action":"pass","Package":"scheduler/agenda","Test":"TestFreeBusyOutsideDay","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644372131Z","Action":"run","Package":"scheduler/agenda","Test":"TestFreeDegenerateDay"}
+{"Time":"2026-11-02T06:41:00.644378171Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeDegenerateDay","Output":"=== RUN   TestFreeDegenerateDay\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644416415Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeDegenerateDay","Output":"--- PASS: TestFreeDegenerateDay (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644435265Z","Action":"pass","Package":"scheduler/agenda","Test":"TestFreeDegenerateDay","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644437429Z","Action":"run","Package":"scheduler/agenda","Test":"TestFreeWithContainedSpans"}
+{"Time":"2026-11-02T06:41:00.644438572Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeWithContainedSpans","Output":"=== RUN   TestFreeWithContainedSpans\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644478355Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeWithContainedSpans","Output":"--- PASS: TestFreeWithContainedSpans (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644499145Z","Action":"pass","Package":"scheduler/agenda","Test":"TestFreeWithContainedSpans","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644501548Z","Action":"run","Package":"scheduler/agenda","Test":"TestFreeIgnoresEmptySpans"}
+{"Time":"2026-11-02T06:41:00.644502695Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeIgnoresEmptySpans","Output":"=== RUN   TestFreeIgnoresEmptySpans\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644546517Z","Action":"output","Package":"scheduler/agenda","Test":"TestFreeIgnoresEmptySpans","Output":"--- PASS: TestFreeIgnoresEmptySpans (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644563591Z","Action":"pass","Package":"scheduler/agenda","Test":"TestFreeIgnoresEmptySpans","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644566091Z","Action":"run","Package":"scheduler/agenda","Test":"TestTotalBusy"}
+{"Time":"2026-11-02T06:41:00.644567598Z","Action":"output","Package":"scheduler/agenda","Test":"TestTotalBusy","Output":"=== RUN   TestTotalBusy\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.64461275Z","Action":"output","Package":"scheduler/agenda","Test":"TestTotalBusy","Output":"--- PASS: TestTotalBusy (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644616443Z","Action":"pass","Package":"scheduler/agenda","Test":"TestTotalBusy","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644620117Z","Action":"run","Package":"scheduler/agenda","Test":"TestSpanLen"}
+{"Time":"2026-11-02T06:41:00.644621241Z","Action":"output","Package":"scheduler/agenda","Test":"TestSpanLen","Output":"=== RUN   TestSpanLen\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644654182Z","Action":"output","Package":"scheduler/agenda","Test":"TestSpanLen","Output":"--- PASS: TestSpanLen (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644676312Z","Action":"pass","Package":"scheduler/agenda","Test":"TestSpanLen","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644692864Z","Action":"run","Package":"scheduler/agenda","Test":"TestParseSpanValid"}
+{"Time":"2026-11-02T06:41:00.644694651Z","Action":"output","Package":"scheduler/agenda","Test":"TestParseSpanValid","Output":"=== RUN   TestParseSpanValid\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644752023Z","Action":"output","Package":"scheduler/agenda","Test":"TestParseSpanValid","Output":"--- PASS: TestParseSpanValid (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644773049Z","Action":"pass","Package":"scheduler/agenda","Test":"TestParseSpanValid","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644788842Z","Action":"run","Package":"scheduler/agenda","Test":"TestParseSpanInvalid"}
+{"Time":"2026-11-02T06:41:00.644790189Z","Action":"output","Package":"scheduler/agenda","Test":"TestParseSpanInvalid","Output":"=== RUN   TestParseSpanInvalid\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644849759Z","Action":"output","Package":"scheduler/agenda","Test":"TestParseSpanInvalid","Output":"--- PASS: TestParseSpanInvalid (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644868253Z","Action":"pass","Package":"scheduler/agenda","Test":"TestParseSpanInvalid","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.644907046Z","Action":"run","Package":"scheduler/agenda","Test":"TestFormatSpan"}
+{"Time":"2026-11-02T06:41:00.64490842Z","Action":"output","Package":"scheduler/agenda","Test":"TestFormatSpan","Output":"=== RUN   TestFormatSpan\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.644985738Z","Action":"output","Package":"scheduler/agenda","Test":"TestFormatSpan","Output":"--- PASS: TestFormatSpan (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.645004651Z","Action":"pass","Package":"scheduler/agenda","Test":"TestFormatSpan","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.645024102Z","Action":"run","Package":"scheduler/agenda","Test":"TestParseFormatRoundTrip"}
+{"Time":"2026-11-02T06:41:00.645025551Z","Action":"output","Package":"scheduler/agenda","Test":"TestParseFormatRoundTrip","Output":"=== RUN   TestParseFormatRoundTrip\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.645074736Z","Action":"output","Package":"scheduler/agenda","Test":"TestParseFormatRoundTrip","Output":"--- PASS: TestParseFormatRoundTrip (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:00.645113235Z","Action":"pass","Package":"scheduler/agenda","Test":"TestParseFormatRoundTrip","Elapsed":0}
+{"Time":"2026-11-02T06:41:00.645116428Z","Action":"output","Package":"scheduler/agenda","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-02T06:41:01.648904224Z","Action":"output","Package":"scheduler/agenda","Output":"ok  \tscheduler/agenda\t1.010s\n"}
+{"Time":"2026-11-02T06:41:01.649791334Z","Action":"pass","Package":"scheduler/agenda","Elapsed":1.011}

@@ -1,0 +1,10 @@
+{"event": "setup", "patches": {"async_experts": true}, "hc_kernel": true, "mlx": "0.32.2", "prompt_tokens": 8000, "replay": 20, "cache_gb": 90.0, "n_layers": 40, "dim": 5120, "hc_mult": 4, "n_heads": 64, "head_dim": 512, "window": 128, "index_topk": 512, "kv_source": [2, 8, 14, 20], "index_source": [2, 8, 14, 20, 24, 28, 32, 36], "ratios": [0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0]}
+{"event": "prefill", "tokens": 8019, "s": 40.0}
+{"event": "sync_cost", "idle_eval_us": 0.1, "small_job_us": 131.0}
+{"event": "logits_sha", "round": 0, "sha": "a3ddaae92e4fc7d5"}
+{"event": "native", "round": 0, "ms_token": 51.0, "ms_median": 51.1, "sync_wait_ms": 38.5, "host_ms": 12.5, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 33.71, "mx.eval": 4.77}}
+{"event": "logits_sha", "round": 1, "sha": "a3ddaae92e4fc7d5"}
+{"event": "native", "round": 1, "ms_token": 51.1, "ms_median": 51.2, "sync_wait_ms": 39.0, "host_ms": 12.1, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 34.1, "mx.eval": 4.86}}
+{"event": "logits_sha", "round": 2, "sha": "a3ddaae92e4fc7d5"}
+{"event": "native", "round": 2, "ms_token": 51.1, "ms_median": 51.1, "sync_wait_ms": 38.9, "host_ms": 12.2, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 34.08, "mx.eval": 4.86}}
+{"event": "end", "mlx_peak_GiB": 102.0}

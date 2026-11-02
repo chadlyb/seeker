@@ -2,12 +2,19 @@
 
 Converter-specific items are in [converter/TODO.md](converter/TODO.md). Server limits are in [server/README.md](server/README.md).
 
+## Target
+
+Reach 20–25 tok/s in real decode, with reads still real and no loss of quality. Real agent sessions now decode at about 15 tok/s with speculative decoding and the speed patches ([results](PERFORMANCE.md#speed-patches)).
+
 ## Imminent
 
-- Test the speed ideas in [docs/speed-brainstorm-fable.md](docs/speed-brainstorm-fable.md): settings first (`DEEPINFER_IO_SPLIT=2`, `--spec-k 6`, `MLX_MAX_OPS_PER_BUFFER=10`), then `async_eval` and fewer indexer syncs, then small-batch handling for speculative decoding. All its figures are estimates.
+- Decide the server defaults. Only the one-kernel Sinkhorn is on by default. DSpark and the three speed patches passed a five-task Go run and a quality check, but are still set by environment variables ([review](eval/results/custom-go/custom-deepseek-spec-r1/REVIEW.md)).
+- Raise the server's default `max_tokens` from 4096, or document it. Terminus-2 sends none, and each response that hits the limit is thrown away. One Go run lost 68 decode minutes this way.
+- Repeat the `DEEPINFER_SPEC_BATCH=1` test with more runs. One clean pair showed about 4% ([results](PERFORMANCE.md#expert-guesses-little-room-left)).
 - Try segmented LRU in the real store: about 1 fewer decode miss per token, and about a fifth fewer prefill misses in simulation ([results](PERFORMANCE.md#cache-policies)).
-- Test a better next-layer predictor offline, using `smoke/logs/traces/`. Perfect foresight would halve misses.
-- Run a coding benchmark with the one-kernel Sinkhorn on. It's on by default in the server, and hasn't run a long session ([results](PERFORMANCE.md#the-one-kernel-sinkhorn)).
+- Fix DSpark's partial-accept re-feed.
+- Find out why sampled speculative runs don't repeat with the same seed.
+- Find out why the indexer patch alone changes the logits, while the indexer and `async_eval` patches together don't.
 - Test a cheaper reviewer in the agent team: a fresh Qwen session, and DeepSeek with tools ([report](eval/results/custom-go/team-qwen-deepseek-r1/REPORT.md)).
 - Add the Go results, team test and speed work to [PAPER.md](PAPER.md), and republish if the user wants it.
 - Find out why the FP4 build writes so much less text per step. Compare both builds on one fixed agent prompt, and check which is closer to the hosted model's habits.

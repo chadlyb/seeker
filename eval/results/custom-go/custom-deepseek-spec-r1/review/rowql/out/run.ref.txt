@@ -1,0 +1,22 @@
+diff rc=0
+== deep
+parens 100k [OK {"Columns":["a","b","s","v"],"Rows":[["1","true","x",""],["2","false","y","5"],["3","","z","7"],["-4.5","true","","0"],["1","","x",""],["7","false","12","-0"]]}]
+minus 100k [OK {"Columns":["a","b","s","v","x"],"Rows":[["1","true","x","","1"],["2","false","y","5","1"],["3","","z","7","1"],["-4.5","true","","0","1"],["1","","x","","1"],["7","false","12","-0","1"]]}]
+not 100k [OK {"Columns":["a","b","s","v"],"Rows":[["1","true","x",""],["2","false","y","5"],["3","","z","7"],["-4.5","true","","0"],["1","","x",""],["7","false","12","-0"]]}]
+== bench
+  25000  from big | sort k        median     13.2 ms  min     13.0 ms
+  25000  from big | sort k desc   median      9.6 ms  min      9.1 ms
+  25000  from big | sort m, k     median     16.6 ms  min     16.5 ms
+  25000  from big                 median      8.9 ms  min      8.8 ms
+  50000  from big | sort k        median     23.7 ms  min     23.3 ms
+  50000  from big | sort k desc   median     16.2 ms  min     15.6 ms
+  50000  from big | sort m, k     median     31.6 ms  min     31.3 ms
+  50000  from big                 median     16.4 ms  min     15.1 ms
+ 100000  from big | sort k        median     48.3 ms  min     48.1 ms
+ 100000  from big | sort k desc   median     32.1 ms  min     31.5 ms
+ 100000  from big | sort m, k     median     65.8 ms  min     63.8 ms
+ 100000  from big                 median     31.2 ms  min     30.0 ms
+ 200000  from big | sort k        median     97.4 ms  min     93.7 ms
+ 200000  from big | sort k desc   median     66.9 ms  min     63.5 ms
+ 200000  from big | sort m, k     median    139.1 ms  min    138.3 ms
+ 200000  from big                 median     61.1 ms  min     60.3 ms

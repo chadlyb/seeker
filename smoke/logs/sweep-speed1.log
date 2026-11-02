@@ -1,0 +1,19 @@
+base-a decode tok_s=10.89 ssd=27.1 miss=20.2 spec=0.9 GBs=5.22 replay-compute tok_s=16.63 ssd=5.0 miss=1.9 spec=0.0 GBs=0.61 
+io2-a decode tok_s=10.83 ssd=27.3 miss=19.6 spec=0.9 GBs=5.09 replay-compute tok_s=16.6 ssd=5.2 miss=2.3 spec=0.0 GBs=0.72 
+io4-a decode tok_s=10.77 ssd=27.5 miss=20.1 spec=0.9 GBs=5.16 replay-compute tok_s=17.16 ssd=3.2 miss=1.9 spec=0.0 GBs=0.63 
+spec6-a decode tok_s=10.47 ssd=28.9 miss=19.5 spec=1.0 GBs=8.12 replay-compute tok_s=17.08 ssd=3.9 miss=2.3 spec=0.0 GBs=0.74 
+ops10-a decode tok_s=10.81 ssd=26.6 miss=20.1 spec=0.9 GBs=5.19 replay-compute tok_s=17.11 ssd=3.3 miss=1.9 spec=0.0 GBs=0.63 
+ops20-a decode tok_s=10.9 ssd=26.9 miss=20.2 spec=0.8 GBs=5.23 replay-compute tok_s=17.2 ssd=3.2 miss=1.9 spec=0.0 GBs=0.63 
+e1e2-a decode tok_s=11.45 ssd=26.6 miss=20.4 spec=0.7 GBs=5.49 replay-compute tok_s=18.99 ssd=3.4 miss=1.9 spec=0.0 GBs=0.7 
+base-b decode tok_s=10.91 ssd=27.0 miss=20.2 spec=0.9 GBs=5.23 replay-compute tok_s=17.24 ssd=3.2 miss=1.9 spec=0.0 GBs=0.63 
+io2-b decode tok_s=10.82 ssd=27.5 miss=20.2 spec=0.8 GBs=5.19 replay-compute tok_s=17.23 ssd=3.2 miss=1.9 spec=0.0 GBs=0.63 
+io4-b decode tok_s=10.76 ssd=27.5 miss=20.1 spec=1.0 GBs=5.16 replay-compute tok_s=17.13 ssd=3.3 miss=1.9 spec=0.0 GBs=0.63 
+spec6-b decode tok_s=10.31 ssd=30.2 miss=20.1 spec=0.9 GBs=8.05 replay-compute tok_s=16.54 ssd=4.9 miss=1.9 spec=0.0 GBs=0.61 
+ops10-b decode tok_s=10.9 ssd=25.9 miss=19.6 spec=1.0 GBs=5.12 replay-compute tok_s=17.01 ssd=3.8 miss=2.3 spec=0.0 GBs=0.74 
+ops20-b decode tok_s=10.9 ssd=26.7 miss=20.2 spec=0.8 GBs=5.23 replay-compute tok_s=17.17 ssd=3.2 miss=1.9 spec=0.0 GBs=0.63 
+e1e2-b decode tok_s=11.44 ssd=26.7 miss=20.3 spec=0.7 GBs=5.49 replay-compute tok_s=19.01 ssd=3.2 miss=1.9 spec=0.0 GBs=0.7 
+c-base sha=a3ddaae92e4fc7d5 ms=54.9 wait=47.3 host=7.6 {"np.array": 40.0, "mx.eval": 8.0} 
+c-e2 sha=a3ddaae92e4fc7d5 ms=54.9 wait=47.3 host=7.6 {"np.array": 40.0, "mx.eval": 8.0} 
+c-e1 sha=a3ddaae92e4fc7d5 ms=51.1 wait=38.9 host=12.2 {"np.array": 40.0, "mx.eval": 8.0} 
+c-e1e2 sha=a3ddaae92e4fc7d5 ms=51.1 wait=39.0 host=12.2 {"np.array": 40.0, "mx.eval": 8.0} 
+ALLDONE

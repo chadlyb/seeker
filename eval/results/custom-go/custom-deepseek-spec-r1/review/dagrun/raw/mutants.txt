@@ -1,0 +1,24 @@
+M01 KILLED       limit off by one: running <= limit (L106) :: --- FAIL: TestModel (20.00s) --- FAIL: TestStressInvariants (0.01s) --- FAIL: TestDeadlineReturnedAsCtxErr (0.00s) 
+M02 KILLED       pick largest ready name (L123) :: --- FAIL: TestModel (0.00s) --- FAIL: TestStressInvariants (0.07s) --- FAIL: TestDeadlineReturnedAsCtxErr (0.00s) 
+M03 KILLED       start with failed dep: status==0 means not ready (L118) :: --- FAIL: TestModel (0.01s) --- FAIL: TestStressInvariants (0.01s) --- FAIL: TestPanicValues (0.00s) 
+M04 KILLED       fail-fast does not cancel running tasks (L159) :: --- FAIL: TestModel (20.03s) panic: test timed out after 2m30s 
+M05 KILLED       fail-fast does not stop starts (L158) :: --- FAIL: TestModel (20.01s) --- FAIL: TestSkippedVersusCanceledMixedDeps (0.00s) --- FAIL: TestModel (20.00s) 
+M06 KILLED       ctx check before start removed (L107-110) :: --- FAIL: TestCtxErrCheckedBeforeEachStart (0.00s) --- FAIL: TestCtxErrCheckedBeforeEachStart (0.00s) 
+M07 KILLED       ctx check before start and after result removed :: --- FAIL: TestModel (20.00s) --- FAIL: TestCtxErrCheckedBeforeEachStart (0.00s) --- FAIL: TestDeadlineReturnedAsCtxErr (0.00s) 
+M08 KILLED       Skipped does not propagate past one pass (L179 loop) :: --- FAIL: TestModel (0.02s) --- FAIL: TestStressInvariants (0.04s) --- FAIL: TestSkippedVersusCanceledMixedDeps (0.00s) 
+M09 KILLED       panic not recovered (L137) :: panic: boom-B9 
+M10 NO-COMPILE   tasks get parent ctx, not derived ctx (L141)
+# dagrun
+./dagrun.go:93:2: declared and not used: runCtx
+M11 KILLED       Canceled return gives nil (L198) :: --- FAIL: TestModel (0.03s) --- FAIL: TestStressInvariants (0.06s) --- FAIL: TestCtxErrCheckedBeforeEachStart (0.00s) 
+M12 KILLED       failure return gives nil (L194) :: --- FAIL: TestModel (0.01s) --- FAIL: TestStressInvariants (0.00s) --- FAIL: TestSkippedVersusCanceledMixedDeps (0.00s) 
+M13 KILLED       Errors loses failed tasks (L172) :: --- FAIL: TestModel (0.01s) --- FAIL: TestSkippedVersusCanceledMixedDeps (0.00s) --- FAIL: TestPanicValues (0.00s) 
+M14 KILLED       cycle list loses closing name (L274) :: --- FAIL: TestValidationExact (0.00s) --- FAIL: TestCycleMessage (0.00s) --- FAIL: TestValidationExact (0.00s) 
+M15 NO-COMPILE   cycle start wrong: whole stack instead of stack[idx:] (L273)
+# dagrun
+./dagrun.go:266:5: declared and not used: idx
+M16 KILLED       unlimited becomes 1 (L104) :: --- FAIL: TestModel (20.05s) panic: test timed out after 2m30s 
+M17 KILLED       Execute returns after first failure without waiting (L149) :: --- FAIL: TestModel (0.02s) --- FAIL: TestStressInvariants (0.02s) --- FAIL: TestModel (0.02s) 
+M18 KILLED       validation: cycle checked before unknown deps (swap to skip dep check L221) :: --- FAIL: TestValidationExact (0.00s) panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked] 
+M19 SURVIVED     dup deps kept (harmless, expected to survive) (L87)
+M20 SURVIVED     post-result ctx check removed (expected equivalent) (L164-166)

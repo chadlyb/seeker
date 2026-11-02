@@ -1,0 +1,13 @@
+st-k3t1-a tok_s=11.56 ssd=26.0 miss=19.9 spec=0.6 specGB=0.181 GBs=5.43
+st-k3t2-a tok_s=11.55 ssd=26.0 miss=19.9 spec=0.7 specGB=0.181 GBs=5.43
+st-k3t4-a tok_s=11.57 ssd=26.1 miss=19.9 spec=0.6 specGB=0.181 GBs=5.44
+st-k4t4-a tok_s=11.33 ssd=27.4 miss=20.9 spec=0.7 specGB=0.293 GBs=6.37
+st-k6t4-a tok_s=10.98 ssd=28.9 miss=19.8 spec=0.8 specGB=0.574 GBs=8.52
+st-k6t8-a tok_s=10.88 ssd=29.6 miss=20.4 spec=0.7 specGB=0.572 GBs=8.48
+st-k3t1-b tok_s=11.32 ssd=27.5 miss=20.3 spec=0.7 specGB=0.18 GBs=5.44
+st-k3t2-b tok_s=11.57 ssd=26.0 miss=19.9 spec=0.6 specGB=0.181 GBs=5.43
+st-k3t4-b tok_s=11.46 ssd=26.8 miss=20.4 spec=0.6 specGB=0.18 GBs=5.5
+st-k4t4-b tok_s=11.49 ssd=26.2 miss=20.4 spec=0.7 specGB=0.283 GBs=6.3
+st-k6t4-b tok_s=10.88 ssd=29.6 miss=20.3 spec=0.7 specGB=0.572 GBs=8.49
+st-k6t8-b tok_s=10.89 ssd=29.6 miss=20.4 spec=0.6 specGB=0.573 GBs=8.49
+ALLDONE

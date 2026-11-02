@@ -1,0 +1,2 @@
+cycle message                n=50000          20.803 ms  msg bytes=600023
+cycle message                n=200000        102.498 ms  msg bytes=2400023

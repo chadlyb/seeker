@@ -1,0 +1,5 @@
+ok  	dagrun	60.242s
+
+real	1m7.264s
+user	0m0.017s
+sys	0m0.017s

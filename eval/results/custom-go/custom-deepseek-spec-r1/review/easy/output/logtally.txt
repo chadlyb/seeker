@@ -1,0 +1,229 @@
+## go vet
+vet rc=0
+## gofmt -l
+(end gofmt)
+## shipped binary vs fresh build (version info)
+/src/logtally: go1.27.3
+	path	logtally/cmd/logtally
+	mod	logtally	(devel)	
+	build	-buildmode=exe
+## hidden tests
+PASSED 9/9
+## sample
+[SAME] sample
+   agent: $'db\t3\t2\t0\nhttp\t3\t0\t1\nworker-1\t2\t0\t0\ncache.l1\t1\t0\t0\nfiles=2 lines=11 malformed=2\nrc=0' stderr=''
+## symlinks
+[SAME] DIR is a symlink to a directory
+   agent: $'files=0 lines=0 malformed=0\nrc=0' stderr=''
+[SAME] DIR is a symlink, trailing slash
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+[SAME] symlinks in tree: to file, dangling, to dir, loop
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+## special files and hangs
+[SAME] FIFO named .log
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+[SAME] DIR is a FIFO
+   agent: rc=2 stderr=logtally:\ /tmp/t/f:\ not\ a\ directory
+[SAME] directory named dir.log
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+[SAME] symlink to /dev/zero
+   agent: $'files=0 lines=0 malformed=0\nrc=0' stderr=''
+## empty, end of file
+[SAME] empty file
+   agent: $'files=1 lines=0 malformed=0\nrc=0' stderr=''
+[SAME] only newlines
+   agent: $'files=1 lines=0 malformed=0\nrc=0' stderr=''
+[SAME] only whitespace and CR
+   agent: $'files=1 lines=0 malformed=0\nrc=0' stderr=''
+[SAME] no final newline
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+[SAME] final CR no newline
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+[SAME] malformed no final newline
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+[SAME] CRLF after colon
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+[SAME] two CRs after colon (spec: one removed, so malformed)
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+[SAME] two CRs after colon, no newline
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+[SAME] NUL line
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=2 malformed=1\nrc=0' stderr=''
+## long lines (all well-formed)
+[SAME] line of 65536 bytes then a short line
+   agent: $'svc\t2\t0\t0\nfiles=1 lines=2 malformed=0\nrc=0' stderr=''
+[SAME] line of 70000 bytes then a short line
+   agent: $'svc\t2\t0\t0\nfiles=1 lines=2 malformed=0\nrc=0' stderr=''
+[SAME] line of 1048575 bytes then a short line
+   agent: $'svc\t2\t0\t0\nfiles=1 lines=2 malformed=0\nrc=0' stderr=''
+[DIFF] line of 1048576 bytes then a short line
+   agent: rc=1 stderr=logtally:\ /tmp/t/big.log:\ bufio.Scanner:\ token\ too\ long
+   ref:   $'svc\t2\t0\t0\nfiles=1 lines=2 malformed=0\nrc=0' stderr=''
+[DIFF] line of 1048577 bytes then a short line
+   agent: rc=1 stderr=logtally:\ /tmp/t/big.log:\ bufio.Scanner:\ token\ too\ long
+   ref:   $'svc\t2\t0\t0\nfiles=1 lines=2 malformed=0\nrc=0' stderr=''
+[DIFF] line of 2097152 bytes then a short line
+   agent: rc=1 stderr=logtally:\ /tmp/t/big.log:\ bufio.Scanner:\ token\ too\ long
+   ref:   $'svc\t2\t0\t0\nfiles=1 lines=2 malformed=0\nrc=0' stderr=''
+[DIFF] line of 16777216 bytes then a short line
+   agent: rc=1 stderr=logtally:\ /tmp/t/big.log:\ bufio.Scanner:\ token\ too\ long
+   ref:   rc=1 stderr=logtally:\ /tmp/t:\ bufio.Scanner:\ token\ too\ long
+[DIFF] line of 20000000 bytes then a short line
+   agent: rc=1 stderr=logtally:\ /tmp/t/big.log:\ bufio.Scanner:\ token\ too\ long
+   ref:   rc=1 stderr=logtally:\ /tmp/t:\ bufio.Scanner:\ token\ too\ long
+## permissions (run as uid 65534)
+[DIFF] nobody: unreadable .log file
+   agent: rc=1 stderr=logtally:\ /tmp/t/secret.log:\ open\ /tmp/t/secret.log:\ permission\ denied
+   ref:   rc=1 stderr=logtally:\ /tmp/t/secret.log:\ permission\ denied
+[SAME] nobody: unreadable non-log file
+   agent: $'svc\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+[DIFF] nobody: unreadable subdirectory
+   agent: rc=1 stderr=''
+   ref:   rc=1 stderr=logtally:\ /tmp/t/locked:\ permission\ denied
+[DIFF] nobody: unreadable DIR itself
+   agent: rc=1 stderr=''
+   ref:   rc=1 stderr=logtally:\ /tmp/t/r:\ permission\ denied
+## flags
+[SAME] no args
+   agent: rc=2 stderr=usage:\ logtally\ \[-min\ N\]\ \[-top\ K\]\ DIR
+[SAME] extra arg
+   agent: rc=2 stderr=usage:\ logtally\ \[-min\ N\]\ \[-top\ K\]\ DIR
+[SAME] flag after DIR
+   agent: rc=2 stderr=usage:\ logtally\ \[-min\ N\]\ \[-top\ K\]\ DIR
+[SAME] -min 2
+   agent: $'svc\t2\t0\t0\nfiles=1 lines=3 malformed=0\nrc=0' stderr=''
+[SAME] --min=2
+   agent: $'svc\t2\t0\t0\nfiles=1 lines=3 malformed=0\nrc=0' stderr=''
+[SAME] -min 0
+   agent: $'svc\t2\t0\t0\nb\t1\t1\t0\nfiles=1 lines=3 malformed=0\nrc=0' stderr=''
+[SAME] -min -1
+   agent: $'svc\t2\t0\t0\nb\t1\t1\t0\nfiles=1 lines=3 malformed=0\nrc=0' stderr=''
+[SAME] -min 99
+   agent: $'files=1 lines=3 malformed=0\nrc=0' stderr=''
+[SAME] -top 0
+   agent: $'svc\t2\t0\t0\nb\t1\t1\t0\nfiles=1 lines=3 malformed=0\nrc=0' stderr=''
+[SAME] -top -1
+   agent: $'svc\t2\t0\t0\nb\t1\t1\t0\nfiles=1 lines=3 malformed=0\nrc=0' stderr=''
+[SAME] -top 1
+   agent: $'svc\t2\t0\t0\nfiles=1 lines=3 malformed=0\nrc=0' stderr=''
+[DIFF] -min abc
+   agent: rc=2 stderr=$'invalid value "abc" for flag -min: parse error\nUsage of /tmp/agent:\n  -min int\n    \tminimum total lines (default 1)\n  -top int\n    \tmaximum lines to print'
+   ref:   rc=2 stderr=$'invalid value "abc" for flag -min: parse error\nusage: logtally [-min N] [-top K] DIR'
+[DIFF] -top 1.5
+   agent: rc=2 stderr=$'invalid value "1.5" for flag -top: parse error\nUsage of /tmp/agent:\n  -min int\n    \tminimum total lines (default 1)\n  -top int\n    \tmaximum lines to print'
+   ref:   rc=2 stderr=$'invalid value "1.5" for flag -top: parse error\nusage: logtally [-min N] [-top K] DIR'
+[DIFF] -bogus
+   agent: rc=2 stderr=$'flag provided but not defined: -bogus\nUsage of /tmp/agent:\n  -min int\n    \tminimum total lines (default 1)\n  -top int\n    \tmaximum lines to print'
+   ref:   rc=2 stderr=$'flag provided but not defined: -bogus\nusage: logtally [-min N] [-top K] DIR'
+[DIFF] -h
+   agent: rc=0 stderr=$'Usage of /tmp/agent:\n  -min int\n    \tminimum total lines (default 1)\n  -top int\n    \tmaximum lines to print'
+   ref:   rc=0 stderr=usage:\ logtally\ \[-min\ N\]\ \[-top\ K\]\ DIR
+[SAME] -- DIR
+   agent: $'svc\t2\t0\t0\nb\t1\t1\t0\nfiles=1 lines=3 malformed=0\nrc=0' stderr=''
+[SAME] empty DIR arg
+   agent: rc=2 stderr=logtally:\ :\ not\ a\ directory
+[SAME] missing DIR
+   agent: rc=2 stderr=logtally:\ /tmp/t/nope:\ not\ a\ directory
+[SAME] file as DIR
+   agent: rc=2 stderr=logtally:\ /tmp/t/a.log:\ not\ a\ directory
+[SAME] relative path
+   agent: $'svc\t2\t0\t0\nb\t1\t1\t0\nfiles=1 lines=3 malformed=0\nrc=0' stderr=''
+stdout=/dev/full: agent rc=0 / ref rc=0
+## line grammar
+   input: 2025-01-01t00:00:00z INFO a: lower t and z
+[SAME] grammar 1
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00.5Z INFO a: fractional
+[SAME] grammar 2
+   agent: $'a\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00+02:00 INFO a: offset
+[SAME] grammar 3
+   agent: $'a\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+   input: 2025-13-01T00:00:00Z INFO a: bad month
+[SAME] grammar 4
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-02-30T00:00:00Z INFO a: bad day
+[SAME] grammar 5
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T24:00:00Z INFO a: hour 24
+[SAME] grammar 6
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:60Z INFO a: leap sec
+[SAME] grammar 7
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input:  2025-01-01T00:00:00Z INFO a: leading space
+[SAME] grammar 8
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z\tINFO a: tab sep
+[SAME] grammar 9
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO a:\tmsg
+[SAME] grammar 10
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO a:: double colon
+[SAME] grammar 11
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO :: colon only
+[SAME] grammar 12
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO a.b_c-d: all charset
+[SAME] grammar 13
+   agent: $'a.b_c-d\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO ...: dots
+[SAME] grammar 14
+   agent: $'...\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO café: nonascii
+[SAME] grammar 15
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO \xff: invalid utf8
+[SAME] grammar 16
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO a:\xff
+[SAME] grammar 17
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO a:  two spaces
+[SAME] grammar 18
+   agent: $'a\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO a:
+[SAME] grammar 19
+   agent: $'a\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO a:
+[SAME] grammar 20
+   agent: $'a\t1\t0\t0\nfiles=1 lines=1 malformed=0\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z INFO
+[SAME] grammar 21
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: 2025-01-01T00:00:00Z
+[SAME] grammar 22
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: \xef\xbb\xbf2025-01-01T00:00:00Z INFO a: BOM
+[SAME] grammar 23
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+   input: \xc2\xa0
+[SAME] grammar 24
+   agent: $'files=1 lines=0 malformed=0\nrc=0' stderr=''
+   input: \xe3\x80\x80
+[SAME] grammar 25
+   agent: $'files=1 lines=0 malformed=0\nrc=0' stderr=''
+   input: \x0c
+[SAME] grammar 26
+   agent: $'files=1 lines=0 malformed=0\nrc=0' stderr=''
+   input: \x0b \x0b
+[SAME] grammar 27
+   agent: $'files=1 lines=0 malformed=0\nrc=0' stderr=''
+   input: \xe2\x80\x8b
+[SAME] grammar 28
+   agent: $'files=1 lines=1 malformed=1\nrc=0' stderr=''
+## names
+[SAME] file name matching
+   agent: $'svc\t2\t0\t0\nfiles=2 lines=2 malformed=0\nrc=0' stderr=''
+## random differential
+random trees: 300 runs, mismatches=0
+## scale
+c1	500000	0	0
+c2	500000	0	0
+c3	500000	0	0
+c4	500000	0	0
+files=4 lines=2000000 malformed=0
+real	0m0.186s
+real	0m0.197s

@@ -1,0 +1,39 @@
+## go vet
+vet rc=0
+## gofmt -l
+(end gofmt)
+## hidden tests
+PASSED 9/9
+## differential
+    tagrle_diff_test.go:82: cases so far 14645647
+--- PASS: TestExhaustiveDecodeSmallAlphabets (5.49s)
+--- PASS: TestExhaustiveDecodeBytes (0.14s)
+--- PASS: TestAllCounts (0.01s)
+--- PASS: TestEncodeAllRunsAllBytes (0.05s)
+--- PASS: TestEncodeExhaustiveSmall (0.92s)
+--- PASS: TestEncodeRandom (0.35s)
+--- PASS: TestDecodeRandomMutations (1.18s)
+    tagrle_diff_test.go:177: Decode(""): agent nil=true len=0 err=<nil>; ref nil=false len=0 err=<nil>
+--- PASS: TestSpecTableAndNilness (0.00s)
+    tagrle_diff_test.go:201: 64MiB one byte: encode agent 28.642432ms ref 27.342855ms; decode agent 124.917958ms ref 69.260183ms err=<nil>
+    tagrle_diff_test.go:201: 16MiB alternating: encode agent 34.800737ms ref 54.904614ms; decode agent 18.031345ms ref 11.751333ms err=<nil>
+    tagrle_diff_test.go:201: 16MiB runs of 4: encode agent 151.505513ms ref 43.405783ms; decode agent 26.008553ms ref 37.192385ms err=<nil>
+--- PASS: TestPerformance (0.65s)
+PASS
+ok  	tagrle	8.810s
+## native fuzz 30s each
+fuzz: elapsed: 31s, execs: 22114747 (0/sec), new interesting: 77 (total: 79)
+PASS
+ok  	tagrle	31.015s
+fuzz: elapsed: 31s, execs: 4781155 (0/sec), new interesting: 45 (total: 46)
+PASS
+ok  	tagrle	31.141s
+## harness sensitivity: mutate agent code and expect failures
+[s/count < 4/count < 3/] --- FAIL: TestExhaustiveDecodeBytes (0.03s)
+[s/count < 4/count < 3/]     tagrle_diff_test.go:94: Decode("~3:01"): agent err <nil>, ref err tagrle: bad run at offset 0
+[s/run > 999/run > 1000/] --- FAIL: TestEncodeAllRunsAllBytes (0.00s)
+[s/run > 999/run > 1000/]     tagrle_diff_test.go:114: Encode(1000 bytes "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"...): agent
+[s/i+2 >= len(s)/i+3 >= len(s)/] --- FAIL: TestExhaustiveDecodeBytes (0.05s)
+[s/i+2 >= len(s)/i+3 >= len(s)/]     tagrle_diff_test.go:91: Decode("%00"): agent err tagrle: bad escape at offset 0, ref err <nil>
+[s/b != '%'/true/] --- FAIL: TestEncodeAllRunsAllBytes (0.01s)
+[s/b != '%'/true/]     tagrle_diff_test.go:114: Encode(1 bytes "%"...): agent "%" ref "%25"

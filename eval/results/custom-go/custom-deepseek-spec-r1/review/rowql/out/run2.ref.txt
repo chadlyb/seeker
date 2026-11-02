@@ -1,0 +1,62 @@
+$ rowql from nosuch | keep a, a
+0000000   r   o   w   q   l   :       s   y   n   t   a   x       e   r
+rowql: syntax error: column "a" listed twice in keep
+[exit 1]
+$ rowql from orders | where 1 | keep id, id
+0000000   r   o   w   q   l   :       s   y   n   t   a   x       e   r
+rowql: syntax error: column "id" listed twice in keep
+[exit 1]
+$ rowql from orders | where nope | keep id, id
+0000000   r   o   w   q   l   :       s   y   n   t   a   x       e   r
+rowql: syntax error: column "id" listed twice in keep
+[exit 1]
+$ rowql from orders | keep id, id
+0000000   r   o   w   q   l   :       s   y   n   t   a   x       e   r
+rowql: syntax error: column "id" listed twice in keep
+[exit 1]
+$ rowql -d /tmp/c "from n | group a, b agg k = count()"  (NUL shown as @)
+a,b,k
+x@s:y,z,1
+x,y@s:z,1
+$ 40 runs of: from orders | where zz1 = 1 and zz2 = 2 and zz3 = 3 (stderr, uniq -c)
+     40 rowql: unknown column "zz1"
+== bench
+  25000  from big | sort k        median     16.8 ms  min     14.6 ms
+  25000  from big                 median     14.9 ms  min     10.8 ms
+  50000  from big | sort k        median     36.5 ms  min     30.0 ms
+  50000  from big                 median     25.2 ms  min     19.3 ms
+ 100000  from big | sort k        median     61.3 ms  min     57.2 ms
+ 100000  from big                 median     42.4 ms  min     41.2 ms
+ 200000  from big | sort k        median    121.6 ms  min    110.3 ms
+ 200000  from big                 median     81.2 ms  min     70.1 ms
+$ rowql from nosuch | keep a, a
+0000000   r   o   w   q   l   :       s   y   n   t   a   x       e   r
+rowql: syntax error: column "a" listed twice in keep
+[exit 1]
+$ rowql from orders | where 1 | keep id, id
+0000000   r   o   w   q   l   :       s   y   n   t   a   x       e   r
+rowql: syntax error: column "id" listed twice in keep
+[exit 1]
+$ rowql from orders | where nope | keep id, id
+0000000   r   o   w   q   l   :       s   y   n   t   a   x       e   r
+rowql: syntax error: column "id" listed twice in keep
+[exit 1]
+$ rowql from orders | keep id, id
+0000000   r   o   w   q   l   :       s   y   n   t   a   x       e   r
+rowql: syntax error: column "id" listed twice in keep
+[exit 1]
+$ rowql -d /tmp/c "from n | group a, b agg k = count()"  (NUL shown as @)
+a,b,k
+x@s:y,z,1
+x,y@s:z,1
+$ 40 runs of: from orders | where zz1 = 1 and zz2 = 2 and zz3 = 3 (stderr, uniq -c)
+     40 rowql: unknown column "zz1"
+== bench
+  25000  from big | sort k        median     13.1 ms  min     12.9 ms
+  25000  from big                 median      8.8 ms  min      8.7 ms
+  50000  from big | sort k        median     24.4 ms  min     23.5 ms
+  50000  from big                 median     17.0 ms  min     15.6 ms
+ 100000  from big | sort k        median     49.8 ms  min     48.2 ms
+ 100000  from big                 median     30.0 ms  min     29.5 ms
+ 200000  from big | sort k        median     99.5 ms  min     96.8 ms
+ 200000  from big                 median     60.2 ms  min     60.0 ms

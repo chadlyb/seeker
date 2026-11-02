@@ -1,0 +1,65 @@
+hz1-a tok_s=11.38 ssd=27.5 miss=20.5 spec=0.6 specGB=0.18 GBs=5.46
+hz2-a tok_s=11.2 ssd=28.5 miss=18.1 spec=3.0 specGB=0.221 GBs=6.16
+hz3-a tok_s=10.69 ssd=32.2 miss=19.3 spec=1.2 specGB=0.274 GBs=6.8
+hz5-a tok_s=10.36 ssd=35.0 miss=20.6 spec=0.4 specGB=0.373 GBs=7.89
+hz1-b tok_s=11.41 ssd=27.4 miss=20.4 spec=0.6 specGB=0.18 GBs=5.47
+hz2-b tok_s=11.3 ssd=27.9 miss=17.6 spec=2.9 specGB=0.225 GBs=6.2
+hz3-b tok_s=10.76 ssd=31.6 miss=19.2 spec=1.3 specGB=0.274 GBs=6.84
+hz5-b tok_s=10.31 ssd=35.1 miss=20.7 spec=0.4 specGB=0.373 GBs=7.86
+hzds-none-a 0 {"event": "text", "start": "# Detailed Explanation of the Code
+
+This is a PyTorch implementation of a large language model architecture (looks like DeepSeek-V3.2-style with many advanced features). Let me walk through it section by section.
+
+---
+
+## Impo
+hzds-h1-a 0 {"event": "text", "start": "# Detailed Explanation of the Code
+
+This is a PyTorch implementation of a large language model architecture (looks like DeepSeek-V3.2-style with many advanced features). Let me walk through it section by section.
+
+---
+
+## Impo
+hzds-h2-a 0 {"event": "text", "start": "# Detailed Explanation of the Code
+
+This is a PyTorch implementation of a large language model architecture (looks like DeepSeek-V3.2-style with many advanced features). Let me walk through it section by section.
+
+---
+
+## Impo
+hzds-h3-a 0 {"event": "text", "start": "# Detailed Explanation of the Code
+
+This is a PyTorch implementation of a large language model architecture (looks like DeepSeek-V3.2-style with many advanced features). Let me walk through it section by section.
+
+---
+
+## Impo
+hzds-none-b 0 {"event": "text", "start": "# Detailed Explanation of the Code
+
+This is a PyTorch implementation of a large language model architecture (looks like DeepSeek-V3.2-style with many advanced features). Let me walk through it section by section.
+
+---
+
+## Impo
+hzds-h1-b 0 {"event": "text", "start": "# Detailed Explanation of the Code
+
+This is the opening portion of a large transformer language model implementation (evidently DeepSeek-V3.2-like). Below is a section-by-section walkthrough.
+
+---
+
+## 1. Module imports and glo
+hzds-h2-b 0 {"event": "text", "start": "# Detailed Explanation of the Code
+
+This is a PyTorch implementation of a large language model architecture (looks like DeepSeek-V3.2-style with many advanced features). Let me walk through it section by section.
+
+---
+
+## Impo
+hzds-h3-b 0 {"event": "text", "start": "# Detailed Explanation of the Code
+
+This is the opening portion of a large transformer language model implementation (evidently DeepSeek-V3.2-like). Below is a section-by-section walkthrough.
+
+---
+
+## 1. Module imports and glo
+ALLDONE

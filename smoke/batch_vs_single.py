@@ -31,7 +31,14 @@ def main():
 
     import numpy as np
     from deepinfer_mac.engine import LLM
+    from deepinfer_mac.model import model as M
     from encoding import encode_messages
+
+    import hc_kernel
+    import speed_patches
+
+    hc_kernel.install_from_env(M)
+    speed_patches.install_from_env(M)
 
     llm = LLM(a.model, expert_cache_gb=a.cache_gb)
     corpus = a.corpus.read_text().replace("｜", "|")

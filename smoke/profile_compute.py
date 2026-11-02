@@ -180,6 +180,11 @@ def main():
     from deepinfer_mac.model import model as M
     from encoding import encode_messages
 
+    import hc_kernel
+    import speed_patches
+
+    hc_kernel.install_from_env(M)
+    patches = speed_patches.install_from_env(M)
     llm = LLM(a.model, expert_cache_gb=a.cache_gb)
     if a.sinkhorn_kernel:
         import hc_kernel
@@ -188,12 +193,12 @@ def main():
     model = llm.model
     syncs = defaultdict(float)
     M.np = NumpyShim(np, mx, syncs)
-    M.mx = MlxShim(mx, syncs)
+    M.mx = MlxShim(M.mx, syncs)
     clock = Clock(mx)
     instrument(M, model, clock)
     largs = model.a
     print(json.dumps({
-        "event": "setup", "mlx": mx.__version__, "prompt_tokens": a.prompt_tokens, "replay": a.replay, "cache_gb": a.cache_gb,
+        "event": "setup", "patches": patches, "hc_kernel": bool(__import__("os").environ.get("DEEPINFER_HC_KERNEL")), "mlx": mx.__version__, "prompt_tokens": a.prompt_tokens, "replay": a.replay, "cache_gb": a.cache_gb,
         "n_layers": largs.n_layers, "dim": largs.dim, "hc_mult": largs.hc_mult, "n_heads": largs.n_heads, "head_dim": largs.head_dim,
         "window": largs.window_size, "index_topk": largs.index_topk, "kv_source": list(largs.kv_source_layers),
         "index_source": list(largs.index_source_layers), "ratios": list(largs.compress_ratios),
@@ -257,6 +262,7 @@ def main():
         syncs.clear()
         times, out = run_pass()
         reference = out if reference is None else reference
+        print(json.dumps({"event": "logits_sha", "round": r, "sha": __import__("hashlib").sha256(out.tobytes()).hexdigest()[:16]}), flush=True)
         counts = {k[0]: syncs[k] / n for k in syncs if k[1] == 0}
         waits = {k[0]: round(syncs[k] / n * 1e3, 2) for k in syncs if k[1] == 1}
         native_ms = sum(times) / n * 1e3

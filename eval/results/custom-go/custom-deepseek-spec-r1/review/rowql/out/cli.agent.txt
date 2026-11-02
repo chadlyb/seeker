@@ -1,0 +1,35 @@
+noargs                 rc=2 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+onlyd                  rc=2 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+extra                  rc=2 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+flagafter              rc=2 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+undefflag              rc=2 stdout='' stderr=$'flag provided but not defined: -z\nusage: rowql [-d DIR] QUERY'
+dnoval                 rc=2 stdout='' stderr=$'flag needs an argument: -d\nusage: rowql [-d DIR] QUERY'
+help                   rc=0 stdout='' stderr=usage:\ rowql\ \[-d\ DIR\]\ QUERY
+emptyq                 rc=1 stdout='' stderr=rowql:\ syntax\ error:\ empty\ query
+badsyntax              rc=1 stdout='' stderr=rowql:\ syntax\ error
+unkt                   rc=1 stdout='' stderr=rowql:\ unknown\ table:\ \"nosuch\"
+unkc                   rc=1 stdout='' stderr=rowql:\ unknown\ column:\ \"nope\"
+typeerr                rc=1 stdout='' stderr=rowql:\ type\ error
+default                rc=0 stdout=$'customer,n,spent\nada,3,220.5\ncyd,1,200\ndee,1,99\nbob,2,95.25' stderr=''
+quoted                 rc=0 stdout=$'a,b\n1,"x,y"\n2,"multi\nline"\n7,"q""q"' stderr=''
+crlf                   rc=0 stdout=$'a,b\n1,2' stderr=''
+hdr                    rc=0 stdout=only\,header stderr=''
+bom                    rc=0 stdout=$'\357\273\277a\n1' stderr=''
+blank                  rc=0 stdout=$'x\n1' stderr=''
+nul                    rc=0 stdout=$'a,b\n1,\n,' stderr=''
+emptycsv               rc=0 stdout='' stderr=''
+emptykeep              rc=1 stdout='' stderr=rowql:\ unknown\ column:\ \"a\"
+emptyderive            rc=0 stdout=x stderr=''
+dropall                rc=0 stdout='' stderr=''
+dropallrows            rc=0 stdout='' stderr=''
+nodir                  rc=1 stdout='' stderr=rowql:\ /tmp/d/nodir:\ open\ /tmp/d/nodir:\ no\ such\ file\ or\ directory
+notdir                 rc=1 stdout='' stderr=rowql:\ /tmp/d/ok/t.csv:\ open\ /tmp/d/ok/t.csv:\ not\ a\ directory
+varfields              rc=1 stdout='' stderr=rowql:\ /tmp/d/bad/v.csv:\ record\ on\ line\ 2:\ wrong\ number\ of\ fields
+badquote               rc=1 stdout='' stderr=rowql:\ /tmp/d/badq/q.csv:\ parse\ error\ on\ line\ 2\,\ column\ 6:\ extraneous\ or\ missing\ \"\ in\ quoted-field
+badother               rc=1 stdout='' stderr=rowql:\ /tmp/d/bad/v.csv:\ record\ on\ line\ 2:\ wrong\ number\ of\ fields
+symlink                rc=1 stdout='' stderr=rowql:\ unknown\ table:\ \"link\"
+fifo                   rc=1 stdout='' stderr=rowql:\ unknown\ table:\ \"pipe\"
+dircsv                 rc=1 stdout='' stderr=rowql:\ unknown\ table:\ \"dir\"
+real                   rc=0 stdout=$'a,b\n1,2' stderr=''
+txt                    rc=1 stdout='' stderr=rowql:\ unknown\ table:\ \"notcsv\"
+upper                  rc=1 stdout='' stderr=rowql:\ unknown\ table:\ \"UP\"

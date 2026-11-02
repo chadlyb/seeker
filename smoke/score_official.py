@@ -36,10 +36,12 @@ def main():
     import mlx.core as mx
     import numpy as np
     import hc_kernel
+    import speed_patches
     from deepinfer_mac.engine import LLM
     from deepinfer_mac.model import model as M
 
     hc_kernel.install_from_env(M)
+    speed_patches.install_from_env(M)
     from encoding import encode_messages
 
     if a.engram_fp8:

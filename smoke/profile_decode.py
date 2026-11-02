@@ -99,6 +99,7 @@ def main():
     ap.add_argument("--spec-k", type=int, default=3)
     ap.add_argument("--io-threads", type=int, default=8)
     ap.add_argument("--skip-miss", type=float, default=0.0)
+    ap.add_argument("--spec-threads", type=int, default=1, help="threads for speculative reads")
     ap.add_argument("--bench-io", action="store_true")
     ap.add_argument("--cprofile", action="store_true", help="profile one more replay, to split Python from GPU time")
     a = ap.parse_args()
@@ -111,13 +112,16 @@ def main():
     from encoding import encode_messages
 
     import hc_kernel
+    import speed_patches
 
     hc_kernel.install_from_env(M)
+    speed_patches.install_from_env(M)
     M.MoE.SPEC_K = a.spec_k
     M.MoE.SKIP_MISS_BELOW = a.skip_miss
     llm = LLM(a.model, expert_cache_gb=8.0 if a.bench_io else a.cache_gb)
     store = llm.weights.experts
     store.pool = ThreadPoolExecutor(a.io_threads, thread_name_prefix="expert-io")
+    store.spec_pool = ThreadPoolExecutor(a.spec_threads, thread_name_prefix="expert-spec")
     print(json.dumps({"event": "setup", "mlx": mx.__version__, "python": sys.version.split()[0], **vars(a) | {
         "code": str(a.code), "model": str(a.model), "corpus": str(a.corpus)},
         "page_cache": store.PAGE_CACHE, "io_split": store.IO_SPLIT, "slab_GiB": round(store.used / 2**30, 1)}), flush=True)

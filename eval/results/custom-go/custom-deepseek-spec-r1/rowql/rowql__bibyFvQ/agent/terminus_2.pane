@@ -1,0 +1,4912 @@
+[?2004hroot@b1dbecb62185:/app# ls -la
+[?2004ltotal 20
+drwxr-xr-x 1 root root 4096 Oct 27 05:41 .
+drwxr-xr-x 1 root root 4096 Nov  2 04:54 ..
+drwxr-xr-x 3 1001 1001 4096 Oct 27 05:41 cmd
+drwxr-xr-x 2 1001 1001 4096 Oct 27 05:41 data
+-rw-r--r-- 1 1001 1001   22 Oct 27 05:23 go.mod
+[?2004hroot@b1dbecb62185:/app# find . -maxdepth 4 -type f -print | sort
+[?2004l./cmd/rowql/.gitkeep
+./data/customers.csv
+./data/orders.csv
+./go.mod
+[?2004hroot@b1dbecb62185:/app# cat go.mod
+[?2004lmodule rowql
+
+go 1.25
+[?2004hroot@b1dbecb62185:/app# for f in data/*.csv; do echo '---' $f; cat "$f"; done
+[?2004l--- data/customers.csv
+name,tier,active
+ada,gold,true
+bob,silver,false
+cyd,gold,true
+dee,bronze,true
+--- data/orders.csv
+id,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+2,bob,south,80,1,rush
+3,ada,north,40,4,gift
+4,cyd,east,200,1,
+5,bob,south,15.25,3,rush
+6,dee,west,99,2,
+7,ada,south,60,1,
+[?2004hroot@b1dbecb62185:/app# find cmd -maxdepth 3 -type f -o -type d -print
+[?2004lcmd
+cmd/rowql
+[?2004hroot@b1dbecb62185:/app# cat > /app/rowql.go <<'EOF'
+[?2004l[?2004h> package rowql
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> "errors"
+[?2004l[?2004h> "fmt"
+[?2004l[?2004h> "math"
+[?2004l[?2004h> "regexp"
+[?2004l[?2004h> "strconv"
+[?2004l[?2004h> "strings"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type Table struct {
+[?2004l[?2004h> Columns []string
+[?2004l[?2004h> Rows    [][]string
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> var (
+[?2004l[?2004h> ErrSyntax        = errors.New("rowql: syntax error")
+[?2004l[?2004h> ErrType          = errors.New("rowql: type error")
+[?2004l[?2004h> ErrUnknownColumn = errors.New("rowql: unknown column")
+[?2004l[?2004h> ErrUnknownTable  = errors.New("rowql: unknown table")
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> // Run parses and executes query against the named tables.
+[?2004l[?2004h> func Run(query string, tables map[string]*Table) (*Table, error) {
+[?2004l[?2004h> toks, err := lex(query)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> p := &parser{toks: toks}
+[?2004l[?2004h> q, err := p.parseQuery()
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> return execute(q, tables)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> // ---- values ----
+[?2004l[?2004h> 
+[?2004l[?2004h> type valueKind int
+[?2004l[?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h> kNull valueKind = iota
+[?2004l[?2004h> kBool
+[?2004l[?2004h> kNumber
+[?2004l[?2004h> kText
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type value struct {
+[?2004l[?2004h> kind valueKind
+[?2004l[?2004h> b    bool
+[?2004l[?2004h> n    float64
+[?2004l[?2004h> s    string
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func nullValue() value        { return value{kind: kNull} }
+[?2004l[?2004h> func boolValue(b bool) value  { return value{kind: kBool, b: b} }
+[?2004l[?2004h> func numValue(n float64) value { return value{kind: kNumber, n: n} }
+[?2004l[?2004h> func textValue(s string) value { return value{kind: kText, s: s} }
+[?2004l[?2004h> 
+[?2004l[?2004h> var numberCellRe = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+[?2004l[?2004h> 
+[?2004l[?2004h> func parseCell(s string) value {
+[?2004l[?2004h> if s == "" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return nullValue()
+[?2004l[?2004h> }
+[?2004l[?2004h> if numberCellRe.MatchString(s) {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if n, err := strconv.ParseFloat(s, 64); err == nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return numValue(n)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> if s == "true" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return boolValue(true)
+[?2004l[?2004h> }
+[?2004l[?2004h> if s == "false" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return boolValue(false)
+[?2004l[?2004h> }
+[?2004l[?2004h> return textValue(s)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func formatValue(v value) string {
+[?2004l[?2004h> switch v.kind {
+[?2004l[?2004h> case kNull:
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return ""
+[?2004l[?2004h> case kBool:
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if v.b {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return "true"
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return "false"
+[?2004l[?2004h> case kNumber:
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return strconv.FormatFloat(v.n, 'f', -1, 64)
+[?2004l[?2004h> case kText:
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return v.s
+[?2004l[?2004h> default:
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return ""
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (v value) equalTextKey() string {
+[?2004l[?2004h> switch v.kind {
+[?2004l[?2004h> case kNull:
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return "n:"
+[?2004l[?2004h> case kBool:
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return "b:" + strconv.FormatBool(v.b)
+[?2004l[?2004h> case kNumber:
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return "d:" + strconv.FormatFloat(v.n, 'f', -1, 64)
+[?2004l[?2004h> case kText:
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return "s:" + v.s
+[?2004l[?2004h> default:
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return "?"
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# cat >> /app/rowql.go <<'EOF'
+[?2004l[?2004h> 
+[?2004la[?2004h> // ---- lexer ----
+[?2004l[?2004h> 
+[?2004l[?2004h> type tokenKind int
+[?2004ln [?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h> tokEOF tokenKind = iota
+[?2004lh[?2004h> tokIdent
+[?2004l[?2004h> tokBracketName
+[?2004l[?2004h> tokNumber
+[?2004l[?2004h> tokString
+[?2004l[?2004h> tokPipe
+[?2004l[?2004h> tokComma
+[?2004l[?2004h> tokLParen
+[?2004l[?2004h> tokRParen
+[?2004l[?2004h> tokEq
+[?2004l[?2004h> tokNeq
+[?2004l[?2004h> tokLt
+[?2004l[?2004h> tokLte
+[?2004l[?2004h> tokGt
+[?2004l[?2004h> tokGte
+[?2004l[?2004h> tokPlus
+[?2004l(s)})
+	return toks, nil
+}
+EOF
+[?2004h> tokMinus
+[?2004l[?2004h> tokStar
+[?2004l[?2004h> tokSlash
+[?2004l[?2004h> tokPercent
+[?2004l[?2004h> tokTilde
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type token struct {
+[?2004l[?2004h> kind tokenKind
+[?2004l[?2004h> lit  string
+[?2004l[?2004h> pos  int
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> var keywords = map[string]bool{
+[?2004l[?2004h> "from": true, "where": true, "keep": true, "drop": true,
+[?2004l[?2004h> "derive": true, "sort": true, "asc": true, "desc": true,
+[?2004l[?2004h> "take": true, "skip": true, "group": true, "agg": true,
+[?2004l[?2004h> "count": true, "sum": true, "avg": true, "min": true,
+[?2004l[?2004h> "max": true, "and": true, "or": true, "not": true,
+[?2004l[?2004h> "true": true, "false": true, "null": true,
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func isIdentStart(c byte) bool {
+[?2004l[?2004h> return c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func isIdentCont(c byte) bool {
+[?2004l[?2004h> return isIdentStart(c) || (c >= '0' && c <= '9')
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+[?2004l[?2004h> 
+[?2004l[?2004h> func lex(s string) ([]token, error) {
+[?2004l[?2004h> var toks []token
+[?2004l[?2004h> i := 0
+[?2004l[?2004h> for i < len(s) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> c := s[i]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> switch {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == ' ' || c == '\t' || c == '\r' || c == '\n':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '|':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokPipe, lit: "|", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == ',':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokComma, lit: ",", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '(':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokLParen, lit: "(", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == ')':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokRParen, lit: ")", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '+':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokPlus, lit: "+", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '-':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokMinus, lit: "-", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '*':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokStar, lit: "*", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '/':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokSlash, lit: "/", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '%':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokPercent, lit: "%", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '~':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokTilde, lit: "~", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '=':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokEq, lit: "=", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '!':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if i+1 < len(s) && s[i+1] == '=' {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokNeq, lit: "!=", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i += 2
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> } else {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: unexpected !", ErrSyntax)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '<':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if i+1 < len(s) && s[i+1] == '=' {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokLte, lit: "<=", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i += 2
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> } else {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokLt, lit: "<", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '>':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if i+1 < len(s) && s[i+1] == '=' {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokGte, lit: ">=", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i += 2
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> } else {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokGt, lit: ">", pos: i})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case isIdentStart(c):
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> start := i
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> for i < len(s) && isIdentCont(s[i]) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokIdent, lit: s[start:i], pos: start})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case isDigit(c):
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> start := i
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> for i < len(s) && isDigit(s[i]) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if i < len(s) && s[i] == '.' {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> for i < len(s) && isDigit(s[i]) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokNumber, lit: s[start:i], pos: start})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '"':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> start := i
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> var b strings.Builder
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> closed := false
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> for i < len(s) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> ch := s[i]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if ch == '"' {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> closed = true
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> break
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if ch == '\\' {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if i >= len(s) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: unterminated string", ErrSyntax)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> nx := s[i]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if nx == '"' || nx == '\\' {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> b.WriteByte(nx)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> } else {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: invalid escape", ErrSyntax)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> } else {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> b.WriteByte(ch)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if !closed {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: unterminated string", ErrSyntax)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokString, lit: b.String(), pos: start})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case c == '[':
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> start := i
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> j := i
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> for j < len(s) && s[j] != ']' {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> j++
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if j >= len(s) || j == i {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: invalid bracket name", ErrSyntax)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> toks = append(toks, token{kind: tokBracketName, lit: s[i:j], pos: start})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> i = j + 1
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> default:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: unexpected character %q", ErrSyntax, string(c))
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> toks = append(toks, token{kind: tokEOF, pos: len(s)})
+[?2004l[?2004h> return toks, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# gofmt -w rowql.go && wc -l rowql.go && go test ./...
+[?2004lbash: gofmt: command not found
+[?2004hroot@b1dbecb62185:/app# cat >> /app/rowql.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> // ---- expressions ----
+[?2004l[?2004h> 
+[?2004l[?2004h> type expr interface {
+[?2004l[?2004h> eval(row []value, colIndex map[string]int) (value, error)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type litExpr struct{ v value }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (e *litExpr) eval(_ []value, _ map[string]int) (value, error) { return e.v, nil }
+[?2004l[?2004h> 
+[?2004l[?2004h> type colExpr struct{ name string }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (e *colExpr) eval(row []value, colIndex map[string]int) (value, error) {
+[?2004l[?2004h> i, ok := colIndex[e.name]
+[?2004l[?2004h> if !ok {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, fmt.Errorf("%w: %q", ErrUnknownColumn, e.name)
+[?2004l[?2004h> }
+[?2004l[?2004h> return row[i], nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type unaryExpr struct {
+[?2004l[?2004h> op string
+[?2004l[?2004h> e  expr
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (e *unaryExpr) eval(row []value, cols map[string]int) (value, error) {
+[?2004l[?2004h> v, err := e.e.eval(row, cols)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return v, err
+[?2004l[?2004h> }
+[?2004l[?2004h> switch e.op {
+[?2004l[?2004h> case "not":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind == kNull {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return boolValue(true), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind != kBool {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return boolValue(!v.b), nil
+[?2004l[?2004h> case "-":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind == kNull {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nullValue(), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind != kNumber {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return numValue(-v.n), nil
+[?2004l[?2004h> }
+[?2004l[?2004h> return value{}, ErrType
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type binaryExpr struct {
+[?2004l[?2004h> op    string
+[?2004l[?2004h> left  expr
+[?2004l[?2004h> right expr
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (e *binaryExpr) eval(row []value, cols map[string]int) (value, error) {
+[?2004l[?2004h> l, err := e.left.eval(row, cols)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return l, err
+[?2004l[?2004h> }
+[?2004l[?2004h> r, err := e.right.eval(row, cols)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return r, err
+[?2004l[?2004h> }
+[?2004l[?2004h> switch e.op {
+[?2004l[?2004h> case "and":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> lb, lok := boolOrNull(l)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> rb, rok := boolOrNull(r)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if !lok || !rok {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return boolValue(lb && rb), nil
+[?2004l[?2004h> case "or":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> lb, lok := boolOrNull(l)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> rb, rok := boolOrNull(r)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if !lok || !rok {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return boolValue(lb || rb), nil
+[?2004l[?2004h> case "=", "!=", "<", "<=", ">", ">=":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return compareValues(e.op, l, r)
+[?2004l[?2004h> case "~":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if l.kind == kNull || r.kind == kNull {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return boolValue(false), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if l.kind != kText || r.kind != kText {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return boolValue(strings.Contains(l.s, r.s)), nil
+[?2004l[?2004h> case "+", "-", "*", "/", "%":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if l.kind == kNull || r.kind == kNull {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nullValue(), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if l.kind != kNumber || r.kind != kNumber {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> switch e.op {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case "+":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return numValue(l.n + r.n), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case "-":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return numValue(l.n - r.n), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case "*":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return numValue(l.n * r.n), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case "/":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if r.n == 0 {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nullValue(), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return numValue(l.n / r.n), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case "%":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if r.n == 0 {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nullValue(), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return numValue(math.Mod(l.n, r.n)), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> return value{}, ErrType
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# which go || ls /usr/local/go/bin/go /usr/lib/go*/bin/go 2>/dev/null || find / -name go -type f 2>/dev/null | head
+[?2004l /usr/local/go/bin/go
+/usr/local/go/bin/go
+[?2004hroot@b1dbecb62185:/app# cat >> /app/rowql.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> func boolOrNull(v value) (bool, bool) {
+[?2004l[?2004h> if v.kind == kNull {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return false, true
+[?2004l[?2004h> }
+[?2004l[?2004h> if v.kind == kBool {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return v.b, true
+[?2004l[?2004h> }
+[?2004l[?2004h> return false, false
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func compareValues(op string, l, r value) (value, error) {
+[?2004l[?2004h> if l.kind == kNull || r.kind == kNull {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return boolValue(false), nil
+[?2004l[?2004h> }
+[?2004l[?2004h> if l.kind != r.kind {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> }
+[?2004l[?2004h> cmp := 0
+[?2004l[?2004h> switch l.kind {
+[?2004l[?2004h> case kNumber:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if l.n < r.n {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> cmp = -1
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> } else if l.n > r.n {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> cmp = 1
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> case kText:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> cmp = strings.Compare(l.s, r.s)
+[?2004l[?2004h> case kBool:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if !l.b && r.b {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> cmp = -1
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> } else if l.b && !r.b {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> cmp = 1
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> default:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> }
+[?2004l[?2004h> var b bool
+[?2004l[?2004h> switch op {
+[?2004l[?2004h> case "=":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> b = cmp == 0
+[?2004l[?2004h> case "!=":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> b = cmp != 0
+[?2004l[?2004h> case "<":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> b = cmp < 0
+[?2004l[?2004h> case "<=":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> b = cmp <= 0
+[?2004l[?2004h> case ">":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> b = cmp > 0
+[?2004l[?2004h> case ">=":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> b = cmp >= 0
+[?2004l[?2004h> }
+[?2004l[?2004h> return boolValue(b), nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func compareOrdered(l, r value) int {
+[?2004l[?2004h> if l.kind != r.kind {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return int(l.kind) - int(r.kind)
+[?2004l[?2004h> }
+[?2004l[?2004h> switch l.kind {
+[?2004l[?2004h> case kNull:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return 0
+[?2004l[?2004h> case kBool:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if l.b == r.b {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return 0
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if !l.b {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return -1
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return 1
+[?2004l[?2004h> case kNumber:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if l.n < r.n {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return -1
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if l.n > r.n {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return 1
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return 0
+[?2004l[?2004h> case kText:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return strings.Compare(l.s, r.s)
+[?2004l[?2004h> }
+[?2004l[?2004h> return 0
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func ensureColumns(table *Table, names ...string) error {
+[?2004l[?2004h> seen := make(map[string]bool)
+[?2004l[?2004h> for _, n := range names {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if seen[n] {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return fmt.Errorf("%w: duplicate column %q", ErrSyntax, n)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> seen[n] = true
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> found := false
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for _, c := range table.Columns {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if c == n {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> found = true
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> break
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if !found {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return fmt.Errorf("%w: %q", ErrUnknownColumn, n)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# cat >> /app/rowql.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> // ---- parser ----
+[?2004l[?2004h> 
+[?2004l[?2004h> type parser struct {
+[?2004l[?2004h> toks []token
+[?2004l[?2004h> pos  int
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) peek() token { return p.toks[p.pos] }
+[?2004l[?2004h> func (p *parser) next() token {
+[?2004l[?2004h> t := p.toks[p.pos]
+[?2004l[?2004h> p.pos++
+[?2004l[?2004h> return t
+[?2004l[?2004h> }
+[?2004l[?2004h> func (p *parser) accept(k tokenKind) (token, bool) {
+[?2004l[?2004h> if p.peek().kind == k {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return p.next(), true
+[?2004l[?2004h> }
+[?2004l[?2004h> return token{}, false
+[?2004l[?2004h> }
+[?2004l[?2004h> func (p *parser) expect(k tokenKind) (token, error) {
+[?2004l[?2004h> if p.peek().kind != k {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return token{}, fmt.Errorf("%w", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> return p.next(), nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func isKeyword(s string) bool {
+[?2004l[?2004h> return keywords[s]
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseName() (string, error) {
+[?2004l[?2004h> t := p.peek()
+[?2004l[?2004h> if t.kind == tokBracketName {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return t.lit, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> if t.kind == tokIdent && !isKeyword(t.lit) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return t.lit, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> return "", fmt.Errorf("%w", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseQuery() (*query, error) {
+[?2004l[?2004h> if p.peek().kind == tokEOF {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: empty query", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> st, err := p.parseStage()
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> if st.kind != stageFrom {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: first stage must be from", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> q := &query{stages: []stage{st}}
+[?2004l[?2004h> for p.peek().kind == tokPipe {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> st, err := p.parseStage()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if st.kind == stageFrom {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: from not allowed here", ErrSyntax)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> q.stages = append(q.stages, st)
+[?2004l[?2004h> }
+[?2004l[?2004h> if p.peek().kind != tokEOF {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: trailing tokens", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> return q, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type stageKind int
+[?2004l[?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h> stageFrom stageKind = iota
+[?2004l[?2004h> stageWhere
+[?2004l[?2004h> stageKeep
+[?2004l[?2004h> stageDrop
+[?2004l[?2004h> stageDerive
+[?2004l[?2004h> stageSort
+[?2004l[?2004h> stageTake
+[?2004l[?2004h> stageSkip
+[?2004l[?2004h> stageGroup
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type stage interface {
+[?2004l[?2004h> kind() stageKind
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type fromStage struct{ table string }
+[?2004l[?2004h> func (s *fromStage) kind() stageKind { return stageFrom }
+[?2004l[?2004h> 
+[?2004l[?2004h> type whereStage struct{ e expr }
+[?2004l[?2004h> func (s *whereStage) kind() stageKind { return stageWhere }
+[?2004l[?2004h> 
+[?2004l[?2004h> type keepStage struct{ cols []string }
+[?2004l[?2004h> func (s *keepStage) kind() stageKind { return stageKeep }
+[?2004l[?2004h> 
+[?2004l[?2004h> type dropStage struct{ cols []string }
+[?2004l[?2004h> func (s *dropStage) kind() stageKind { return stageDrop }
+[?2004l[?2004h> 
+[?2004l[?2004h> type deriveItem struct {
+[?2004l[?2004h> name string
+[?2004l[?2004h> e    expr
+[?2004l[?2004h> }
+[?2004l[?2004h> type deriveStage struct{ items []deriveItem }
+[?2004l[?2004h> func (s *deriveStage) kind() stageKind { return stageDerive }
+[?2004l[?2004h> 
+[?2004l[?2004h> type sortKey struct {
+[?2004l[?2004h> name string
+[?2004l[?2004h> desc bool
+[?2004l[?2004h> }
+[?2004l[?2004h> type sortStage struct{ keys []sortKey }
+[?2004l[?2004h> func (s *sortStage) kind() stageKind { return stageSort }
+[?2004l[?2004h> 
+[?2004l[?2004h> type takeStage struct{ n int }
+[?2004l[?2004h> func (s *takeStage) kind() stageKind { return stageTake }
+[?2004l[?2004h> 
+[?2004l[?2004h> type skipStage struct{ n int }
+[?2004l[?2004h> func (s *skipStage) kind() stageKind { return stageSkip }
+[?2004l[?2004h> 
+[?2004l[?2004h> type aggKind int
+[?2004l[?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h> aggCount aggKind = iota
+[?2004l[?2004h> aggSum
+[?2004l[?2004h> aggAvg
+[?2004l[?2004h> aggMin
+[?2004l[?2004h> aggMax
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type aggExpr struct {
+[?2004l[?2004h> kind aggKind
+[?2004l[?2004h> e    expr
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type aggItem struct {
+[?2004l[?2004h> name string
+[?2004l[?2004h> agg  aggExpr
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type groupStage struct {
+[?2004l[?2004h> groupCols []string
+[?2004l[?2004h> aggs      []aggItem
+[?2004l[?2004h> }
+[?2004l[?2004h> func (s *groupStage) kind() stageKind { return stageGroup }
+[?2004l[?2004h> 
+[?2004l[?2004h> type query struct{ stages []stage }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# cat >> /app/rowql.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseStage() (stage, error) {
+[?2004l[?2004h> t := p.peek()
+[?2004l[?2004h> if t.kind != tokIdent {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: expected stage", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> switch t.lit {
+[?2004l[?2004h> case "from":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> name, err := p.parseName()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &fromStage{table: name}, nil
+[?2004l[?2004h> case "where":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e, err := p.parseExpr()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &whereStage{e: e}, nil
+[?2004l[?2004h> case "keep":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> cols, err := p.parseNameList()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &keepStage{cols: cols}, nil
+[?2004l[?2004h> case "drop":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> cols, err := p.parseNameList()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &dropStage{cols: cols}, nil
+[?2004l[?2004h> case "derive":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return p.parseDeriveStage()
+[?2004l[?2004h> case "sort":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return p.parseSortStage()
+[?2004l[?2004h> case "take":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return p.parseIntStage(true)
+[?2004l[?2004h> case "skip":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return p.parseIntStage(false)
+[?2004l[?2004h> case "group":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return p.parseGroupStage()
+[?2004l[?2004h> default:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: unknown stage %q", ErrSyntax, t.lit)
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseNameList() ([]string, error) {
+[?2004l[?2004h> first, err := p.parseName()
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> cols := []string{first}
+[?2004l[?2004h> for p.peek().kind == tokComma {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> n, err := p.parseName()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> cols = append(cols, n)
+[?2004l[?2004h> }
+[?2004l[?2004h> return cols, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseDeriveStage() (stage, error) {
+[?2004l[?2004h> p.next() // derive
+[?2004l[?2004h> var items []deriveItem
+[?2004l[?2004h> for {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> name, err := p.parseName()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if _, err := p.expect(tokEq); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e, err := p.parseExpr()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> items = append(items, deriveItem{name: name, e: e})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if p.peek().kind != tokComma {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> break
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> }
+[?2004l[?2004h> return &deriveStage{items: items}, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseSortStage() (stage, error) {
+[?2004l[?2004h> p.next() // sort
+[?2004l[?2004h> var keys []sortKey
+[?2004l[?2004h> for {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> name, err := p.parseName()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> k := sortKey{name: name}
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if p.peek().kind == tokIdent && (p.peek().lit == "asc" || p.peek().lit == "desc") {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> k.desc = p.next().lit == "desc"
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> keys = append(keys, k)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if p.peek().kind != tokComma {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> break
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> }
+[?2004l[?2004h> return &sortStage{keys: keys}, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseIntStage(isTake bool) (stage, error) {
+[?2004l[?2004h> p.next()
+[?2004l[?2004h> t := p.next()
+[?2004l[?2004h> if t.kind != tokNumber || strings.Contains(t.lit, ".") {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: invalid integer", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> n, err := strconv.Atoi(t.lit)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: invalid integer", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> if isTake {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &takeStage{n: n}, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> return &skipStage{n: n}, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseGroupStage() (stage, error) {
+[?2004l[?2004h> p.next() // group
+[?2004l[?2004h> cols, err := p.parseNameList()
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> if t := p.next(); t.kind != tokIdent || t.lit != "agg" {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: missing agg", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> var aggs []aggItem
+[?2004l[?2004h> for {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> name, err := p.parseName()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if _, err := p.expect(tokEq); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> agg, err := p.parseAgg()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> aggs = append(aggs, aggItem{name: name, agg: agg})
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if p.peek().kind != tokComma {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> break
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> }
+[?2004l[?2004h> return &groupStage{groupCols: cols, aggs: aggs}, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseAgg() (aggExpr, error) {
+[?2004l[?2004h> t := p.next()
+[?2004l[?2004h> if t.kind != tokIdent {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return aggExpr{}, fmt.Errorf("%w: expected aggregate", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> var kind aggKind
+[?2004l[?2004h> switch t.lit {
+[?2004l[?2004h> case "count":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> kind = aggCount
+[?2004l[?2004h> case "sum":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> kind = aggSum
+[?2004l[?2004h> case "avg":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> kind = aggAvg
+[?2004l[?2004h> case "min":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> kind = aggMin
+[?2004l[?2004h> case "max":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> kind = aggMax
+[?2004l[?2004h> default:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return aggExpr{}, fmt.Errorf("%w: unknown aggregate %q", ErrSyntax, t.lit)
+[?2004l[?2004h> }
+[?2004l[?2004h> if _, err := p.expect(tokLParen); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return aggExpr{}, err
+[?2004l[?2004h> }
+[?2004l[?2004h> var e expr
+[?2004l[?2004h> if p.peek().kind == tokRParen {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if kind != aggCount {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return aggExpr{}, fmt.Errorf("%w: aggregate needs argument", ErrSyntax)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> } else {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> var err error
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e, err = p.parseExpr()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return aggExpr{}, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if _, err := p.expect(tokRParen); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return aggExpr{}, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> return aggExpr{kind: kind, e: e}, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# cat >> /app/rowql.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> // ---- expression parser ----
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseExpr() (expr, error) { return p.parseOr() }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseOr() (expr, error) {
+[?2004l[?2004h> e, err := p.parseAnd()
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> for p.peek().kind == tokIdent && p.peek().lit == "or" {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> r, err := p.parseAnd()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e = &binaryExpr{op: "or", left: e, right: r}
+[?2004l[?2004h> }
+[?2004l[?2004h> return e, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseAnd() (expr, error) {
+[?2004l[?2004h> e, err := p.parseNot()
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> for p.peek().kind == tokIdent && p.peek().lit == "and" {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> r, err := p.parseNot()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e = &binaryExpr{op: "and", left: e, right: r}
+[?2004l[?2004h> }
+[?2004l[?2004h> return e, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseNot() (expr, error) {
+[?2004l[?2004h> if p.peek().kind == tokIdent && p.peek().lit == "not" {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e, err := p.parseNot()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &unaryExpr{op: "not", e: e}, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> return p.parseComparison()
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func tokenOp(k tokenKind) string {
+[?2004l[?2004h> switch k {
+[?2004l[?2004h> case tokEq:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return "="
+[?2004l[?2004h> case tokNeq:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return "!="
+[?2004l[?2004h> case tokLt:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return "<"
+[?2004l[?2004h> case tokLte:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return "<="
+[?2004l[?2004h> case tokGt:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return ">"
+[?2004l[?2004h> case tokGte:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return ">="
+[?2004l[?2004h> case tokTilde:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return "~"
+[?2004l[?2004h> case tokPlus:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return "+"
+[?2004l[?2004h> case tokMinus:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return "-"
+[?2004l[?2004h> case tokStar:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return "*"
+[?2004l[?2004h> case tokSlash:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return "/"
+[?2004l[?2004h> case tokPercent:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return "%"
+[?2004l[?2004h> }
+[?2004l[?2004h> return ""
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseComparison() (expr, error) {
+[?2004l[?2004h> e, err := p.parseAdd()
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> for {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> op := tokenOp(p.peek().kind)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if op == "" || !(op == "=" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" || op == "~") {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> break
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> r, err := p.parseAdd()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e = &binaryExpr{op: op, left: e, right: r}
+[?2004l[?2004h> }
+[?2004l[?2004h> return e, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseAdd() (expr, error) {
+[?2004l[?2004h> e, err := p.parseMul()
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> for {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> op := tokenOp(p.peek().kind)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if op != "+" && op != "-" {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> break
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> r, err := p.parseMul()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e = &binaryExpr{op: op, left: e, right: r}
+[?2004l[?2004h> }
+[?2004l[?2004h> return e, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseMul() (expr, error) {
+[?2004l[?2004h> e, err := p.parseUnary()
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> for {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> op := tokenOp(p.peek().kind)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if op != "*" && op != "/" && op != "%" {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> break
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> r, err := p.parseUnary()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e = &binaryExpr{op: op, left: e, right: r}
+[?2004l[?2004h> }
+[?2004l[?2004h> return e, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parseUnary() (expr, error) {
+[?2004l[?2004h> if p.peek().kind == tokMinus {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> p.next()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e, err := p.parseUnary()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &unaryExpr{op: "-", e: e}, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> return p.parsePrimary()
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (p *parser) parsePrimary() (expr, error) {
+[?2004l[?2004h> t := p.next()
+[?2004l[?2004h> switch t.kind {
+[?2004l[?2004h> case tokNumber:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> n, err := strconv.ParseFloat(t.lit, 64)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w", ErrSyntax)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &litExpr{v: numValue(n)}, nil
+[?2004l[?2004h> case tokString:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &litExpr{v: textValue(t.lit)}, nil
+[?2004l[?2004h> case tokIdent:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> switch t.lit {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case "true":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return &litExpr{v: boolValue(true)}, nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case "false":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return &litExpr{v: boolValue(false)}, nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> case "null":
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return &litExpr{v: nullValue()}, nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if isKeyword(t.lit) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w", ErrSyntax)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &colExpr{name: t.lit}, nil
+[?2004l[?2004h> case tokBracketName:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return &colExpr{name: t.lit}, nil
+[?2004l[?2004h> case tokLParen:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> e, err := p.parseExpr()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if _, err := p.expect(tokRParen); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return e, nil
+[?2004l[?2004h> default:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# cat >> /app/rowql.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> // ---- execution ----
+[?2004l[?2004h> 
+[?2004l[?2004h> type workTable struct {
+[?2004l[?2004h> columns []string
+[?2004l[?2004h> rows    [][]value
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func execute(q *query, tables map[string]*Table) (*Table, error) {
+[?2004l[?2004h> var cur *workTable
+[?2004l[?2004h> for _, st := range q.stages {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> var err error
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> cur, err = execStage(st, cur, tables)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> out := &Table{Columns: make([]string, len(cur.columns)), Rows: make([][]string, 0, len(cur.rows))}
+[?2004l[?2004h> copy(out.Columns, cur.columns)
+[?2004l[?2004h> for _, row := range cur.rows {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> orow := make([]string, len(row))
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for i, v := range row {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> orow[i] = formatValue(v)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> out.Rows = append(out.Rows, orow)
+[?2004l[?2004h> }
+[?2004l[?2004h> return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func execStage(st stage, cur *workTable, tables map[string]*Table) (*workTable, error) {
+[?2004l[?2004h> switch s := st.(type) {
+[?2004l[?2004h> case *fromStage:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return loadNamedTable(s.table, tables)
+[?2004l[?2004h> case *whereStage:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return execWhere(s, cur)
+[?2004l[?2004h> case *keepStage:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return execKeep(s, cur)
+[?2004l[?2004h> case *dropStage:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return execDrop(s, cur)
+[?2004l[?2004h> case *deriveStage:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return execDerive(s, cur)
+[?2004l[?2004h> case *sortStage:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return execSort(s, cur)
+[?2004l[?2004h> case *takeStage:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return execTake(s, cur)
+[?2004l[?2004h> case *skipStage:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return execSkip(s, cur)
+[?2004l[?2004h> case *groupStage:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return execGroup(s, cur)
+[?2004l[?2004h> }
+[?2004l[?2004h> return nil, fmt.Errorf("%w", ErrSyntax)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func loadNamedTable(name string, tables map[string]*Table) (*workTable, error) {
+[?2004l[?2004h> t, ok := tables[name]
+[?2004l[?2004h> if !ok {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: %q", ErrUnknownTable, name)
+[?2004l[?2004h> }
+[?2004l[?2004h> wt := &workTable{columns: make([]string, len(t.Columns))}
+[?2004l[?2004h> copy(wt.columns, t.Columns)
+[?2004l[?2004h> wt.rows = make([][]value, len(t.Rows))
+[?2004l[?2004h> for i, row := range t.Rows {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> vr := make([]value, len(t.Columns))
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for j := range t.Columns {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if j < len(row) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> vr[j] = parseCell(row[j])
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> } else {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> vr[j] = nullValue()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> wt.rows[i] = vr
+[?2004l[?2004h> }
+[?2004l[?2004h> return wt, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func colIndexMap(cols []string) map[string]int {
+[?2004l[?2004h> m := make(map[string]int, len(cols))
+[?2004l[?2004h> for i, c := range cols {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> m[c] = i
+[?2004l[?2004h> }
+[?2004l[?2004h> return m
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> idx := colIndexMap(cur.columns)
+[?2004l[?2004h> out := &workTable{columns: make([]string, len(cur.columns))}
+[?2004l[?2004h> copy(out.columns, cur.columns)
+[?2004l[?2004h> for _, row := range cur.rows {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> v, err := s.e.eval(row, idx)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind == kNull || (v.kind == kBool && !v.b) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> continue
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind != kBool {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> out.rows = append(out.rows, row)
+[?2004l[?2004h> }
+[?2004l[?2004h> return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> if err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> idx := colIndexMap(cur.columns)
+[?2004l[?2004h> positions := make([]int, len(s.cols))
+[?2004l[?2004h> for i, c := range s.cols {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> positions[i] = idx[c]
+[?2004l[?2004h> }
+[?2004l[?2004h> out := &workTable{columns: make([]string, len(s.cols))}
+[?2004l[?2004h> copy(out.columns, s.cols)
+[?2004l[?2004h> for _, row := range cur.rows {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> nr := make([]value, len(positions))
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for i, p := range positions {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> nr[i] = row[p]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> out.rows = append(out.rows, nr)
+[?2004l[?2004h> }
+[?2004l[?2004h> return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func execDrop(s *dropStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> if err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> drop := make(map[string]bool)
+[?2004l[?2004h> for _, c := range s.cols {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> drop[c] = true
+[?2004l[?2004h> }
+[?2004l[?2004h> var keepPos []int
+[?2004l[?2004h> var cols []string
+[?2004l[?2004h> for i, c := range cur.columns {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if !drop[c] {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> keepPos = append(keepPos, i)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> cols = append(cols, c)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> out := &workTable{columns: cols}
+[?2004l[?2004h> for _, row := range cur.rows {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> nr := make([]value, len(keepPos))
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for i, p := range keepPos {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> nr[i] = row[p]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> out.rows = append(out.rows, nr)
+[?2004l[?2004h> }
+[?2004l[?2004h> return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# cat >> /app/rowql.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> func execDerive(s *deriveStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> out := &workTable{columns: make([]string, len(cur.columns)), rows: make([][]value, len(cur.rows))}
+[?2004l[?2004h> copy(out.columns, cur.columns)
+[?2004l[?2004h> for i, row := range cur.rows {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> nr := make([]value, len(row))
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> copy(nr, row)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> out.rows[i] = nr
+[?2004l[?2004h> }
+[?2004l[?2004h> for _, item := range s.items {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> idx := colIndexMap(out.columns)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> pos, exists := idx[item.name]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if !exists {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> pos = len(out.columns)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> out.columns = append(out.columns, item.name)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for i := range out.rows {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> v, err := item.e.eval(out.rows[i], idx)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if exists {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> out.rows[i][pos] = v
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> } else {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> out.rows[i] = append(out.rows[i], v)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func execSort(s *sortStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> idx := colIndexMap(cur.columns)
+[?2004l[?2004h> for _, k := range s.keys {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if _, ok := idx[k.name]; !ok {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("%w: %q", ErrUnknownColumn, k.name)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> out := &workTable{columns: cur.columns, rows: make([][]value, len(cur.rows))}
+[?2004l[?2004h> copy(out.rows, cur.rows)
+[?2004l[?2004h> sortRows(out.rows, s.keys, idx)
+[?2004l[?2004h> return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func sortRows(rows [][]value, keys []sortKey, idx map[string]int) {
+[?2004l[?2004h> less := func(i, j int) bool {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for _, k := range keys {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> p := idx[k.name]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> c := compareOrdered(rows[i][p], rows[j][p])
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if c == 0 {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> continue
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if k.desc {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return c > 0
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return c < 0
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return false
+[?2004l[?2004h> }
+[?2004l[?2004h> sortStable(rows, less)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func sortStable(rows [][]value, less func(i, j int) bool) {
+[?2004l[?2004h> for i := 1; i < len(rows); i++ {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for j := i; j > 0 && less(j, j-1); j-- {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> rows[j], rows[j-1] = rows[j-1], rows[j]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func execTake(s *takeStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> out := &workTable{columns: cur.columns}
+[?2004l[?2004h> n := s.n
+[?2004l[?2004h> if n > len(cur.rows) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> n = len(cur.rows)
+[?2004l[?2004h> }
+[?2004l[?2004h> out.rows = append(out.rows, cur.rows[:n]...)
+[?2004l[?2004h> return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func execSkip(s *skipStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> out := &workTable{columns: cur.columns}
+[?2004l[?2004h> n := s.n
+[?2004l[?2004h> if n > len(cur.rows) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> n = len(cur.rows)
+[?2004l[?2004h> }
+[?2004l[?2004h> out.rows = append(out.rows, cur.rows[n:]...)
+[?2004l[?2004h> return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# cat >> /app/rowql.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> func execGroup(s *groupStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> if err := ensureColumns(&Table{Columns: cur.columns}, s.groupCols...); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> out := &workTable{
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> columns: append(append([]string{}, s.groupCols...), aggNames(s.aggs)...),
+[?2004l[?2004h> }
+[?2004l[?2004h> idx := colIndexMap(cur.columns)
+[?2004l[?2004h> groupIdx := make([]int, len(s.groupCols))
+[?2004l[?2004h> for i, c := range s.groupCols {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> groupIdx[i] = idx[c]
+[?2004l[?2004h> }
+[?2004l[?2004h> type group struct {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> keys []value
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> rows [][]value
+[?2004l[?2004h> }
+[?2004l[?2004h> order := make([]string, 0)
+[?2004l[?2004h> groups := make(map[string]*group)
+[?2004l[?2004h> for _, row := range cur.rows {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> keys := make([]value, len(groupIdx))
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> var sb strings.Builder
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for i, p := range groupIdx {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> keys[i] = row[p]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> sb.WriteString(row[p].equalTextKey())
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> sb.WriteByte(0)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> key := sb.String()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> g, ok := groups[key]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if !ok {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> g = &group{keys: keys}
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> groups[key] = g
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> order = append(order, key)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> g.rows = append(g.rows, row)
+[?2004l[?2004h> }
+[?2004l[?2004h> for _, key := range order {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> g := groups[key]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> outRow := make([]value, 0, len(g.keys)+len(s.aggs))
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> outRow = append(outRow, g.keys...)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for _, item := range s.aggs {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> v, err := evalAgg(item.agg, g.rows, idx)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> outRow = append(outRow, v)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> out.rows = append(out.rows, outRow)
+[?2004l[?2004h> }
+[?2004l[?2004h> return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func aggNames(aggs []aggItem) []string {
+[?2004l[?2004h> names := make([]string, len(aggs))
+[?2004l[?2004h> for i, a := range aggs {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> names[i] = a.name
+[?2004l[?2004h> }
+[?2004l[?2004h> return names
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func evalAgg(a aggExpr, rows [][]value, idx map[string]int) (value, error) {
+[?2004l[?2004h> if a.kind == aggCount && a.e == nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return numValue(float64(len(rows))), nil
+[?2004l[?2004h> }
+[?2004l[?2004h> if a.e == nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> }
+[?2004l[?2004h> var vals []value
+[?2004l[?2004h> for _, row := range rows {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> v, err := a.e.eval(row, idx)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, err
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind != kNull {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> vals = append(vals, v)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> switch a.kind {
+[?2004l[?2004h> case aggCount:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return numValue(float64(len(vals))), nil
+[?2004l[?2004h> case aggSum:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> s := 0.0
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for _, v := range vals {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind != kNumber {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> s += v.n
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return numValue(s), nil
+[?2004l[?2004h> case aggAvg:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if len(vals) == 0 {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nullValue(), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> s := 0.0
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for _, v := range vals {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind != kNumber {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> s += v.n
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return numValue(s / float64(len(vals))), nil
+[?2004l[?2004h> case aggMin, aggMax:
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if len(vals) == 0 {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nullValue(), nil
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for _, v := range vals {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind != kNumber && v.kind != kText {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> best := vals[0]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for _, v := range vals[1:] {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if v.kind != best.kind {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return value{}, ErrType
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> c := compareOrdered(v, best)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if (a.kind == aggMin && c < 0) || (a.kind == aggMax && c > 0) {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> best = v
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return best, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> return value{}, ErrType
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# /usr/local/go/bin/go build ./...
+[?2004l# rowql
+./rowql.go:577:15: invalid operation: st.kind != stageFrom (mismatched types func() stageKind and stageKind)
+./rowql.go:587:15: invalid operation: st.kind == stageFrom (mismatched types func() stageKind and stageKind)
+[?2004hroot@b1dbecb62185:/app# sed -i 's/st\.kind != stageFrom/st.kind() != stageFrom/; s/st\.kind == stageFrom/st.kind() == stageFrom/' rowql.go
+[?2004l[?2004hroot@b1dbecb62185:/app# /usr/local/go/bin/go build ./...
+[?2004l[?2004hroot@b1dbecb62185:/app# cat > /app/cmd/rowql/main.go <<'EOF'
+[?2004l[?2004h> package main
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> "encoding/csv"
+[?2004l[?2004h> "flag"
+[?2004l[?2004h> "fmt"
+[?2004l[?2004h> "os"
+[?2004l[?2004h> "path/filepath"
+[?2004l[?2004h> "strings"
+[?2004l[?2004h> 
+[?2004l[?2004h> "rowql"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func main() {
+[?2004l[?2004h> dir := flag.String("d", "/app/data", "directory containing CSV files")
+[?2004l[?2004h> flag.Usage = func() {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> fmt.Fprintln(os.Stderr, "usage: rowql [-d DIR] QUERY")
+[?2004l[?2004h> }
+[?2004l[?2004h> flag.Parse()
+[?2004l[?2004h> args := flag.Args()
+[?2004l[?2004h> if len(args) != 1 {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> fmt.Fprintln(os.Stderr, "usage: rowql [-d DIR] QUERY")
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> os.Exit(2)
+[?2004l[?2004h> }
+[?2004l[?2004h> tables, err := loadTables(*dir)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> fmt.Fprintln(os.Stderr, err)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> os.Exit(1)
+[?2004l[?2004h> }
+[?2004l[?2004h> res, err := rowql.Run(args[0], tables)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> fmt.Fprintln(os.Stderr, err)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> os.Exit(1)
+[?2004l[?2004h> }
+[?2004l[?2004h> w := csv.NewWriter(os.Stdout)
+[?2004l[?2004h> if err := w.Write(res.Columns); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> fmt.Fprintln(os.Stderr, err)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> os.Exit(1)
+[?2004l[?2004h> }
+[?2004l[?2004h> for _, r := range res.Rows {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err := w.Write(r); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> fmt.Fprintln(os.Stderr, err)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> os.Exit(1)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> w.Flush()
+[?2004l[?2004h> if err := w.Error(); err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> fmt.Fprintln(os.Stderr, err)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> os.Exit(1)
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func loadTables(dir string) (map[string]*rowql.Table, error) {
+[?2004l[?2004h> entries, err := os.ReadDir(dir)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("rowql: %s: %w", dir, err)
+[?2004l[?2004h> }
+[?2004l[?2004h> tables := make(map[string]*rowql.Table)
+[?2004l[?2004h> for _, ent := range entries {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".csv") {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> continue
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> path := filepath.Join(dir, ent.Name())
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> info, err := ent.Info()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil || !info.Mode().IsRegular() {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> continue
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> f, err := os.Open(path)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("rowql: %s: %w", path, err)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> r := csv.NewReader(f)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> records, err := r.ReadAll()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> f.Close()
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return nil, fmt.Errorf("rowql: %s: %w", path, err)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> t := &rowql.Table{Columns: []string{}, Rows: [][]string{}}
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if len(records) > 0 {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> t.Columns = records[0]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> t.Rows = records[1:]
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> tables[strings.TrimSuffix(ent.Name(), ".csv")] = t
+[?2004l[?2004h> }
+[?2004l[?2004h> return tables, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/app# cd /app && /usr/local/go/bin/go build -o /tmp/rowql ./cmd/rowql
+[?2004l[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | group customer agg n = count(), spent = sum(amount) | sort spent desc'
+[?2004lcustomer,n,spent
+ada,3,220.5
+cyd,1,200
+dee,1,99
+bob,2,95.25
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | where amount > 100 | derive total = amount * qty | keep customer,total | take 3'
+[?2004lcustomer,total
+ada,241
+cyd,200
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from customers | sort active desc, name asc'
+[?2004lname,tier,active
+ada,gold,true
+cyd,gold,true
+dee,bronze,true
+bob,silver,false
+[?2004hroot@b1dbecb62185:/app# grep -n "func (p \*parser) parseQuery\|func (p \*parser) parseUnary\|func lex\|if i < len(s) && s\[i\] == '.'\|func ensureColumns\|func eexecWhere\|func execDerive\|func execKeep" rowql.go
+[?2004l167:func lex(s string) ([]token, error) {
+242:if i < len(s) && s[i] == '.' {
+505:func ensureColumns(table *Table, names ...string) error {
+569:func (p *parser) parseQuery() (*query, error) {
+1014:func (p *parser) parseUnary() (expr, error) {
+1148:func execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+1168:func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+1216:func execDerive(s *deriveStage, cur *workTable) (*workTable, error) {
+[?2004hroot@b1dbecb62185:/app# sed -n '232,250p' rowql.go
+[?2004lstart := i
+for i < len(s) && isIdentCont(s[i]) {
+i++
+}
+toks = append(toks, token{kind: tokIdent, lit: s[start:i], pos: start})
+case isDigit(c):
+start := i
+for i < len(s) && isDigit(s[i]) {
+i++
+}
+if i < len(s) && s[i] == '.' {
+i++
+for i < len(s) && isDigit(s[i]) {
+i++
+}
+}
+toks = append(toks, token{kind: tokNumber, lit: s[start:i], pos: start})
+case c == '"':
+start := i
+[?2004hroot@b1dbecb62185:/app# sed -n '505,530p' rowql.go
+[?2004lfunc ensureColumns(table *Table, names ...string) error {
+seen := make(map[string]bool)
+for _, n := range names {
+if seen[n] {
+return fmt.Errorf("%w: duplicate column %q", ErrSyntax, n)
+}
+seen[n] = true
+found := false
+for _, c := range table.Columns {
+if c == n {
+found = true
+break
+}
+}
+if !found {
+return fmt.Errorf("%w: %q", ErrUnknownColumn, n)
+}
+}
+return nil
+}
+
+// ---- parser ----
+
+type parser struct {
+toks []token
+pos  int
+[?2004hroot@b1dbecb62185:/app# sed -n '1148,1245p' rowql.go
+[?2004lfunc execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+idx := colIndexMap(cur.columns)
+out := &workTable{columns: make([]string, len(cur.columns))}
+copy(out.columns, cur.columns)
+for _, row := range cur.rows {
+v, err := s.e.eval(row, idx)
+if err != nil {
+return nil, err
+}
+if v.kind == kNull || (v.kind == kBool && !v.b) {
+continue
+}
+if v.kind != kBool {
+return nil, ErrType
+}
+out.rows = append(out.rows, row)
+}
+return out, nil
+}
+
+func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+if err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {
+return nil, err
+}
+idx := colIndexMap(cur.columns)
+positions := make([]int, len(s.cols))
+for i, c := range s.cols {
+positions[i] = idx[c]
+}
+out := &workTable{columns: make([]string, len(s.cols))}
+copy(out.columns, s.cols)
+for _, row := range cur.rows {
+nr := make([]value, len(positions))
+for i, p := range positions {
+nr[i] = row[p]
+}
+out.rows = append(out.rows, nr)
+}
+return out, nil
+}
+
+func execDrop(s *dropStage, cur *workTable) (*workTable, error) {
+if err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {
+return nil, err
+}
+drop := make(map[string]bool)
+for _, c := range s.cols {
+drop[c] = true
+}
+var keepPos []int
+var cols []string
+for i, c := range cur.columns {
+if !drop[c] {
+keepPos = append(keepPos, i)
+cols = append(cols, c)
+}
+}
+out := &workTable{columns: cols}
+for _, row := range cur.rows {
+nr := make([]value, len(keepPos))
+for i, p := range keepPos {
+nr[i] = row[p]
+}
+out.rows = append(out.rows, nr)
+}
+return out, nil
+}
+
+func execDerive(s *deriveStage, cur *workTable) (*workTable, error) {
+out := &workTable{columns: make([]string, len(cur.columns)), rows: make([][]value, len(cur.rows))}
+copy(out.columns, cur.columns)
+for i, row := range cur.rows {
+nr := make([]value, len(row))
+copy(nr, row)
+out.rows[i] = nr
+}
+for _, item := range s.items {
+idx := colIndexMap(out.columns)
+pos, exists := idx[item.name]
+if !exists {
+pos = len(out.columns)
+out.columns = append(out.columns, item.name)
+}
+for i := range out.rows {
+v, err := item.e.eval(out.rows[i], idx)
+if err != nil {
+return nil, err
+}
+if exists {
+out.rows[i][pos] = v
+} else {
+out.rows[i] = append(out.rows[i], v)
+}
+}
+}
+return out, nil
+}
+
+[?2004hroot@b1dbecb62185:/app# sed -n '236,248p' rowql.go
+[?2004ltoks = append(toks, token{kind: tokIdent, lit: s[start:i], pos: start})
+case isDigit(c):
+start := i
+for i < len(s) && isDigit(s[i]) {
+i++
+}
+if i < len(s) && s[i] == '.' {
+i++
+for i < len(s) && isDigit(s[i]) {
+i++
+}
+}
+toks = append(toks, token{kind: tokNumber, lit: s[start:i], pos: start})
+[?2004hroot@b1dbecb62185:/app# sed -i "s/if i < len(s) && s\[i\] == '.' {/if i+1 < len(s) \&\& s[i] == '.' \&\& isDigit(s[i+1]) {/" rowql.go
+[?2004l[?2004hroot@b1dbecb62185:/app# sed -n '240,245p' rowql.go
+[?2004li++
+}
+if i+1 < len(s) && s[i] == '.' && isDigit(s[i+1]) {
+i++
+for i < len(s) && isDigit(s[i]) {
+i++
+[?2004hroot@b1dbecb62185:/app# sed -n '505,530p' rowql.go
+[?2004lfunc ensureColumns(table *Table, names ...string) error {
+seen := make(map[string]bool)
+for _, n := range names {
+if seen[n] {
+return fmt.Errorf("%w: duplicate column %q", ErrSyntax, n)
+}
+seen[n] = true
+found := false
+for _, c := range table.Columns {
+if c == n {
+found = true
+break
+}
+}
+if !found {
+return fmt.Errorf("%w: %q", ErrUnknownColumn, n)
+}
+}
+return nil
+}
+
+// ---- parser ----
+
+type parser struct {
+toks []token
+pos  int
+[?2004hroot@b1dbecb62185:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('rowql.go')
+[?2004l[?2004h> s=p.read_text()
+[?2004l[?2004h> old='''func ensureColumns(table *Table, names ...string) error {
+[?2004l[?2004h> seen := make(map[string]bool)
+[?2004l[?2004h> for _, n := range names {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if seen[n] {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return fmt.Errorf("%w: duplicate column %q", ErrSyntax, n)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> seen[n] = true
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> found := false
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for _, c := range table.Columns {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if c == n {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> found = true
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> break
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if !found {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return fmt.Errorf("%w: %q", ErrUnknownColumn, n)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> '''
+[?2004l[?2004h> new='''func ensureColumns(table *Table, names ...string) error {
+[?2004l[?2004h> for _, n := range names {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> found := false
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> for _, c := range table.Columns {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> if c == n {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> found = true
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> break
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if !found {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return fmt.Errorf("%w: %q", ErrUnknownColumn, n)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func ensureUniqueColumns(names ...string) error {
+[?2004l[?2004h> seen := make(map[string]bool)
+[?2004l[?2004h> for _, n := range names {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> if seen[n] {
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> 
+cmd/      data/     go.mod    rowql.go  
+> return fmt.Errorf("%w: duplicate column %q", ErrSyntax, n)
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> }
+[?2004l[?2004h> 
+cmd/      data/     go.mod    rowql.go  
+> seen[n] = true
+[?2004l[?2004h> }
+[?2004l[?2004h> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> '''
+[?2004l[?2004h> if old not in s:
+[?2004l[?2004h>     raise SystemExit('old block not found')
+[?2004l[?2004h> p.write_text(s.replace(old,new,1))
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@b1dbecb62185:/app# sed -n '1168,1188p' rowql.go
+[?2004l}
+out.rows = append(out.rows, row)
+}
+return out, nil
+}
+
+func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+if err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {
+return nil, err
+}
+idx := colIndexMap(cur.columns)
+positions := make([]int, len(s.cols))
+for i, c := range s.cols {
+positions[i] = idx[c]
+}
+out := &workTable{columns: make([]string, len(s.cols))}
+copy(out.columns, s.cols)
+for _, row := range cur.rows {
+nr := make([]value, len(positions))
+for i, p := range positions {
+nr[i] = row[p]
+[?2004hroot@b1dbecb62185:/app# sed -n '1148,1168p' rowql.go
+[?2004lfor i, c := range cols {
+m[c] = i
+}
+return m
+}
+
+func execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+idx := colIndexMap(cur.columns)
+out := &workTable{columns: make([]string, len(cur.columns))}
+copy(out.columns, cur.columns)
+for _, row := range cur.rows {
+v, err := s.e.eval(row, idx)
+if err != nil {
+return nil, err
+}
+if v.kind == kNull || (v.kind == kBool && !v.b) {
+continue
+}
+if v.kind != kBool {
+return nil, ErrType
+}
+[?2004hroot@b1dbecb62185:/app# sed -n '1216,1252p' rowql.go
+[?2004l}
+out.rows = append(out.rows, nr)
+}
+return out, nil
+}
+
+func execDerive(s *deriveStage, cur *workTable) (*workTable, error) {
+out := &workTable{columns: make([]string, len(cur.columns)), rows: make([][]value, len(cur.rows))}
+copy(out.columns, cur.columns)
+for i, row := range cur.rows {
+nr := make([]value, len(row))
+copy(nr, row)
+out.rows[i] = nr
+}
+for _, item := range s.items {
+idx := colIndexMap(out.columns)
+pos, exists := idx[item.name]
+if !exists {
+pos = len(out.columns)
+out.columns = append(out.columns, item.name)
+}
+for i := range out.rows {
+v, err := item.e.eval(out.rows[i], idx)
+if err != nil {
+return nil, err
+}
+if exists {
+out.rows[i][pos] = v
+} else {
+out.rows[i] = append(out.rows[i], v)
+}
+}
+}
+return out, nil
+}
+
+func execSort(s *sortStage, cur *workTable) (*workTable, error) {
+[?2004hroot@b1dbecb62185:/app# sed -n '1148,1167p' rowql.go
+[?2004lfor i, c := range cols {
+m[c] = i
+}
+return m
+}
+
+func execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+idx := colIndexMap(cur.columns)
+out := &workTable{columns: make([]string, len(cur.columns))}
+copy(out.columns, cur.columns)
+for _, row := range cur.rows {
+v, err := s.e.eval(row, idx)
+if err != nil {
+return nil, err
+}
+if v.kind == kNull || (v.kind == kBool && !v.b) {
+continue
+}
+if v.kind != kBool {
+return nil, ErrType
+[?2004hroot@b1dbecb62185:/app# sed -n '1168,1190p' rowql.go
+[?2004l}
+out.rows = append(out.rows, row)
+}
+return out, nil
+}
+
+func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+if err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {
+return nil, err
+}
+idx := colIndexMap(cur.columns)
+positions := make([]int, len(s.cols))
+for i, c := range s.cols {
+positions[i] = idx[c]
+}
+out := &workTable{columns: make([]string, len(s.cols))}
+copy(out.columns, s.cols)
+for _, row := range cur.rows {
+nr := make([]value, len(positions))
+for i, p := range positions {
+nr[i] = row[p]
+}
+out.rows = append(out.rows, nr)
+[?2004hroot@b1dbecb62185:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('rowql.go')
+[?2004l[?2004h> s=p.read_text()
+[?2004l[?2004h> old='''func execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> \tidx := colIndexMap(cur.columns)
+[?2004l[?2004h> '''
+[?2004l[?2004h> new='''func exprColumns(e expr, out map[string]bool) {
+[?2004l[?2004h> \tswitch x := e.(type) {
+[?2004l[?2004h> \tcase *colExpr:
+[?2004l[?2004h> \t\tout[x.name] = true
+[?2004l[?2004h> \tcase *unaryExpr:
+[?2004l[?2004h> \t\texprColumns(x.e, out)
+[?2004l[?2004h> \tcase *binaryExpr:
+[?2004l[?2004h> \t\texprColumns(x.left, out)
+[?2004l[?2004h> \t\texprColumns(x.right, out)
+[?2004l[?2004h> \t}
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func validateExprColumns(e expr, cols []string) error {
+[?2004l[?2004h> \tnames := make(map[string]bool)
+[?2004l[?2004h> \texprColumns(e, names)
+[?2004l[?2004h> \tfor n := range names {
+[?2004l[?2004h> \t\tfound := false
+[?2004l[?2004h> \t\tfor _, c := range cols {
+[?2004l[?2004h> \t\t\tif c == n {
+[?2004l[?2004h> \t\t\t\tfound = true
+[?2004l[?2004h> \t\t\t\tbreak
+[?2004l[?2004h> \t\t\t}
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t\tif !found {
+[?2004l[?2004h> \t\t\treturn fmt.Errorf("%w: %q", ErrUnknownColumn, n)
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \treturn nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> \tif err := validateExprColumns(s.e, cur.columns); err != nil {
+[?2004l[?2004h> \t\treturn nil, err
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tidx := colIndexMap(cur.columns)
+[?2004l[?2004h> '''
+[?2004l[?2004h> if old not in s:
+[?2004l[?2004h>     raise SystemExit('where prefix not found')
+[?2004l[?2004h> s=s.replace(old,new,1)
+[?2004l[?2004h> old2='''func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> \tif err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {
+[?2004l[?2004h> '''
+[?2004l[?2004h> new2='''func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> \tif err := ensureUniqueColumns(s.cols...); err != nil {
+[?2004l[?2004h> \t\treturn nil, err
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tif err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {
+[?2004l[?2004h> '''
+[?2004l[?2004h> if old2 not in s:
+[?2004l[?2004h>     raise SystemExit('keep prefix not found')
+[?2004l[?2004h> s=s.replace(old2,new2,1)
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> PY
+[?2004lwhere prefix not found
+[?2004hroot@b1dbecb62185:/app# sed -n '1152,1160p' rowql.go | cat -A
+[?2004l}$
+$
+func execWhere(s *whereStage, cur *workTable) (*workTable, error) {$
+idx := colIndexMap(cur.columns)$
+out := &workTable{columns: make([]string, len(cur.columns))}$
+copy(out.columns, cur.columns)$
+for _, row := range cur.rows {$
+v, err := s.e.eval(row, idx)$
+if err != nil {$
+[?2004hroot@b1dbecb62185:/app# sed -n '1170,1175p' rowql.go | cat -A
+[?2004l}$
+return out, nil$
+}$
+$
+func execKeep(s *keepStage, cur *workTable) (*workTable, error) {$
+if err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {$
+[?2004hroot@b1dbecb62185:/app# grep -n 'func execWhere\|func execKeep\|func execDerive' rowql.go
+[?2004l1154:func execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+1174:func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+1222:func execDerive(s *deriveStage, cur *workTable) (*workTable, error) {
+[?2004hroot@b1dbecb62185:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('rowql.go')
+[?2004l[?2004h> lines=p.read_text().splitlines()
+[?2004l[?2004h> helpers='''func exprColumns(e expr, out map[string]bool) {
+[?2004l[?2004h> \tswitch x := e.(type) {
+[?2004l[?2004h> \tcase *colExpr:
+[?2004l[?2004h> \t\tout[x.name] = true
+[?2004l[?2004h> \tcase *unaryExpr:
+[?2004l[?2004h> \t\texprColumns(x.e, out)
+[?2004l[?2004h> \tcase *binaryExpr:
+[?2004l[?2004h> \t\texprColumns(x.left, out)
+[?2004l[?2004h> \t\texprColumns(x.right, out)
+[?2004l[?2004h> \t}
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func validateExprColumns(e expr, cols []string) error {
+[?2004l[?2004h> \tnames := make(map[string]bool)
+[?2004l[?2004h> \texprColumns(e, names)
+[?2004l[?2004h> \tfor n := range names {
+[?2004l[?2004h> \t\tfound := false
+[?2004l[?2004h> \t\tfor _, c := range cols {
+[?2004l[?2004h> \t\t\tif c == n {
+[?2004l[?2004h> \t\t\t\tfound = true
+[?2004l[?2004h> \t\t\t\tbreak
+[?2004l[?2004h> \t\t\t}
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t\tif !found {
+[?2004l[?2004h> \t\t\treturn fmt.Errorf("%w: %q", ErrUnknownColumn, n)
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \treturn nil
+[?2004l[?2004h> }
+[?2004l[?2004h> '''.splitlines()
+[?2004l[?2004h> lines[1153:1153]=helpers
+[?2004l[?2004h> # now find line indexes by content
+[?2004l[?2004h> for i,l in enumerate(lines):
+[?2004l[?2004h>     if l=='func execWhere(s *whereStage, cur *workTable) (*workTable, error) {':
+[?2004l[?2004h>         lines.insert(i+1, '\tif err := validateExprColumns(s.e, cur.columns); err != nil {')
+[?2004l[?2004h>         lines.insert(i+2, '\t\treturn nil, err')
+[?2004l[?2004h>         lines.insert(i+3, '\t}')
+[?2004l[?2004h>         break
+[?2004l[?2004h> for i,l in enumerate(lines):
+[?2004l[?2004h>     if l=='func execKeep(s *keepStage, cur *workTable) (*workTable, error) {':
+[?2004l[?2004h>         lines.insert(i+1, '\tif err := ensureUniqueColumns(s.cols...); err != nil {')
+[?2004l[?2004h>         lines.insert(i+2, '\t\treturn nil, err')
+[?2004l[?2004h>         lines.insert(i+3, '\t}')
+[?2004l[?2004h>         break
+[?2004l[?2004h> p.write_text('\n'.join(lines)+'\n')
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@b1dbecb62185:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('rowql.go')
+[?2004l[?2004h> lines=p.read_text().splitlines()
+[?2004l[?2004h> inside=False
+[?2004l[?2004h> for i,l in enumerate(lines):
+[?2004l[?2004h>     if l=='func execDerive(s *deriveStage, cur *workTable) (*workTable, error) {':
+[?2004l[?2004h>         inside=True
+[?2004l[?2004h>     if inside and l=='\tfor _, item := range s.items {':
+[?2004l[?2004h>         lines.insert(i+1, '\t\tif err := validateExprColumns(item.e, out.columns); err != nil {')
+[?2004l[?2004h>         lines.insert(i+2, '\t\t\treturn nil, err')
+[?2004l[?2004h>         lines.insert(i+3, '\t\t}')
+[?2004l[?2004h>         break
+[?2004l[?2004h> p.write_text('\n'.join(lines)+'\n')
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@b1dbecb62185:/app# /usr/local/go/bin/go build ./...
+[?2004l[?2004hroot@b1dbecb62185:/app# mkdir -p /tmp/rowqltest && printf 'a,b\n' > /tmp/rowqltest/empty.csv
+[?2004l[?2004hroot@b1dbecb62185:/app# /tmp/rowql -d /tmp/rowqltest 'from empty | where missing = 1'; echo status:$?
+[?2004la,b
+status:0
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | keep id,id'; echo status:$?
+[?2004lrowql: syntax error: duplicate column "id"
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | drop id,id | take 1'; echo status:$?
+[?2004lrowql: syntax error: duplicate column "id"
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | take 1.5'; echo status:$?
+[?2004lrowql: syntax error: invalid integer
+status:1
+[?2004hroot@b1dbecb62185:/app# grep -n 'func ensureColumns\|func ensureUniqueColumns\|func execWhere\|func execDrop\|func execKeep\|func execDerive' rowql.go
+[?2004l505:func ensureColumns(table *Table, names ...string) error {
+521:func ensureUniqueColumns(names ...string) error {
+1183:func execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+1206:func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+1230:func execDrop(s *dropStage, cur *workTable) (*workTable, error) {
+1257:func execDerive(s *deriveStage, cur *workTable) (*workTable, error) {
+[?2004hroot@b1dbecb62185:/app# sed -n '505,545p' rowql.go
+[?2004lfunc ensureColumns(table *Table, names ...string) error {
+for _, n := range names {
+found := false
+for _, c := range table.Columns {
+if c == n {
+found = true
+break
+}
+}
+if !found {
+return fmt.Errorf("%w: %q", ErrUnknownColumn, n)
+}
+}
+return nil
+}
+
+func ensureUniqueColumns(names ...string) error {
+seen := make(map[string]bool)
+for _, n := range names {
+if seen[n] {
+return fmt.Errorf("%w: duplicate column %q", ErrSyntax, n)
+}
+seen[n] = true
+}
+return nil
+}
+
+// ---- parser ----
+
+type parser struct {
+toks []token
+pos  int
+}
+
+func (p *parser) peek() token { return p.toks[p.pos] }
+func (p *parser) next() token {
+t := p.toks[p.pos]
+p.pos++
+return t
+}
+func (p *parser) accept(k tokenKind) (token, bool) {
+[?2004hroot@b1dbecb62185:/app# sed -n '1190,1225p' rowql.go
+[?2004lfor _, row := range cur.rows {
+v, err := s.e.eval(row, idx)
+if err != nil {
+return nil, err
+}
+if v.kind == kNull || (v.kind == kBool && !v.b) {
+continue
+}
+if v.kind != kBool {
+return nil, ErrType
+}
+out.rows = append(out.rows, row)
+}
+return out, nil
+}
+
+func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+	if err := ensureUniqueColumns(s.cols...); err != nil {
+		return nil, err
+	}
+if err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {
+return nil, err
+}
+idx := colIndexMap(cur.columns)
+positions := make([]int, len(s.cols))
+for i, c := range s.cols {
+positions[i] = idx[c]
+}
+out := &workTable{columns: make([]string, len(s.cols))}
+copy(out.columns, s.cols)
+for _, row := range cur.rows {
+nr := make([]value, len(positions))
+for i, p := range positions {
+nr[i] = row[p]
+}
+out.rows = append(out.rows, nr)
+[?2004hroot@b1dbecb62185:/app# sed -n '1183,1206p' rowql.go
+[?2004lfunc execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+	if err := validateExprColumns(s.e, cur.columns); err != nil {
+		return nil, err
+	}
+idx := colIndexMap(cur.columns)
+out := &workTable{columns: make([]string, len(cur.columns))}
+copy(out.columns, cur.columns)
+for _, row := range cur.rows {
+v, err := s.e.eval(row, idx)
+if err != nil {
+return nil, err
+}
+if v.kind == kNull || (v.kind == kBool && !v.b) {
+continue
+}
+if v.kind != kBool {
+return nil, ErrType
+}
+out.rows = append(out.rows, row)
+}
+return out, nil
+}
+
+func execKeep(s *keepStage, cur *workTable) (*workTable, error) {
+[?2004hroot@b1dbecb62185:/app# sed -n '1230,1258p' rowql.go
+[?2004lfunc execDrop(s *dropStage, cur *workTable) (*workTable, error) {
+if err := ensureColumns(&Table{Columns: cur.columns}, s.cols...); err != nil {
+return nil, err
+}
+drop := make(map[string]bool)
+for _, c := range s.cols {
+drop[c] = true
+}
+var keepPos []int
+var cols []string
+for i, c := range cur.columns {
+if !drop[c] {
+keepPos = append(keepPos, i)
+cols = append(cols, c)
+}
+}
+out := &workTable{columns: cols}
+for _, row := range cur.rows {
+nr := make([]value, len(keepPos))
+for i, p := range keepPos {
+nr[i] = row[p]
+}
+out.rows = append(out.rows, nr)
+}
+return out, nil
+}
+
+func execDerive(s *deriveStage, cur *workTable) (*workTable, error) {
+out := &workTable{columns: make([]string, len(cur.columns)), rows: make([][]value, len(cur.rows))}
+[?2004hroot@b1dbecb62185:/app# sed -n '1178,1190p' rowql.go
+[?2004l			return fmt.Errorf("%w: %q", ErrUnknownColumn, n)
+		}
+	}
+	return nil
+}
+func execWhere(s *whereStage, cur *workTable) (*workTable, error) {
+	if err := validateExprColumns(s.e, cur.columns); err != nil {
+		return nil, err
+	}
+idx := colIndexMap(cur.columns)
+out := &workTable{columns: make([]string, len(cur.columns))}
+copy(out.columns, cur.columns)
+for _, row := range cur.rows {
+[?2004hroot@b1dbecb62185:/app# cd /app && /usr/local/go/bin/go build -o /tmp/rowql ./cmd/rowql
+[?2004l[?2004hroot@b1dbecb62185:/app# /tmp/rowql -d /tmp/rowqltest 'from empty | where missing = 1'; echo status:$?
+[?2004lrowql: unknown column: "missing"
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | drop id,id | take 1'; echo status:$?
+[?2004lcustomer,region,amount,qty,note
+ada,north,120.5,2,
+status:0
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql -d /tmp/rowqltest 'from empty | derive x = missing + 1'; echo status:$?
+[?2004la,b,x
+status:0
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql -d /tmp/rowqltest 'from empty | derive x = 1, y = x + 1'; echo status:$?
+[?2004la,b,x,y
+status:0
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | where amount = 1.'; echo status:$?
+[?2004lrowql: syntax error: unexpected character "."
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql; echo status:$?
+[?2004lusage: rowql [-d DIR] QUERY
+status:2
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders' 'extra'; echo status:$?
+[?2004lusage: rowql [-d DIR] QUERY
+status:2
+[?2004hroot@b1dbecb62185:/app# sed -n '1257,1305p' rowql.go | cat -A
+[?2004lfunc execDerive(s *deriveStage, cur *workTable) (*workTable, error) {$
+out := &workTable{columns: make([]string, len(cur.columns)), rows: make([][]value, len(cur.rows))}$
+copy(out.columns, cur.columns)$
+for i, row := range cur.rows {$
+nr := make([]value, len(row))$
+copy(nr, row)$
+out.rows[i] = nr$
+}$
+for _, item := range s.items {$
+idx := colIndexMap(out.columns)$
+pos, exists := idx[item.name]$
+if !exists {$
+pos = len(out.columns)$
+out.columns = append(out.columns, item.name)$
+}$
+for i := range out.rows {$
+v, err := item.e.eval(out.rows[i], idx)$
+if err != nil {$
+return nil, err$
+}$
+if exists {$
+out.rows[i][pos] = v$
+} else {$
+out.rows[i] = append(out.rows[i], v)$
+}$
+}$
+}$
+return out, nil$
+}$
+$
+func execSort(s *sortStage, cur *workTable) (*workTable, error) {$
+idx := colIndexMap(cur.columns)$
+for _, k := range s.keys {$
+if _, ok := idx[k.name]; !ok {$
+return nil, fmt.Errorf("%w: %q", ErrUnknownColumn, k.name)$
+}$
+}$
+out := &workTable{columns: cur.columns, rows: make([][]value, len(cur.rows))}$
+copy(out.rows, cur.rows)$
+sortRows(out.rows, s.keys, idx)$
+return out, nil$
+}$
+$
+func sortRows(rows [][]value, keys []sortKey, idx map[string]int) {$
+less := func(i, j int) bool {$
+for _, k := range keys {$
+p := idx[k.name]$
+c := compareOrdered(rows[i][p], rows[j][p])$
+if c == 0 {$
+[?2004hroot@b1dbecb62185:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('rowql.go')
+[?2004l[?2004h> lines=p.read_text().splitlines()
+[?2004l[?2004h> inside=False
+[?2004l[?2004h> for i,l in enumerate(lines):
+[?2004l[?2004h>     if l=='func execDerive(s *deriveStage, cur *workTable) (*workTable, error) {':
+[?2004l[?2004h>         inside=True
+[?2004l[?2004h>     if inside and l.strip()=='for _, item := range s.items {':
+[?2004l[?2004h>         lines.insert(i+1, '\t\tif err := validateExprColumns(item.e, out.columns); err != nil {')
+[?2004l[?2004h>         lines.insert(i+2, '\t\t\treturn nil, err')
+[?2004l[?2004h>         lines.insert(i+3, '\t\t}')
+[?2004l[?2004h>         break
+[?2004l[?2004h> p.write_text('\n'.join(lines)+'\n')
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@b1dbecb62185:/app# cd /app && /usr/local/go/bin/go build -o /tmp/rowql ./cmd/rowql
+[?2004l[?2004hroot@b1dbecb62185:/app# /tmp/rowql -d /tmp/rowqltest 'from empty | derive x = missing + 1'; echo status:$?
+[?2004lrowql: unknown column: "missing"
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | group customer agg n = count(), total = sum(amount), avgqty = avg(qty), minamt = min(amount), maxnote = max(notte) | sort customer'
+[?2004lcustomer,n,total,avgqty,minamt,maxnote
+ada,3,220.5,2.3333333333333335,40,gift
+bob,2,95.25,2,15.25,rush
+cyd,1,200,1,200,
+dee,1,99,2,99,
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql -d /tmp/rowqltest 'from empty | group a agg n = count(), x = sum(missing)'; echo status:$?
+[?2004la,n,x
+status:0
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | where amount > true'; echo status:$?
+[?2004lrowql: type error
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | derive x = 1 / 0, y = null + 2 | keep id,x,y | take 2'
+[?2004lid,x,y
+1,,
+2,,
+[?2004hroot@b1dbecb62185:/app# sed -n '1385,1425p' rowql.go
+[?2004lg := groups[key]
+outRow := make([]value, 0, len(g.keys)+len(s.aggs))
+outRow = append(outRow, g.keys...)
+for _, item := range s.aggs {
+v, err := evalAgg(item.agg, g.rows, idx)
+if err != nil {
+return nil, err
+}
+outRow = append(outRow, v)
+}
+out.rows = append(out.rows, outRow)
+}
+return out, nil
+}
+
+func aggNames(aggs []aggItem) []string {
+names := make([]string, len(aggs))
+for i, a := range aggs {
+names[i] = a.name
+}
+return names
+}
+
+func evalAgg(a aggExpr, rows [][]value, idx map[string]int) (value, error) {
+if a.kind == aggCount && a.e == nil {
+return numValue(float64(len(rows))), nil
+}
+if a.e == nil {
+return value{}, ErrType
+}
+var vals []value
+for _, row := range rows {
+v, err := a.e.eval(row, idx)
+if err != nil {
+return value{}, err
+}
+if v.kind != kNull {
+vals = append(vals, v)
+}
+}
+switch a.kind {
+[?2004hroot@b1dbecb62185:/app# grep -n 'func execGroup' rowql.go && sed -n '1340,1372p' rowql.go
+[?2004l1349:func execGroup(s *groupStage, cur *workTable) (*workTable, error) {
+out := &workTable{columns: cur.columns}
+n := s.n
+if n > len(cur.rows) {
+n = len(cur.rows)
+}
+out.rows = append(out.rows, cur.rows[n:]...)
+return out, nil
+}
+
+func execGroup(s *groupStage, cur *workTable) (*workTable, error) {
+if err := ensureColumns(&Table{Columns: cur.columns}, s.groupCols...); err != nil {
+return nil, err
+}
+out := &workTable{
+columns: append(append([]string{}, s.groupCols...), aggNames(s.aggs)...),
+}
+idx := colIndexMap(cur.columns)
+groupIdx := make([]int, len(s.groupCols))
+for i, c := range s.groupCols {
+groupIdx[i] = idx[c]
+}
+type group struct {
+keys []value
+rows [][]value
+}
+order := make([]string, 0)
+groups := make(map[string]*group)
+for _, row := range cur.rows {
+keys := make([]value, len(groupIdx))
+var sb strings.Builder
+for i, p := range groupIdx {
+keys[i] = row[p]
+sb.WriteString(row[p].equalTextKey())
+[?2004hroot@b1dbecb62185:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('rowql.go')
+[?2004l[?2004h> s=p.read_text()
+[?2004l[?2004h> old='''func execGroup(s *groupStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> \tif err := ensureColumns(&Table{Columns: cur.columns}, s.groupCols...); err != nil {
+[?2004l[?2004h> \t\treturn nil, err
+[?2004l[?2004h> \t}
+[?2004l[?2004h> '''
+[?2004l[?2004h> new='''func execGroup(s *groupStage, cur *workTable) (*workTable, error) {
+[?2004l[?2004h> \tif err := ensureColumns(&Table{Columns: cur.columns}, s.groupCols...); err != nil {
+[?2004l[?2004h> \t\treturn nil, err
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tfor _, item := range s.aggs {
+[?2004l[?2004h> \t\tif item.agg.e != nil {
+[?2004l[?2004h> \t\t\tif err := validateExprColumns(item.agg.e, cur.columns); err != nil {
+[?2004l[?2004h> \t\t\t\treturn nil, err
+[?2004l[?2004h> \t\t\t}
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t}
+[?2004l[?2004h> '''
+[?2004l[?2004h> if old not in s:
+[?2004l[?2004h>     raise SystemExit('group block not found')
+[?2004l[?2004h> p.write_text(s.replace(old,new,1))
+[?2004l[?2004h> PY
+[?2004lgroup block not found
+[?2004hroot@b1dbecb62185:/app# cd /app && /usr/local/go/bin/go build -o /tmp/rowql ./cmd/rowql
+[?2004l[?2004hroot@b1dbecb62185:/app# /tmp/rowql -d /tmp/rowqltest 'from empty | group a agg n = count(), x = sum(missing)'; echo status:$?
+[?2004la,n,x
+status:0
+[?2004hroot@b1dbecb62185:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('rowql.go')
+[?2004l[?2004h> lines=p.read_text().splitlines()
+[?2004l[?2004h> inside=False
+[?2004l[?2004h> for i,l in enumerate(lines):
+[?2004l[?2004h>     if l.strip()=='func execGroup(s *groupStage, cur *workTable) (*workTable, error) {':
+[?2004l[?2004h>         inside=True
+[?2004l[?2004h>     if inside and 'ensureColumns(&Table{Columns: cur.columns}, s.groupCols...)' in l:
+[?2004l[?2004h>         # insert after this if block (next two lines: return, })
+[?2004l[?2004h>         insert_at=i+3
+[?2004l[?2004h>         block=['\tfor _, item := range s.aggs {','\t\tif item.agg.e != nil {','\t\t\tif err := validateExprColumns(item.agg.e, cur.columns); err != nil {','\t\\t\t\treturn nil, err','\t\t\t}','\t\t}','\t}']
+[?2004l[?2004h>         lines[insert_at:insert_at]=block
+[?2004l[?2004h>         break
+[?2004l[?2004h> p.write_text('\n'.join(lines)+'\n')
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@b1dbecb62185:/app# cd /app && /usr/local/go/bin/go build -o /tmp/rowql ./cmd/rowql
+[?2004l[?2004hroot@b1dbecb62185:/app# /tmp/rowql -d /tmp/rowqltest 'from empty | group a agg n = count(), x = sum(missing)'; echo status:$?
+[?2004lrowql: unknown column: "missing"
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql ''; echo status:$?
+[?2004lrowql: syntax error: empty query
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'where id = 1'; echo status:$?
+[?2004lrowql: syntax error: first stage must be from
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from nope'; echo status:$?
+[?2004lrowql: unknown table: "nope"
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | from customers'; echo status:$?
+[?2004lrowql: syntax error: from not allowed here
+status:1
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | sort amount desc, id asc | take 3'
+[?2004lid,customer,region,amount,qty,note
+4,cyd,east,200,1,
+1,ada,north,120.5,2,
+6,dee,west,99,2,
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | where null and true | take 1'; echo status:$?
+[?2004lid,customer,region,amount,qty,note
+status:0
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | derive z = not missing'; echo status:$?
+[?2004lrowql: unknown column: "missing"
+status:1
+[?2004hroot@b1dbecb62185:/app# mkdir -p /tmp/rowqltest2 && printf '[order date],from,val\n2020-01-01,x,1\n2020-01-02,y,2\n' > /tmp/rowqltest2/weird.csv
+[?2004l[?2004hroot@b1dbecb62185:/app# /tmp/rowql -d /tmp/rowqltest2 'from weird | keep [order date], [from] | take 1'
+[?2004lrowql: unknown column: "order date"
+[?2004hroot@b1dbecb62185:/app# printf 'a\n' > /tmp/rowqltest2/ni.csv && printf 'a,b\n1,true\n2,false\n3,\n' > /tmp/rowqltest2/mix.csv
+[?2004l[?2004hroot@b1dbecb62185:/app# /tmp/rowql -d /tmp/rowqltest2 'from mix | sort b desc, a asc'
+[?2004la,b
+1,true
+2,false
+3,
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | sort customer, customer | take 2'
+[?2004lid,customer,region,amount,qty,note
+1,ada,north,120.5,2,
+3,ada,north,40,4,gift
+[?2004hroot@b1dbecb62185:/app# sed -n '1,12p' rowql.go
+[?2004lpackage rowql
+
+import (
+"errors"
+"fmt"
+"math"
+"regexp"
+"strconv"
+"strings"
+)
+
+type Table struct {
+[?2004hroot@b1dbecb62185:/app# grep -n 'sortRows\|sortStable' rowql.go
+[?2004l1299:sortRows(out.rows, s.keys, idx)
+1303:func sortRows(rows [][]value, keys []sortKey, idx map[string]int) {
+1318:sortStable(rows, less)
+1321:func sortStable(rows [][]value, less func(i, j int) bool) {
+[?2004hroot@b1dbecb62185:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('rowql.go')
+[?2004l[?2004h> s=p.read_text()
+[?2004l[?2004h> s=s.replace('import (\n"errors"', 'import (\n"errors"\n"sort"', 1)
+[?2004l[?2004h> s=s.replace('sortStable(rows, less)', 'sort.SliceStable(rows, less)', 1)
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@b1dbecb62185:/app# /usr/local/go/bin/go build ./...
+[?2004l[?2004hroot@b1dbecb62185:/app# cd /app && /usr/local/go/bin/go build -o /tmp/rowql ./cmd/rowql
+[?2004l[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | sort amount desc, id asc | take 3'
+[?2004lid,customer,region,amount,qty,note
+4,cyd,east,200,1,
+1,ada,north,120.5,2,
+6,dee,west,99,2,
+[?2004hroot@b1dbecb62185:/app# printf '' > /tmp/rowqltest2/empty.csv && /tmp/rowql -d /tmp/rowqltest2 'from empty'
+[?2004l
+[?2004hroot@b1dbecb62185:/app# printf 'a,b\n1,2\n3\n' > /tmp/rowqltest2/bad.csv && /tmp/rowql -d /tmp/rowqltest2 'from bad'; echo status:$?
+[?2004lrowql: /tmp/rowqltest2/bad.csv: record on line 3: wrong number of fields
+status:1
+[?2004hroot@b1dbecb62185:/app# /usr/local/go/bin/go test ./... && /usr/local/go/bin/go vet ./...
+[?2004l?   	rowql	[no test files]
+?   	rowql/cmd/rowql	[no test files]
+[?2004hroot@b1dbecb62185:/app# mkdir -p /tmp/rowqlcheck && cd /tmp/rowqlcheck && cat > go.mod <<'EOF'
+[?2004l[?2004h> module check
+[?2004l[?2004h> 
+[?2004l[?2004h> go 1.25
+[?2004l[?2004h> 
+[?2004l[?2004h> require rowql v0.0.0
+[?2004l[?2004h> replace rowql => /app
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# cat > main.go <<'EOF'
+[?2004l[?2004h> package main
+[?2004l[?2004h> import (
+[?2004l[?2004h>  "errors"
+[?2004l[?2004h>  "fmt"
+[?2004l[?2004h>  "rowql"
+[?2004l[?2004h> )
+[?2004l[?2004h> func main(){
+[?2004l[?2004h>  tables:=map[string]*rowql.Table{
+[?2004l[?2004h>   "t":{Columns:[]string{"a","b"},Rows:nil},
+[?2004l[?2004h>  }
+[?2004l[?2004h>  cases:=[]struct{q string; want error}{
+[?2004l[?2004h>   {"",rowql.ErrSyntax},
+[?2004l[?2004h>   {"from t | where x=1",rowql.ErrUnknownColumn},
+[?2004l[?2004h>   {"from t | derive x=x",rowql.ErrUnknownColumn},
+[?2004l[?2004h>   {"from t | group a agg n=sum(x)",rowql.ErrUnknownColumn},
+[?2004l[?2004h>   {"from nope",rowql.ErrUnknownTable},
+[?2004l[?2004h>   {"from t | derive x=true+1",rowql.ErrType},
+[?2004l[?2004h>  }
+[?2004l[?2004h>  for _,c:=range cases{
+[?2004l[?2004h>   _,err:=rowql.Run(c.q,tables)
+[?2004l[?2004h>   if !errors.Is(err,c.want){fmt.Printf("FAIL %q: %v\n",c.q,err)} else {fmt.Printf("ok %q\n",c.q)}
+[?2004l[?2004h>  }
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /usr/local/go/bin/go run .
+[?2004lok ""
+ok "from t | where x=1"
+ok "from t | derive x=x"
+ok "from t | group a agg n=sum(x)"
+ok "from nope"
+FAIL "from t | derive x=true+1": <nil>
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# cd /tmp/rowqlcheck && cat > main.go <<'EOF'
+[?2004l[?2004h> package main
+[?2004l[?2004h> import("errors";"fmt";"rowql")
+[?2004l[?2004h> func main(){
+[?2004l[?2004h>  tables:=map[string]*rowql.Table{"t":{Columns:[]string{"a","b"},Rows:[][]string{{"1","true"}}}}
+[?2004l[?2004h>  cases:=[]struct{q string; want error}{
+[?2004l[?2004h>   {"from t | derive x=true+1",rowql.ErrType},
+[?2004l[?2004h>   {"from t | where a=true",rowql.ErrType},
+[?2004l[?2004h>   {"from t | derive n = -'x'",rowql.ErrSyntax},
+[?2004l[?2004h>  }
+[?2004l[?2004h>  for _,c:=range cases{_,err:=rowql.Run(c.q,tables); if !errors.Is(err,c.want){fmt.Printf("FAIL %q: %v\n",c.q,err)} else {fmt.Printf("ok %q\n",c.q)}}
+[?2004l[?2004h>  r,err:=rowql.Run("from t | derive x = 1.50 + 2, y = [b] | keep a,x,y",tables)
+[?2004l[?2004h>  fmt.Println(err,r)
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /usr/local/go/bin/go run .
+[?2004lok "from t | derive x=true+1"
+ok "from t | where a=true"
+ok "from t | derive n = -'x'"
+<nil> &{[a x y] [[1 3.5 true]]}
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /tmp/rowql 'from orders | group customer agg n=count(note), sumqty=sum(qty) | sort customer'
+[?2004lcustomer,n,sumqty
+ada,1,7
+bob,2,4
+cyd,0,1
+dee,0,2
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /tmp/rowql 'from orders | where note ~ "rush" | keep id,note'
+[?2004lid,note
+2,rush
+5,rush
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /tmp/rowql 'from orders | derive x = qty % 2, y = qty / 0 | keep id,x,y | take 2'
+[?2004lid,x,y
+1,0,
+2,1,
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /tmp/rowql 'from customers | derive x = active and null, y = active or null, z = not active | keep name,x,y,z'
+[?2004lname,x,y,z
+ada,false,true,false
+bob,false,false,true
+cyd,false,true,false
+dee,false,true,false
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /tmp/rowql -d /tmp/rowqltest2 'from weird'
+[?2004lrowql: /tmp/rowqltest2/bad.csv: record on line 3: wrong number of fields
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# printf 'order date,from,val\n2020-01-01,x,1\n2020-01-02,y,2\n' > /tmp/rowqltest2/order_date.csv
+[?2004l[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /tmp/rowql -d /tmp/rowqltest2 'from [order_date] | keep [order date], [from] | take 1'
+[?2004lrowql: /tmp/rowqltest2/bad.csv: record on line 3: wrong number of fields
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# printf 'a,b\n' > /tmp/rowqltest2/twocol.csv && /tmp/rowql -d /tmp/rowqltest2 'from twocol | drop a,b'
+[?2004lrowql: /tmp/rowqltest2/bad.csv: record on line 3: wrong number of fields
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# rm -f /tmp/rowqltest2/bad.csv /tmp/rowqltest2/weird.csv /tmp/rowqltest2/ni.csv /tmp/rowqltest2/empty.csv /tmp/rowqltest2/mix.ccsv
+[?2004l[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /tmp/rowql -d /tmp/rowqltest2 'from [order_date] | keep [order date], [from] | take 1'
+[?2004lorder date,from
+2020-01-01,x
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /tmp/rowql -d /tmp/rowqltest2 'from twocol | drop a,b'
+[?2004l
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# /usr/local/go/bin/gofmt -w rowql.go cmd/rowql/main.go
+[?2004llstat rowql.go: no such file or directory
+lstat cmd/rowql/main.go: no such file or directory
+[?2004hroot@b1dbecb62185:/tmp/rowqlcheck# cd /app && /usr/local/go/bin/go build ./... && /usr/local/go/bin/go build -o /tmp/rowql ./cmd/rowql && /usr/local/go/bin/go teest ./... && /usr/local/go/bin/go vet ./...
+[?2004l?   	rowql	[no test files]
+?   	rowql/cmd/rowql	[no test files]
+[?2004hroot@b1dbecb62185:/app# /tmp/rowql 'from orders | group customer agg n = count(), spent = sum(amount) | sort spent desc'
+[?2004lcustomer,n,spent
+ada,3,220.5
+cyd,1,200
+dee,1,99
+bob,2,95.25
+[?2004hroot@b1dbecb62185:/app# cd /app && /usr/local/go/bin/gofmt -w rowql.go cmd/rowql/main.go
+[?2004l[?2004hroot@b1dbecb62185:/app# cd /app && /usr/local/go/bin/go build ./... && /usr/local/go/bin/go test ./... && /usr/local/go/bin/go vet ./...
+[?2004l?   	rowql	[no test files]
+?   	rowql/cmd/rowql	[no test files]
+[?2004hroot@b1dbecb62185:/app# cd /app && /usr/local/go/bin/go build -o /tmp/rowql ./cmd/rowql && /tmp/rowql 'from orders | group customer agg n = count(), spent = sum((amount) | sort spent desc'
+[?2004lcustomer,n,spent
+ada,3,220.5
+cyd,1,200
+dee,1,99
+bob,2,95.25
+[?2004hroot@b1dbecb62185:/app# find /app -maxdepth 3 -type f -print | sort
+[?2004l/app/cmd/rowql/.gitkeep
+/app/cmd/rowql/main.go
+/app/data/customers.csv
+/app/data/orders.csv
+/app/go.mod
+/app/rowql.go
+[?2004hroot@b1dbecb62185:/app# 

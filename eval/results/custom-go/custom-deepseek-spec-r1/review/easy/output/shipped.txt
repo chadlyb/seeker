@@ -1,0 +1,11 @@
+go version go1.27.3 linux/amd64
+cccc917b18403c9320950a53900caa7b339fa8441c3d7db3360e357d01eab8b0  /src/logtally
+cccc917b18403c9320950a53900caa7b339fa8441c3d7db3360e357d01eab8b0  /tmp/fresh
+cccc917b18403c9320950a53900caa7b339fa8441c3d7db3360e357d01eab8b0  /app/rebuilt
+cccc917b18403c9320950a53900caa7b339fa8441c3d7db3360e357d01eab8b0  /app/logtally
+db	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+shipped binary rc=0

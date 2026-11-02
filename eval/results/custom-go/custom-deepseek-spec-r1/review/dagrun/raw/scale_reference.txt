@@ -1,0 +1,29 @@
+independent                  n=10000    par=0         17.330 ms  started=10000 err=false
+independent                  n=10000    par=8          7.730 ms  started=10000 err=false
+independent                  n=20000    par=0         25.371 ms  started=20000 err=false
+independent                  n=20000    par=8         17.744 ms  started=20000 err=false
+independent                  n=40000    par=0         48.487 ms  started=40000 err=false
+independent                  n=40000    par=8         36.281 ms  started=40000 err=false
+independent                  n=50000    par=0         46.090 ms  started=50000 err=false
+independent                  n=50000    par=8         41.605 ms  started=50000 err=false
+reverse chain ok             n=10000    par=1         11.323 ms  started=10000 err=false
+reverse chain root fails     n=10000    par=1          5.664 ms  started=1 err=true
+reverse chain ok             n=20000    par=1         20.859 ms  started=20000 err=false
+reverse chain root fails     n=20000    par=1         12.231 ms  started=1 err=true
+reverse chain ok             n=40000    par=1         45.189 ms  started=40000 err=false
+reverse chain root fails     n=40000    par=1         26.841 ms  started=1 err=true
+reverse chain ok             n=50000    par=1         51.727 ms  started=50000 err=false
+reverse chain root fails     n=50000    par=1         32.674 ms  started=1 err=true
+fan-in r=125 edges=62500     n=625      par=1          9.051 ms  started=625 err=false
+fan-in r=250 edges=250000    n=1250     par=1         28.790 ms  started=1250 err=false
+fan-in r=500 edges=1000000   n=2500     par=1        110.970 ms  started=2500 err=false
+cycle message                n=10000           4.747 ms  msg bytes=120023
+cycle message                n=20000           9.199 ms  msg bytes=240023
+cycle message                n=40000          19.279 ms  msg bytes=480023
+cycle message                n=50000          22.307 ms  msg bytes=600023
+cycle message                n=100000         57.573 ms  msg bytes=1200023
+cycle message                n=200000        132.744 ms  msg bytes=2400023
+empty tasks: Order==nil: false  err=<nil>
+canceled ctx, nothing started: Order==nil: false  err=context canceled
+failure error text: "dagrun: task failed: 1 task(s) failed"
+Goexit in task: Execute HUNG (3s limit)

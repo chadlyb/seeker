@@ -1,0 +1,4 @@
+{"event": "single", "ms_token": 95.5, "repeat": {"top1_agree": 1.0, "kl_mean": 0.0, "kl_max": 0.0, "abs_logit_max": 0.0312}}
+{"event": "batch", "size": 2, "ms_token": 107.0, "vs_single": {"top1_agree": 0.975, "kl_mean": 0.005571, "kl_max": 0.11725, "abs_logit_max": 6.8477}}
+{"event": "batch", "size": 4, "ms_token": 88.8, "vs_single": {"top1_agree": 0.9333, "kl_mean": 0.007668, "kl_max": 0.17082, "abs_logit_max": 7.125}}
+{"event": "batch", "size": 6, "ms_token": 81.6, "vs_single": {"top1_agree": 0.95, "kl_mean": 0.00737, "kl_max": 0.17322, "abs_logit_max": 6.8125}}

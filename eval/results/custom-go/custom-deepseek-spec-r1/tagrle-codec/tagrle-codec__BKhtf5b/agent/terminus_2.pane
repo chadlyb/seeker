@@ -1,0 +1,502 @@
+[?2004hroot@ced120348ca1:/app# ls -la
+[?2004ltotal 12
+drwxr-xr-x 1 root root 4096 Oct 27 05:10 .
+drwxr-xr-x 1 root root 4096 Nov  2 06:15 ..
+-rw-r--r-- 1 1001 1001   23 Oct 27 05:10 go.mod
+[?2004hroot@ced120348ca1:/app# cat > tagrle.go <<'EOF'
+[?2004l[?2004h> package tagrle
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> go.mod "errors"
+[?2004l[?2004h> go.mod "fmt"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> var (
+[?2004l[?2004h> go.mod ErrBadEscape  = errors.New("tagrle: bad escape")
+[?2004l[?2004h> go.mod ErrBadRun     = errors.New("tagrle: bad run")
+[?2004l[?2004h> go.mod ErrBadLiteral = errors.New("tagrle: bad literal")
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> const hexDigits = "0123456789ABCDEF"
+[?2004l[?2004h> 
+[?2004l[?2004h> func encodeByteWithPrefix(b byte, prefix byte) string {
+[?2004l[?2004h> go.mod return string([]byte{prefix, hexDigits[b>>4], hexDigits[b&0x0f]})
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func Encode(data []byte) string {
+[?2004l[?2004h> go.mod if len(data) == 0 {
+[?2004l[?2004h> go.mod go.mod return ""
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod var out []byte
+[?2004l[?2004h> go.mod for i := 0; i < len(data); {
+[?2004l[?2004h> go.mod go.mod j := i + 1
+[?2004l[?2004h> go.mod go.mod for j < len(data) && data[j] == data[i] {
+[?2004l[?2004h> go.mod go.mod go.mod j++
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod n := j - i
+[?2004l[?2004h> go.mod go.mod b := data[i]
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod for n >= 4 {
+[?2004l[?2004h> go.mod go.mod go.mod run := n
+[?2004l[?2004h> go.mod go.mod go.mod if run > 999 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod run = 999
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod out = append(out, '~')
+[?2004l[?2004h> go.mod go.mod go.mod for _, c := range fmt.Sprintf("%d", run) {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod out = append(out, byte(c))
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod out = append(out, ':')
+[?2004l[?2004h> go.mod go.mod go.mod out = append(out, hexDigits[b>>4], hexDigits[b&0x0f])
+[?2004l[?2004h> go.mod go.mod go.mod n -= run
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod if n >= 4 {
+[?2004l[?2004h> go.mod go.mod go.mod // Unreachable, but keeps the intended structure explicit.
+[?2004l[?2004h> go.mod go.mod go.mod continue
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod for k := 0; k < n; k++ {
+[?2004l[?2004h> go.mod go.mod go.mod if b >= 0x21 && b <= 0x7e && b != '~' && b != '%' {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod out = append(out, b)
+[?2004l[?2004h> go.mod go.mod go.mod } else {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod out = append(out, '%')
+[?2004l[?2004h> go.mod go.mod go.mod go.mod out = append(out, hexDigits[b>>4], hexDigits[b&0x0f])
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod i = j
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod return string(out)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func hexVal(c byte) (byte, bool) {
+[?2004l[?2004h> go.mod switch {
+[?2004l[?2004h> go.mod case c >= '0' && c <= '9':
+[?2004l[?2004h> go.mod go.mod return c - '0', true
+[?2004l[?2004h> go.mod case c >= 'A' && c <= 'F':
+[?2004l[?2004h> go.mod go.mod return c - 'A' + 10, true
+[?2004l[?2004h> go.mod case c >= 'a' && c <= 'f':
+[?2004l[?2004h> go.mod go.mod return c - 'a' + 10, true
+[?2004l[?2004h> go.mod default:
+[?2004l[?2004h> go.mod go.mod return 0, false
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func Decode(s string) ([]byte, error) {
+[?2004l[?2004h> go.mod var out []byte
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod for i := 0; i < len(s); {
+[?2004l[?2004h> go.mod go.mod c := s[i]
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod switch {
+[?2004l[?2004h> go.mod go.mod case c == '%':
+[?2004l[?2004h> go.mod go.mod go.mod if i+2 >= len(s) {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadEscape, i)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod hi, ok1 := hexVal(s[i+1])
+[?2004l[?2004h> go.mod go.mod go.mod lo, ok2 := hexVal(s[i+2])
+[?2004l[?2004h> go.mod go.mod go.mod if !ok1 || !ok2 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadEscape, i)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod out = append(out, hi<<4|lo)
+[?2004l[?2004h> go.mod go.mod go.mod i += 3
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod case c == '~':
+[?2004l[?2004h> go.mod go.mod go.mod start := i
+[?2004l[?2004h> go.mod go.mod go.mod i++
+[?2004l[?2004h> go.mod go.mod go.mod if i >= len(s) {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod go.mod countStart := i
+[?2004l[?2004h> go.mod go.mod go.mod digits := 0
+[?2004l[?2004h> go.mod go.mod go.mod for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod digits++
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if digits > 3 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod i++
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod go.mod if digits == 0 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod if s[countStart] == '0' {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod if i >= len(s) || s[i] != ':' {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod i++
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod go.mod if i+2 >= len(s) {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod hi, ok1 := hexVal(s[i])
+[?2004l[?2004h> go.mod go.mod go.mod lo, ok2 := hexVal(s[i+1])
+[?2004l[?2004h> go.mod go.mod go.mod if !ok1 || !ok2 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod go.mod count := int(s[countStart]-'0')
+[?2004l[?2004h> go.mod go.mod go.mod for k := countStart + 1; k < countStart+digits; k++ {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod count = count*10 + int(s[k]-'0')
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod if count < 4 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod go.mod b := hi<<4 | lo
+[?2004l[?2004h> go.mod go.mod go.mod for k := 0; k < count; k++ {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod out = append(out, b)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod i += 2
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod default:
+[?2004l[?2004h> go.mod go.mod go.mod if c < 0x21 || c > 0x7e {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return nil, fmt.Errorf("%w at offset %d", ErrBadLiteral, i)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod out = append(out, c)
+[?2004l[?2004h> go.mod go.mod go.mod i++
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@ced120348ca1:/app# gofmt -w tagrle.go
+[?2004lbash: gofmt: command not found
+[?2004hroot@ced120348ca1:/app# cat -n tagrle.go | head -40
+[?2004l     1	package tagrle
+     2	
+     3	import (
+     4	go.mod "errors"
+     5	go.mod "fmt"
+     6	)
+     7	
+     8	var (
+     9	go.mod ErrBadEscape  = errors.New("tagrle: bad escape")
+    10	go.mod ErrBadRun     = errors.New("tagrle: bad run")
+    11	go.mod ErrBadLiteral = errors.New("tagrle: bad literal")
+    12	)
+    13	
+    14	const hexDigits = "0123456789ABCDEF"
+    15	
+    16	func encodeByteWithPrefix(b byte, prefix byte) string {
+    17	go.mod return string([]byte{prefix, hexDigits[b>>4], hexDigits[b&0x0f]})
+    18	}
+    19	
+    20	func Encode(data []byte) string {
+    21	go.mod if len(data) == 0 {
+    22	go.mod go.mod return ""
+    23	go.mod }
+    24	
+    25	go.mod var out []byte
+    26	go.mod for i := 0; i < len(data); {
+    27	go.mod go.mod j := i + 1
+    28	go.mod go.mod for j < len(data) && data[j] == data[i] {
+    29	go.mod go.mod go.mod j++
+    30	go.mod go.mod }
+    31	go.mod go.mod n := j - i
+    32	go.mod go.mod b := data[i]
+    33	
+    34	go.mod go.mod for n >= 4 {
+    35	go.mod go.mod go.mod run := n
+    36	go.mod go.mod go.mod if run > 999 {
+    37	go.mod go.mod go.mod go.mod run = 999
+    38	go.mod go.mod go.mod }
+    39	go.mod go.mod go.mod out = append(out, '~')
+    40	go.mod go.mod go.mod for _, c := range fmt.Sprintf("%d", run) {
+[?2004hroot@ced120348ca1:/app# which go; go version; ls /usr/local/go/bin 2>/dev/null; ls /usr/local/bin 2>/dev/null | head
+[?2004lbash: go: command not found
+go  gofmt
+[?2004hroot@ced120348ca1:/app# rm -f tagrle.go
+[?2004l[?2004hroot@ced120348ca1:/app# cat > tagrle.go <<'EOF'
+[?2004l[?2004h> package tagrle
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h>     "errors"
+[?2004l[?2004h>     "fmt"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> var (
+[?2004l[?2004h>     ErrBadEscape  = errors.New("tagrle: bad escape")
+[?2004l[?2004h>     ErrBadRun     = errors.New("tagrle: bad run")
+[?2004l[?2004h>     ErrBadLiteral = errors.New("tagrle: bad literal")
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> const hexDigits = "0123456789ABCDEF"
+[?2004l[?2004h> 
+[?2004l[?2004h> func Encode(data []byte) string {
+[?2004l[?2004h>     if len(data) == 0 {
+[?2004l[?2004h>         return ""
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     var out []byte
+[?2004l[?2004h>     for i := 0; i < len(data); {
+[?2004l[?2004h>         j := i + 1
+[?2004l[?2004h>         for j < len(data) && data[j] == data[i] {
+[?2004l[?2004h>             j++
+[?2004l[?2004h>         }
+[?2004l[?2004h>         n := j - i
+[?2004l[?2004h>         b := data[i]
+[?2004l[?2004h> 
+[?2004l[?2004h>         for n >= 4 {
+[?2004l[?2004h>             run := n
+[?2004l[?2004h>             if run > 999 {
+[?2004l[?2004h>                 run = 999
+[?2004l[?2004h>             }
+[?2004l[?2004h>             out = append(out, '~')
+[?2004l[?2004h>             for _, c := range fmt.Sprintf("%d", run) {
+[?2004l[?2004h>                 out = append(out, byte(c))
+[?2004l[?2004h>             }
+[?2004l[?2004h>             out = append(out, ':')
+[?2004l[?2004h>             out = append(out, hexDigits[b>>4], hexDigits[b&0x0f])
+[?2004l[?2004h>             n -= run
+[?2004l[?2004h>         }
+[?2004l[?2004h> 
+[?2004l[?2004h>         for k := 0; k < n; k++ {
+[?2004l[?2004h>             if b >= 0x21 && b <= 0x7e && b != '~' && b != '%' {
+[?2004l[?2004h>                 out = append(out, b)
+[?2004l[?2004h>             } else {
+[?2004l[?2004h>                 out = append(out, '%')
+[?2004l[?2004h>                 out = append(out, hexDigits[b>>4], hexDigits[b&0x0f])
+[?2004l[?2004h>             }
+[?2004l[?2004h>         }
+[?2004l[?2004h> 
+[?2004l[?2004h>         i = j
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     return string(out)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func hexVal(c byte) (byte, bool) {
+[?2004l[?2004h>     switch {
+[?2004l[?2004h>     case c >= '0' && c <= '9':
+[?2004l[?2004h>         return c - '0', true
+[?2004l[?2004h>     case c >= 'A' && c <= 'F':
+[?2004l[?2004h>         return c - 'A' + 10, true
+[?2004l[?2004h>     case c >= 'a' && c <= 'f':
+[?2004l[?2004h>         return c - 'a' + 10, true
+[?2004l[?2004h>     default:
+[?2004l[?2004h>         return 0, false
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func Decode(s string) ([]byte, error) {
+[?2004l[?2004h>     var out []byte
+[?2004l[?2004h> 
+[?2004l[?2004h>     for i := 0; i < len(s); {
+[?2004l[?2004h>         c := s[i]
+[?2004l[?2004h> 
+[?2004l[?2004h>         switch {
+[?2004l[?2004h>         case c == '%':
+[?2004l[?2004h>             if i+2 >= len(s) {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadEscape, i)
+[?2004l[?2004h>             }
+[?2004l[?2004h>             hi, ok1 := hexVal(s[i+1])
+[?2004l[?2004h>             lo, ok2 := hexVal(s[i+2])
+[?2004l[?2004h>             if !ok1 || !ok2 {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadEscape, i)
+[?2004l[?2004h>             }
+[?2004l[?2004h>             out = append(out, hi<<4|lo)
+[?2004l[?2004h>             i += 3
+[?2004l[?2004h> 
+[?2004l[?2004h>         case c == '~':
+[?2004l[?2004h>             start := i
+[?2004l[?2004h>             i++
+[?2004l[?2004h>             if i >= len(s) {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h>             }
+[?2004l[?2004h> 
+[?2004l[?2004h>             countStart := i
+[?2004l[?2004h>             digits := 0
+[?2004l[?2004h>             for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+[?2004l[?2004h>                 digits++
+[?2004l[?2004h>                 if digits > 3 {
+[?2004l[?2004h>                     return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h>                 }
+[?2004l[?2004h>                 i++
+[?2004l[?2004h>             }
+[?2004l[?2004h> 
+[?2004l[?2004h>             if digits == 0 {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h>             }
+[?2004l[?2004h>             if s[countStart] == '0' {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h>             }
+[?2004l[?2004h>             if i >= len(s) || s[i] != ':' {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h>             }
+[?2004l[?2004h>             i++
+[?2004l[?2004h> 
+[?2004l[?2004h>             if i+2 >= len(s) {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h>             }
+[?2004l[?2004h>             hi, ok1 := hexVal(s[i])
+[?2004l[?2004h>             lo, ok2 := hexVal(s[i+1])
+[?2004l[?2004h>             if !ok1 || !ok2 {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h>             }
+[?2004l[?2004h> 
+[?2004l[?2004h>             count := int(s[countStart] - '0')
+[?2004l[?2004h>             for k := countStart + 1; k < countStart+digits; k++ {
+[?2004l[?2004h>                 count = count*10 + int(s[k]-'0')
+[?2004l[?2004h>             }
+[?2004l[?2004h>             if count < 4 {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h>             }
+[?2004l[?2004h> 
+[?2004l[?2004h>             b := hi<<4 | lo
+[?2004l[?2004h>             for k := 0; k < count; k++ {
+[?2004l[?2004h>                 out = append(out, b)
+[?2004l[?2004h>             }
+[?2004l[?2004h>             i += 2
+[?2004l[?2004h> 
+[?2004l[?2004h>         default:
+[?2004l[?2004h>             if c < 0x21 || c > 0x7e {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadLiteral, i)
+[?2004l[?2004h>             }
+[?2004l[?2004h>             out = append(out, c)
+[?2004l[?2004h>             i++
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     return out, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@ced120348ca1:/app# /usr/local/go/bin/gofmt -w tagrle.go
+[?2004l[?2004hroot@ced120348ca1:/app# /usr/local/go/bin/go test ./...
+[?2004l?   	tagrle	[no test files]
+[?2004hroot@ced120348ca1:/app# cat > tagrle_test.go <<'EOF'
+[?2004l[?2004h> package tagrle
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h>     "bytes"
+[?2004l[?2004h>     "errors"
+[?2004l[?2004h>     "testing"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestExamples(t *testing.T) {
+[?2004l[?2004h>     cases := []struct {
+[?2004l[?2004h>         in  []byte
+[?2004l[?2004h>         out string
+[?2004l[?2004h>     }{
+[?2004l[?2004h>         {[]byte("hello"), "hello"},
+[?2004l[?2004h>         {[]byte("aaaa"), "~4:61"},
+[?2004l[?2004h>         {[]byte("aaa"), "aaa"},
+[?2004l[?2004h>         {[]byte("~~~~~"), "~5:7E"},
+[?2004l[?2004h>         {[]byte("~~"), "%7E%7E"},
+[?2004l[?2004h>         {[]byte("a b"), "a%20b"},
+[?2004l[?2004h>         {[]byte("aaaab~~~~  cc"), "~4:61b~4:7E%20%20cc"},
+[?2004l[?2004h>         {bytes.Repeat([]byte("x"), 1003), "~999:78~4:78"},
+[?2004l[?2004h>         {bytes.Repeat([]byte("x"), 1001), "~999:78xx"},
+[?2004l[?2004h>         {nil, ""},
+[?2004l[?2004h>         {[]byte{}, ""},
+[?2004l[?2004h>     }
+[?2004l[?2004h>     for _, c := range cases {
+[?2004l[?2004h>         got := Encode(c.in)
+[?2004l[?2004h>         if got != c.out {
+[?2004l[?2004h>             t.Fatalf("Encode(%q)=%q want %q", c.in, got, c.out)
+[?2004l[?2004h>         }
+[?2004l[?2004h>         dec, err := Decode(c.out)
+[?2004l[?2004h>         if err != nil || !bytes.Equal(dec, c.in) {
+[?2004l[?2004h>             t.Fatalf("Decode(%q)=(%q,%v) want %q", c.out, dec, err, c.in)
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestErrors(t *testing.T) {
+[?2004l[?2004h>     cases := []struct {
+[?2004l[?2004h>         s   string
+[?2004l[?2004h>         err error
+[?2004l[?2004h>     }{
+[?2004l[?2004h>         {"abc%4", ErrBadEscape},
+[?2004l[?2004h>         {"%G0", ErrBadEscape},
+[?2004l[?2004h>         {"~0:41", ErrBadRun},
+[?2004l[?2004h>         {"~3:41", ErrBadRun},
+[?2004l[?2004h>         {"~1000:41", ErrBadRun},
+[?2004l[?2004h>         {"~4-41", ErrBadRun},
+[?2004l[?2004h>         {"~4:4", ErrBadRun},
+[?2004l[?2004h>         {" ", ErrBadLiteral},
+[?2004l[?2004h>     }
+[?2004l[?2004h>     for _, c := range cases {
+[?2004l[?2004h>         dec, err := Decode(c.s)
+[?2004l[?2004h>         if dec != nil || !errors.Is(err, c.err) {
+[?2004l[?2004h>             t.Fatalf("Decode(%q)=(%q,%v) want nil and %v", c.s, dec, err, c.err)
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@ced120348ca1:/app# /usr/local/go/bin/go test ./...
+[?2004l--- FAIL: TestExamples (0.00s)
+    tagrle_test.go:33: Decode("~4:61")=("",tagrle: bad run at offset 0) want "aaaa"
+FAIL
+FAIL	tagrle	0.001s
+FAIL
+[?2004hroot@ced120348ca1:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p = Path('tagrle.go')
+[?2004l[?2004h> s = p.read_text()
+[?2004l[?2004h> s = s.replace('''            if i+2 >= len(s) {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h>             }
+[?2004l[?2004h>             hi, ok1 := hexVal(s[i])''', '''            if i+1 >= len(s) {
+[?2004l[?2004h>                 return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+[?2004l[?2004h>             }
+[?2004l[?2004h>             hi, ok1 := hexVal(s[i])''')
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@ced120348ca1:/app# /usr/local/go/bin/gofmt -w tagrle.go
+[?2004l[?2004hroot@ced120348ca1:/app# /usr/local/go/bin/go test ./...
+[?2004l--- FAIL: TestExamples (0.00s)
+    tagrle_test.go:33: Decode("~4:61")=("",tagrle: bad run at offset 0) want "aaaa"
+FAIL
+FAIL	tagrle	0.001s
+FAIL
+[?2004hroot@ced120348ca1:/app# grep -n -A4 -B3 'i+2' tagrle.go
+[?2004l77-
+78-		switch {
+79-		case c == '%':
+80:			if i+2 >= len(s) {
+81-				return nil, fmt.Errorf("%w at offset %d", ErrBadEscape, i)
+82-			}
+83-			hi, ok1 := hexVal(s[i+1])
+84:			lo, ok2 := hexVal(s[i+2])
+85-			if !ok1 || !ok2 {
+86-				return nil, fmt.Errorf("%w at offset %d", ErrBadEscape, i)
+87-			}
+88-			out = append(out, hi<<4|lo)
+--
+116-			}
+117-			i++
+118-
+119:			if i+2 >= len(s) {
+120-				return nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)
+121-			}
+122-			hi, ok1 := hexVal(s[i])
+123-			lo, ok2 := hexVal(s[i+1])
+[?2004hroot@ced120348ca1:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p = Path('tagrle.go')
+[?2004l[?2004h> s = p.read_text()
+[?2004l[?2004h> old = '''\t\t\tif i+2 >= len(s) {\n\t\t\t\treturn nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)\n\t\t\t}\n\t\t\thi, ok1 := hexVal(s[i])'''
+[?2004l[?2004h> new = '''\t\t\tif i+1 >= len(s) {\n\t\t\t\treturn nil, fmt.Errorf("%w at offset %d", ErrBadRun, start)\n\t\t\t}\n\t\t\thi, ok1 := hexVal(s[i])'''
+[?2004l[?2004h> if old not in s:
+[?2004l[?2004h>     raise SystemExit('pattern not found')
+[?2004l[?2004h> s = s.replace(old, new, 1)
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@ced120348ca1:/app# /usr/local/go/bin/gofmt -w tagrle.go
+[?2004l[?2004hroot@ced120348ca1:/app# /usr/local/go/bin/go test ./...
+[?2004lok  	tagrle	0.001s
+[?2004hroot@ced120348ca1:/app# rm -f tagrle_test.go
+[?2004l[?2004hroot@ced120348ca1:/app# /usr/local/go/bin/go test ./...
+[?2004l?   	tagrle	[no test files]
+[?2004hroot@ced120348ca1:/app# cat go.mod
+[?2004lmodule tagrle
+
+go 1.25
+[?2004hroot@ced120348ca1:/app# 

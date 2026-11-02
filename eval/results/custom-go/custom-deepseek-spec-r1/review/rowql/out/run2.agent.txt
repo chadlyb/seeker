@@ -1,0 +1,64 @@
+$ rowql from nosuch | keep a, a
+0000000   r   o   w   q   l   :       u   n   k   n   o   w   n       t
+rowql: unknown table: "nosuch"
+[exit 1]
+$ rowql from orders | where 1 | keep id, id
+0000000   r   o   w   q   l   :       t   y   p   e       e   r   r   o
+rowql: type error
+[exit 1]
+$ rowql from orders | where nope | keep id, id
+0000000   r   o   w   q   l   :       u   n   k   n   o   w   n       c
+rowql: unknown column: "nope"
+[exit 1]
+$ rowql from orders | keep id, id
+0000000   r   o   w   q   l   :       s   y   n   t   a   x       e   r
+rowql: syntax error: duplicate column "id"
+[exit 1]
+$ rowql -d /tmp/c "from n | group a, b agg k = count()"  (NUL shown as @)
+a,b,k
+x@s:y,z,2
+$ 40 runs of: from orders | where zz1 = 1 and zz2 = 2 and zz3 = 3 (stderr, uniq -c)
+     29 rowql: unknown column: "zz1"
+      8 rowql: unknown column: "zz2"
+      3 rowql: unknown column: "zz3"
+== bench
+  25000  from big | sort k        median     12.4 ms  min     12.3 ms
+  25000  from big                 median      7.5 ms  min      6.9 ms
+  50000  from big | sort k        median     25.1 ms  min     24.8 ms
+  50000  from big                 median     14.2 ms  min     13.8 ms
+ 100000  from big | sort k        median     50.5 ms  min     49.9 ms
+ 100000  from big                 median     27.6 ms  min     26.9 ms
+ 200000  from big | sort k        median    103.0 ms  min    102.2 ms
+ 200000  from big                 median     54.8 ms  min     54.0 ms
+$ rowql from nosuch | keep a, a
+0000000   r   o   w   q   l   :       u   n   k   n   o   w   n       t
+rowql: unknown table: "nosuch"
+[exit 1]
+$ rowql from orders | where 1 | keep id, id
+0000000   r   o   w   q   l   :       t   y   p   e       e   r   r   o
+rowql: type error
+[exit 1]
+$ rowql from orders | where nope | keep id, id
+0000000   r   o   w   q   l   :       u   n   k   n   o   w   n       c
+rowql: unknown column: "nope"
+[exit 1]
+$ rowql from orders | keep id, id
+0000000   r   o   w   q   l   :       s   y   n   t   a   x       e   r
+rowql: syntax error: duplicate column "id"
+[exit 1]
+$ rowql -d /tmp/c "from n | group a, b agg k = count()"  (NUL shown as @)
+a,b,k
+x@s:y,z,2
+$ 40 runs of: from orders | where zz1 = 1 and zz2 = 2 and zz3 = 3 (stderr, uniq -c)
+     31 rowql: unknown column: "zz1"
+      3 rowql: unknown column: "zz2"
+      6 rowql: unknown column: "zz3"
+== bench
+  25000  from big | sort k        median     12.5 ms  min     12.4 ms
+  25000  from big                 median     10.0 ms  min      9.4 ms
+  50000  from big | sort k        median     25.7 ms  min     24.9 ms
+  50000  from big                 median     14.2 ms  min     13.7 ms
+ 100000  from big | sort k        median     57.2 ms  min     52.5 ms
+ 100000  from big                 median     27.5 ms  min     27.2 ms
+ 200000  from big | sort k        median    106.2 ms  min    103.6 ms
+ 200000  from big                 median     54.7 ms  min     54.0 ms

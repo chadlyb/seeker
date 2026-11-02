@@ -8,6 +8,8 @@ Compute is the main limit, and reads are the smaller part. At the 64 GiB cache t
 
 So a perfect cache would reach about 15.5 tok/s, not more. That caps every SSD fix at about +45%.
 
+Later work moved past that ceiling by changing compute, not reads. A one-kernel Sinkhorn, fewer syncs and a small-batch path made DSpark speculative decoding pay off. Real agent sessions now decode at about 15 tok/s ([Speed patches](#speed-patches)).
+
 These figures use the paper's scheme. The final FP4 build at a 90 GiB cache decodes at 9.9 tok/s, or 101 ms per token, and takes 65 ms with everything in memory ([log](smoke/logs/profile-fp4full-c90.log)). So more bits barely changed compute, and reads now take about 36 ms per token. The ceiling stays near 15.5 tok/s, or about +56%. Affine 4-bit was slightly slower, at 103 ms ([log](smoke/logs/profile-final-c90.log)).
 
 ## Method
@@ -79,9 +81,11 @@ ArgoDrive at 18.7 tok/s and the M5 Pro at 16 tok/s both pass our 15.5 tok/s ceil
    - Rerouting to cached experts has more support in papers. [One preprint](https://tldr.takara.ai/p/2608.18261) reports about 80% fewer misses at up to 3.4% worse perplexity, on small models. [Another](https://arxiv.org/abs/2412.00099) reports the same kind of trade-off.
    - At 90 GiB, 80% fewer misses would give only about 14–15 tok/s. It also adds quality loss to a build that's already quantized hard.
 
-## DSpark speculative decoding: slower here
+## DSpark speculative decoding: slower on the old batch path
 
-DSpark drafts a few tokens with three small layers, then has the full model check them in one batch. It's slower than plain decoding on this machine, even though the full model accepts about 9 of every 10 checked drafts. Leave it off. Audit notes are in [AUDIT.md](AUDIT.md#dspark-audit).
+DSpark drafts a few tokens with three small layers, then has the full model check them in one batch. On the runtime's own batch path, it's slower than plain decoding, even though the full model accepts about 9 of every 10 checked drafts. With the small-batch path, it's faster: see [Speed patches](#speed-patches). Audit notes are in [AUDIT.md](AUDIT.md#dspark-audit).
+
+The table below is the old path.
 
 All runs use a 90 GiB cache, an 8K prompt and 400 tokens. Speed covers the last 300 tokens. Logs: `smoke/logs/dspark-*.log`.
 
@@ -200,9 +204,90 @@ Limits: the kernel hasn't run a coding benchmark, and the server test was a shor
 - **Prediction has more room.** Perfect foresight halves misses, worth about 14 ms. No real policy reaches that.
 - **Cache size has more effect than policy.** At 3,479 slots (64 GiB), LRU misses rise to 25.6 and 26.4.
 
-## Ideas not yet tested
+## Speed patches
 
-[docs/speed-brainstorm-fable.md](docs/speed-brainstorm-fable.md) is an independent analysis of this profile. It ran nothing, so its figures are estimates. It argues that speculative decoding lost because of how the runtime handles small batches.
+[docs/speed-brainstorm-fable.md](docs/speed-brainstorm-fable.md) is an independent analysis of this profile. It ran nothing, so its figures are estimates. We tested its ideas with [speed_patches.py](smoke/speed_patches.py), which turns each change on with an environment variable. The sweeps are `smoke/sweep-speed*.sh`, and their logs are `smoke/logs/speed-*.log`.
+
+### Settings: no gain
+
+Plain decode with the kernel on runs at 10.89 and 10.91 tok/s. None of the settings beat that ([sweep-speed1.log](smoke/logs/sweep-speed1.log)):
+
+| Setting | tok/s, two runs |
+|---|---|
+| `DEEPINFER_IO_SPLIT=2` | 10.83, 10.82 |
+| `DEEPINFER_IO_SPLIT=4` | 10.77, 10.76 |
+| `--spec-k 6` | 10.47, 10.31 |
+| `MLX_MAX_OPS_PER_BUFFER=10` | 10.81, 10.90 |
+| `MLX_MAX_OPS_PER_BUFFER=20` | 10.90, 10.90 |
+
+### Fewer syncs: +5%
+
+- **`DEEPINFER_ASYNC_EXPERTS=1`** starts the GPU as soon as a layer's expert graph exists.
+- **`DEEPINFER_NO_INDEX_EVAL=1`** skips the indexer's eval on single tokens.
+
+Together they reach 11.45 and 11.44 tok/s, and compute drops from 54.9 to 48.8 ms. Greedy output is identical to the base. The indexer change alone changes the logits, and with both on it doesn't, which is unexplained.
+
+### Small batches: speculative decoding now wins
+
+`DEEPINFER_SMALL_BATCH=8` gives batches of up to 8 tokens the decode path: one `gather_qmm` over the slab, hits first, and no blocking evals. With everything in memory, the cost per token falls by about a third ([speed-batch-small.log](smoke/logs/speed-batch-small.log)):
+
+| Batch | ms per token, old path | ms per token, new path |
+|---:|---:|---:|
+| 1 | 95.5 | 95.5 |
+| 2 | 107 | 77.6 |
+| 4 | 88.8 | 61.4 |
+| 6 | 81.6 | 55.5 |
+
+At temperature 1 with the kernel and both sync patches on, 8K prompt, 400 tokens:
+
+| Workload | Plain | DSpark, old path | DSpark, new path |
+|---|---:|---:|---:|
+| Prose | 10.96, 10.82 | 8.61, 8.60 | 13.28, 13.26 |
+| Code | 10.32, 10.31 | not run | 13.68, 13.68 |
+
+Acceptance on the new path was 90% for prose and 94% for code, at 3.5 and 4.4 tokens per round. Thresholds of 0.2 and 0.3 were no better. The partial-accept re-feed is unchanged.
+
+**Quality held.** Scoring with batches of 4 on the small path gave 0.2410 NLL and 97.34% agreement on short prompts. Four long-prompt draws averaged 0.3396 and 96.44%, within noise of single-token decoding ([score logs](smoke/logs/), `score-fw1017-*-small4*.log`). This scores the verify step, not the whole loop.
+
+### In real agent sessions: 1.5x
+
+The five Go tasks ran with DSpark and all three patches ([review](eval/results/custom-go/custom-deepseek-spec-r1/REVIEW.md)). Server decode rose from 9.9 to 15.3 tok/s on the hard tasks, and from 9.9 to 14.8 on the easy ones. Short prompts ran at about 17 tok/s, and prompts above 32K at about 13. All five tasks passed, and review scores matched the baseline within one point.
+
+### Expert guesses: little room left
+
+The runtime guesses 3 of the next layer's experts and reads them once the current layer's misses land. Several ideas to make those guesses pay failed:
+
+- **More read threads changed nothing.** With 1, 2 or 4 threads, decode stayed at about 11.5 tok/s, and 6 guesses dropped it to about 10.9 ([sweep-speed4.log](smoke/logs/sweep-speed4.log)).
+- **A trained predictor lost to the runtime's own gate.** A ridge model on the hidden state caught 2.2 misses per token against the gate's 5.5 ([fit-predictor.log](smoke/logs/fit-predictor.log)).
+- **Guessing further ahead cuts misses but not time.** Offline, guesses H layers ahead keep most of their accuracy ([horizon-check.log](smoke/logs/horizon-check.log)). `DEEPINFER_SPEC_HORIZON` tests this in the runtime ([sweep-speed6.log](smoke/logs/sweep-speed6.log)):
+
+| Layers ahead | Offline: misses caught per token | Real: tok/s, two runs | Real: misses per token | Real: guesses that landed |
+|---:|---:|---|---:|---:|
+| 1 (today) | 5.5 | 11.38, 11.41 | 20.5 | 0.6 |
+| 2 | 4.9 | 11.20, 11.30 | 17.9 | 3.0 |
+| 3 | 4.4 | 10.69, 10.76 | 19.3 | 1.2 |
+| 5 | 3.6 | 10.36, 10.31 | 20.7 | 0.4 |
+
+Only 0.6 of 5.5 possible catches land in time today. Two layers ahead lands five times as many, but the extra reads compete with demand reads, so speed doesn't move.
+
+**Guesses during batches may help a little.** The runtime makes no guesses on batched forwards, which is most of speculative decoding. `DEEPINFER_SPEC_BATCH=1` adds them, from the last token. Sampling at temperature 1 doesn't repeat exactly from run to run here, so only runs with the same output compare cleanly:
+
+| Guesses | Steady tok/s, same output | Steady tok/s, other runs | SSD wait, ms per token |
+|---|---|---|---:|
+| None | 13.22, 13.11 | | 40.1, 40.8 |
+| 1 layer ahead | 13.77 | 14.52 | 35.2, 31.9 |
+| 2 layers ahead | 13.32 | 14.32 | 37.2, 32.3 |
+| 3 layers ahead | | 13.97, 13.54 | 33.8, 36.3 |
+
+One layer ahead gave about 4% on the same output, and cut SSD wait by 5–9 ms. That's one clean pair, so it needs more runs before adoption.
+
+### What's left
+
+At 15 tok/s in real sessions, the target of 20–25 needs about 15–25 ms less per token. Reads still cost 32–41 ms per token in speculative runs, and compute about 49 ms per single token. The remaining ideas:
+- Segmented LRU in the real store: about 1 fewer miss per token in simulation ([Cache policies](#cache-policies)).
+- Guesses during batches, if more runs confirm the gain.
+- The partial-accept re-feed in DSpark.
+- Fewer per-op costs in compute, which likely needs work below MLX's op model.
 
 ## What this doesn't show
 

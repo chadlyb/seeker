@@ -1,0 +1,11 @@
+--- FAIL: TestIntArgs (0.00s)
+    --- FAIL: TestIntArgs/int-overflow-is-grammatical (0.00s)
+        break_test.go:80: query "from t | take 99999999999999999999 | keep a"
+              got  "ERR:syntax" (err=rowql: syntax error: unexpected "99999999999999999999" at 14)
+              want "1;2;3"
+        break_test.go:80: query "from t | skip 99999999999999999999 | keep a"
+              got  "ERR:syntax" (err=rowql: syntax error: unexpected "99999999999999999999" at 14)
+              want ""
+FAIL
+FAIL	rowql	0.050s
+FAIL

@@ -549,13 +549,17 @@ def main():
 
     def load():
         import hc_kernel
+        import speed_patches
         from deepinfer_mac.engine import EOS_ID, LLM, SamplingParams
         from deepinfer_mac.model import model as M
 
         hc_kernel.install_from_env(M)
+        patches = speed_patches.install_from_env(M)
 
         t = time.perf_counter()
         llm = LLM(a.model, expert_cache_gb=a.cache_gb)
+        if llm.dspark is not None:
+            llm.dspark.ADAPTIVE = False  # it settled on plain decoding on the old batch path
         print(json.dumps({"event": "loaded", "load_s": round(time.perf_counter() - t, 1), "cache_gb": a.cache_gb}), flush=True)
         return llm, SamplingParams, EOS_ID
 

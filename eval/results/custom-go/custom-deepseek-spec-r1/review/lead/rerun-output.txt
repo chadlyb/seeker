@@ -1,0 +1,32 @@
+--- from nosuch | keep a, a
+rowql: unknown table: "nosuch"
+exit=1
+--- from orders | where nope | keep id, id
+rowql: unknown column: "nope"
+exit=1
+--- from orders | keep id, id
+rowql: syntax error: duplicate column "id"
+exit=1
+--- unknown-column order over 20 runs
+     14 rowql: unknown column: "zz1"
+      3 rowql: unknown column: "zz2"
+      3 rowql: unknown column: "zz3"
+--- not null
+id,v,n
+1,,true
+2,true,false
+--- lone bool min
+rowql: type error
+exit=1
+--- sort reversed 50000 rows: 0.0239067 s
+--- sort reversed 200000 rows: 0.0956268 s
+--- 1 MiB message line
+logtally: /tmp/t/big.log: bufio.Scanner: token too long
+exit=1
+=== RUN   TestWide
+    wide_test.go:22: wide n=10000: 126.950244ms
+    wide_test.go:22: wide n=20000: 581.69924ms
+    wide_test.go:22: wide n=40000: 2.527983812s
+--- PASS: TestWide (3.24s)
+PASS
+ok  	dagrun	3.245s

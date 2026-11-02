@@ -1,0 +1,6 @@
+fw1017-general-small4 {"event": "summary", "mode": "batch4", "cases": 100, "skipped": 0, "tokens": 3002, "avg_nll": 0.241043, "api_avg_nll": 0.216177, "top1": "2741/2816", "top1_pct": 97.34, "mean_abs_logprob_gap": 0.0622} tb=0
+fw1017-long-small4 {"event": "summary", "mode": "batch4", "cases": 9, "skipped": 0, "tokens": 576, "avg_nll": 0.345182, "api_avg_nll": 0.313175, "top1": "553/576", "top1_pct": 96.01, "mean_abs_logprob_gap": 0.0843} tb=0
+fw1017-long-small4-noise1 {"event": "summary", "mode": "batch4", "cases": 9, "skipped": 0, "tokens": 576, "avg_nll": 0.338271, "api_avg_nll": 0.313175, "top1": "558/576", "top1_pct": 96.88, "mean_abs_logprob_gap": 0.0816} tb=0
+fw1017-long-small4-noise2 {"event": "summary", "mode": "batch4", "cases": 9, "skipped": 0, "tokens": 576, "avg_nll": 0.341517, "api_avg_nll": 0.313175, "top1": "558/576", "top1_pct": 96.88, "mean_abs_logprob_gap": 0.0879} tb=0
+fw1017-long-small4-noise3 {"event": "summary", "mode": "batch4", "cases": 9, "skipped": 0, "tokens": 576, "avg_nll": 0.333236, "api_avg_nll": 0.313175, "top1": "550/576", "top1_pct": 95.49, "mean_abs_logprob_gap": 0.0879} tb=0
+ALLDONE

@@ -1,0 +1,55 @@
+## go vet
+vet rc=0
+## gofmt -l
+(end gofmt)
+## agent's own test suite
+ok  	scheduler/agenda	0.001s
+## hidden tests
+PASSED 17/17
+## oracle tests on agent code
+    agenda_oracle_test.go:125: checked 142149 cases
+--- PASS: TestBitmapExhaustive (0.08s)
+--- PASS: TestBitmapRandom (0.68s)
+--- PASS: TestParseAllValidClockPairs (0.15s)
+--- PASS: TestParseHourMinuteGrid (0.17s)
+--- PASS: TestParseByteMutations (0.00s)
+    agenda_oracle_test.go:248: symptom 1 Merge: [10:00-13:00]
+    agenda_oracle_test.go:249: symptom 1 Free:  [09:00-10:00 13:00-17:00]
+    agenda_oracle_test.go:250: symptom 2 Free:  [09:30-17:00]
+    agenda_oracle_test.go:252: symptom 3 Parse: {1380 1440} <nil>
+--- PASS: TestReportedSymptoms (0.00s)
+PASS
+ok  	scheduler/agenda	1.085s
+## race
+ok  	scheduler/agenda	8.540s
+## same oracle on the unfixed starter (must fail)
+    agenda_oracle_test.go:120: Free([{0 0} {0 0} {1 2}],1,5)=[{1 1} {2 5}] want [{2 5}]
+--- FAIL: TestBitmapExhaustive (0.00s)
+    agenda_oracle_test.go:143: Merge([{408 427} {37 122} {16 172} {311 351}])=[{16 122} {311 351} {408 427}] want [{16 172} {311 351} {408 427}]
+--- FAIL: TestBitmapRandom (0.00s)
+    agenda_oracle_test.go:197: ParseSpan("00:00-24:00")={0 0},agenda: bad span "00:00-24:00" want {0 1440}
+--- FAIL: TestParseAllValidClockPairs (0.00s)
+    agenda_oracle_test.go:207: ParseSpan("00:00-24:00")={0 0},agenda: bad span "00:00-24:00" want {0 1440}
+--- FAIL: TestParseHourMinuteGrid (0.00s)
+    agenda_oracle_test.go:220: ParseSpan("03:00-24:00")={0 0},agenda: bad span "03:00-24:00" want {180 1440}
+--- FAIL: TestParseByteMutations (0.00s)
+    agenda_oracle_test.go:248: symptom 1 Merge: [10:00-11:00 11:45-13:00]
+    agenda_oracle_test.go:249: symptom 1 Free:  [09:00-10:00 11:00-11:45 13:00-17:00]
+    agenda_oracle_test.go:250: symptom 2 Free:  [09:00-09:00 09:30-17:00]
+    agenda_oracle_test.go:252: symptom 3 Parse: {0 0} agenda: bad span "23:00-24:00"
+--- PASS: TestReportedSymptoms (0.00s)
+FAIL
+FAIL	scheduler/agenda	0.003s
+FAIL
+## same oracle on the reference (Free has no clamp, shows the clamp is not needed)
+ok  	scheduler/agenda	2.098s
+## agent code with the clamp at agenda.go:64-68 removed
+		}
+		if b.Start > pos {
+			free = append(free, Span{Start: pos, End: b.Start})
+		}
+		pos = b.End
+	}
+	if pos < dayEnd {
+		free = append(free, Span{Start: pos, End: dayEnd})
+ok  	scheduler/agenda	2.251s

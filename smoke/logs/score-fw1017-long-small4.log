@@ -1,0 +1,11 @@
+{"event": "case", "case": "case_000", "prompt": 8197, "target": 64, "aligned": true, "single_nll": 0.1293, "single_top1": "64/64", "batch_nll": 0.1236, "batch_top1": "63/64", "s": 38.6}
+{"event": "case", "case": "case_001", "prompt": 8197, "target": 64, "aligned": true, "single_nll": 0.5487, "single_top1": "60/64", "batch_nll": 0.5476, "batch_top1": "60/64", "s": 35.1}
+{"event": "case", "case": "case_002", "prompt": 8196, "target": 64, "aligned": true, "single_nll": 0.4043, "single_top1": "59/64", "batch_nll": 0.388, "batch_top1": "61/64", "s": 34.7}
+{"event": "case", "case": "case_003", "prompt": 16389, "target": 64, "aligned": true, "single_nll": 0.2315, "single_top1": "63/64", "batch_nll": 0.2235, "batch_top1": "63/64", "s": 55.0}
+{"event": "case", "case": "case_004", "prompt": 16389, "target": 64, "aligned": true, "single_nll": 0.3408, "single_top1": "62/64", "batch_nll": 0.3362, "batch_top1": "61/64", "s": 53.3}
+{"event": "case", "case": "case_005", "prompt": 16388, "target": 64, "aligned": true, "single_nll": 0.3957, "single_top1": "58/64", "batch_nll": 0.4054, "batch_top1": "59/64", "s": 53.1}
+{"event": "case", "case": "case_006", "prompt": 32772, "target": 64, "aligned": true, "single_nll": 0.4369, "single_top1": "64/64", "batch_nll": 0.4272, "batch_top1": "62/64", "s": 91.2}
+{"event": "case", "case": "case_007", "prompt": 32773, "target": 64, "aligned": true, "single_nll": 0.2994, "single_top1": "64/64", "batch_nll": 0.3082, "batch_top1": "63/64", "s": 89.6}
+{"event": "case", "case": "case_008", "prompt": 32773, "target": 64, "aligned": true, "single_nll": 0.3388, "single_top1": "60/64", "batch_nll": 0.3468, "batch_top1": "61/64", "s": 89.9}
+{"event": "summary", "mode": "single", "cases": 9, "skipped": 0, "tokens": 576, "avg_nll": 0.347267, "api_avg_nll": 0.313175, "top1": "554/576", "top1_pct": 96.18, "mean_abs_logprob_gap": 0.0895}
+{"event": "summary", "mode": "batch4", "cases": 9, "skipped": 0, "tokens": 576, "avg_nll": 0.345182, "api_avg_nll": 0.313175, "top1": "553/576", "top1_pct": 96.01, "mean_abs_logprob_gap": 0.0843}
