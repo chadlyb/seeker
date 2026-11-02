@@ -54,12 +54,12 @@ def install(M):
 
 
 def install_from_env(M):
-    seed = os.environ.get("DEEPINFER_HC_NOISE")
-    if seed:
-        install_noise(M, int(seed))
     on = bool(os.environ.get("DEEPINFER_HC_KERNEL"))
     if on:
         install(M)
+    seed = os.environ.get("DEEPINFER_HC_NOISE")
+    if seed:
+        install_noise(M, int(seed))
     return on
 
 

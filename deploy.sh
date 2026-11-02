@@ -20,7 +20,7 @@ runtime_files=(
     deepinfer_mac/model/ops.py deepinfer_mac/model/vision.py deepinfer_mac/dspark.py
 )
 converter_files=(dsconvert.py test_dsconvert.py check_build.py)
-smoke_files=(smoke.py long_prompt.py profile_decode.py dspark_speed.py batch_vs_single.py score_official.py profile_compute.py hc_kernel.py sinkhorn_parity.py engram_fp8.py bench_qmm.py apply_fp4_runtime.py check_fp4_record.py run-smoke.sh)
+smoke_files=(smoke.py long_prompt.py trace_routes.py simulate_cache.py profile_decode.py dspark_speed.py batch_vs_single.py score_official.py profile_compute.py hc_kernel.py sinkhorn_parity.py engram_fp8.py bench_qmm.py apply_fp4_runtime.py check_fp4_record.py run-smoke.sh)
 # apply_fp4_runtime.py changes these on the Mac, so --check can't compare them with the reference.
 patched_files=(deepinfer_mac/format.py deepinfer_mac/store.py deepinfer_mac/model/model.py)
 mac_py=${DEPLOY_PY:-'~/vllm-metal/venv/bin/python'}

@@ -4,8 +4,12 @@ Converter-specific items are in [converter/TODO.md](converter/TODO.md). Server l
 
 ## Imminent
 
-- Find the missing compute: about 50 of the 65 ms per token isn't expert math, and we don't know where it goes.
-- Compare cache policies offline: log a routing trace, then replay it through LRU, a decayed count and a perfect-foresight policy.
+- Test the speed ideas in [docs/speed-brainstorm-fable.md](docs/speed-brainstorm-fable.md): settings first (`DEEPINFER_IO_SPLIT=2`, `--spec-k 6`, `MLX_MAX_OPS_PER_BUFFER=10`), then `async_eval` and fewer indexer syncs, then small-batch handling for speculative decoding. All its figures are estimates.
+- Try segmented LRU in the real store: about 1 fewer decode miss per token, and about a fifth fewer prefill misses in simulation ([results](PERFORMANCE.md#cache-policies)).
+- Test a better next-layer predictor offline, using `smoke/logs/traces/`. Perfect foresight would halve misses.
+- Run a coding benchmark with the one-kernel Sinkhorn on. It's on by default in the server, and hasn't run a long session ([results](PERFORMANCE.md#the-one-kernel-sinkhorn)).
+- Test a cheaper reviewer in the agent team: a fresh Qwen session, and DeepSeek with tools ([report](eval/results/custom-go/team-qwen-deepseek-r1/REPORT.md)).
+- Add the Go results, team test and speed work to [PAPER.md](PAPER.md), and republish if the user wants it.
 - Find out why the FP4 build writes so much less text per step. Compare both builds on one fixed agent prompt, and check which is closer to the hosted model's habits.
 - Rescore or discount earlier runs that had the image leak. The `flint` runs may have read the same copy ([review](eval/results/swe-round1/REVIEW-deepseek-1017-r1.md#4-the-leak-in-the-benchmark-image)).
 - Add `queryset_pickle` and similar wider modules to the review checklist. Hidden tests missed several real regressions.

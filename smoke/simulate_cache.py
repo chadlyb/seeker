@@ -9,6 +9,7 @@ Reports decode misses per token, the number that sets read time. Policies:
            clock. It's the shape of Basalt's adaptive tier.
   slru-P:  segmented LRU: new experts go to a probation segment that holds a share P of the slots.
   lru2:    evicts the oldest second-to-last use.
+  slru-P+spec: the same, with speculative reads inserted cold in probation.
   opt:     Belady's perfect foresight. No real policy can beat it.
 
 The simulation has no timing. It treats each layer's experts as one group that can't evict itself.
@@ -98,7 +99,19 @@ class SLRU(LRU):
         return False
 
     def speculate(self, k, group):
-        return False
+        if k in self.d or k in self.hot:
+            return False
+        while len(self.d) + len(self.hot) >= self.slots:
+            pool = self.d if self.d else self.hot
+            for v in pool:
+                if v not in group:
+                    del pool[v]
+                    break
+            else:
+                break
+        self.d[k] = 1
+        self.d.move_to_end(k, last=False)
+        return True
 
 
 class Decay:
@@ -234,6 +247,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("trace", type=Path)
     ap.add_argument("--slots", type=int, required=True)
+    ap.add_argument("--only", help="comma-separated policy names")
     a = ap.parse_args()
     events = load(a.trace)
     tokens = sum(1 for k, key, _ in events if k == "D" and key == "L00")
@@ -245,10 +259,14 @@ def main():
     }
     for share in (0.1, 0.2, 0.5):
         policies[f"slru-{share}"] = lambda s=share: run_online(events, SLRU(a.slots, s), False)
+    policies["slru-0.2+spec"] = lambda: run_online(events, SLRU(a.slots, 0.2), True)
     for half_life in (2000, 20000, 200000, 2000000):
         policies[f"decay-{half_life}"] = lambda h=half_life: run_online(events, Decay(a.slots, h), False)
     print(json.dumps({"event": "trace", "file": a.trace.name, "slots": a.slots, "decode_tokens": tokens, "events": len(events)}), flush=True)
+    wanted = a.only.split(",") if a.only else None
     for name, run in policies.items():
+        if wanted and name not in wanted:
+            continue
         s = run()
         print(json.dumps({
             "policy": name, "decode_miss_per_token": round(s.miss["D"] / max(tokens, 1), 2), "decode_misses": s.miss["D"],

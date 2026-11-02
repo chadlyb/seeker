@@ -1,0 +1,52 @@
+{"event": "trace", "file": "tagrle-codec.jsonl", "slots": 4893, "decode_tokens": 5860, "events": 463460}
+{"policy": "lru", "decode_miss_per_token": 15.0, "decode_misses": 87883, "prefill_misses": 50772, "spec_reads": 60341, "decode_hit_rate": 0.9375}
+{"policy": "lru-nospec", "decode_miss_per_token": 18.91, "decode_misses": 110820, "prefill_misses": 50772, "spec_reads": 0, "decode_hit_rate": 0.9212}
+{"policy": "lru2", "decode_miss_per_token": 19.66, "decode_misses": 115191, "prefill_misses": 39171, "spec_reads": 0, "decode_hit_rate": 0.9181}
+{"policy": "opt", "decode_miss_per_token": 7.71, "decode_misses": 45152, "prefill_misses": 29241, "spec_reads": 0, "decode_hit_rate": 0.9679}
+{"policy": "slru-0.1", "decode_miss_per_token": 18.7, "decode_misses": 109564, "prefill_misses": 39258, "spec_reads": 0, "decode_hit_rate": 0.9221}
+{"policy": "slru-0.2", "decode_miss_per_token": 17.75, "decode_misses": 104023, "prefill_misses": 41090, "spec_reads": 0, "decode_hit_rate": 0.926}
+{"policy": "slru-0.5", "decode_miss_per_token": 17.98, "decode_misses": 105354, "prefill_misses": 45744, "spec_reads": 0, "decode_hit_rate": 0.9251}
+{"policy": "decay-2000", "decode_miss_per_token": 18.69, "decode_misses": 109513, "prefill_misses": 49438, "spec_reads": 0, "decode_hit_rate": 0.9221}
+{"policy": "decay-20000", "decode_miss_per_token": 18.19, "decode_misses": 106580, "prefill_misses": 40100, "spec_reads": 0, "decode_hit_rate": 0.9242}
+{"policy": "decay-200000", "decode_miss_per_token": 27.05, "decode_misses": 158515, "prefill_misses": 36952, "spec_reads": 0, "decode_hit_rate": 0.8873}
+{"policy": "decay-2000000", "decode_miss_per_token": 30.36, "decode_misses": 177938, "prefill_misses": 37072, "spec_reads": 0, "decode_hit_rate": 0.8735}
+{"event": "trace", "file": "tagrle-codec.jsonl", "slots": 3479, "decode_tokens": 5860, "events": 463460}
+{"policy": "lru", "decode_miss_per_token": 25.59, "decode_misses": 149986, "prefill_misses": 59807, "spec_reads": 94667, "decode_hit_rate": 0.8934}
+{"policy": "lru-nospec", "decode_miss_per_token": 32.15, "decode_misses": 188418, "prefill_misses": 59807, "spec_reads": 0, "decode_hit_rate": 0.866}
+{"policy": "lru2", "decode_miss_per_token": 32.1, "decode_misses": 188086, "prefill_misses": 47745, "spec_reads": 0, "decode_hit_rate": 0.8663}
+{"policy": "opt", "decode_miss_per_token": 14.0, "decode_misses": 82023, "prefill_misses": 37667, "spec_reads": 0, "decode_hit_rate": 0.9417}
+{"policy": "slru-0.1", "decode_miss_per_token": 30.99, "decode_misses": 181623, "prefill_misses": 46874, "spec_reads": 0, "decode_hit_rate": 0.8709}
+{"policy": "slru-0.2", "decode_miss_per_token": 29.53, "decode_misses": 173049, "prefill_misses": 48241, "spec_reads": 0, "decode_hit_rate": 0.877}
+{"policy": "slru-0.5", "decode_miss_per_token": 30.44, "decode_misses": 178406, "prefill_misses": 54094, "spec_reads": 0, "decode_hit_rate": 0.8731}
+{"policy": "decay-2000", "decode_miss_per_token": 31.45, "decode_misses": 184281, "prefill_misses": 58212, "spec_reads": 0, "decode_hit_rate": 0.869}
+{"policy": "decay-20000", "decode_miss_per_token": 31.19, "decode_misses": 182790, "prefill_misses": 47157, "spec_reads": 0, "decode_hit_rate": 0.87}
+{"policy": "decay-200000", "decode_miss_per_token": 44.15, "decode_misses": 258736, "prefill_misses": 45724, "spec_reads": 0, "decode_hit_rate": 0.816}
+{"policy": "decay-2000000", "decode_miss_per_token": 48.34, "decode_misses": 283290, "prefill_misses": 46098, "spec_reads": 0, "decode_hit_rate": 0.7986}
+{"event": "trace", "file": "dagrun.jsonl", "slots": 4893, "decode_tokens": 20159, "events": 1593721}
+{"policy": "lru", "decode_miss_per_token": 16.03, "decode_misses": 323064, "prefill_misses": 133087, "spec_reads": 219674, "decode_hit_rate": 0.9332}
+{"policy": "lru-nospec", "decode_miss_per_token": 20.38, "decode_misses": 410877, "prefill_misses": 133087, "spec_reads": 0, "decode_hit_rate": 0.9151}
+{"policy": "lru2", "decode_miss_per_token": 20.69, "decode_misses": 417127, "prefill_misses": 98158, "spec_reads": 0, "decode_hit_rate": 0.9138}
+{"policy": "opt", "decode_miss_per_token": 8.25, "decode_misses": 166408, "prefill_misses": 70195, "spec_reads": 0, "decode_hit_rate": 0.9656}
+{"policy": "slru-0.1", "decode_miss_per_token": 19.15, "decode_misses": 386116, "prefill_misses": 96226, "spec_reads": 0, "decode_hit_rate": 0.9202}
+{"policy": "slru-0.2", "decode_miss_per_token": 18.66, "decode_misses": 376163, "prefill_misses": 101798, "spec_reads": 0, "decode_hit_rate": 0.9223}
+{"policy": "slru-0.5", "decode_miss_per_token": 19.3, "decode_misses": 389041, "prefill_misses": 118026, "spec_reads": 0, "decode_hit_rate": 0.9196}
+{"policy": "decay-2000", "decode_miss_per_token": 20.15, "decode_misses": 406143, "prefill_misses": 129327, "spec_reads": 0, "decode_hit_rate": 0.9161}
+{"policy": "decay-20000", "decode_miss_per_token": 18.65, "decode_misses": 375866, "prefill_misses": 99819, "spec_reads": 0, "decode_hit_rate": 0.9223}
+{"policy": "decay-200000", "decode_miss_per_token": 26.81, "decode_misses": 540466, "prefill_misses": 88254, "spec_reads": 0, "decode_hit_rate": 0.8883}
+{"policy": "decay-2000000", "decode_miss_per_token": 33.34, "decode_misses": 672172, "prefill_misses": 88608, "spec_reads": 0, "decode_hit_rate": 0.8611}
+{"event": "trace", "file": "dagrun.jsonl", "slots": 3479, "decode_tokens": 20159, "events": 1593721}
+{"policy": "lru", "decode_miss_per_token": 26.37, "decode_misses": 531638, "prefill_misses": 155331, "spec_reads": 337325, "decode_hit_rate": 0.8901}
+{"policy": "lru-nospec", "decode_miss_per_token": 33.35, "decode_misses": 672311, "prefill_misses": 155331, "spec_reads": 0, "decode_hit_rate": 0.861}
+{"policy": "lru2", "decode_miss_per_token": 34.23, "decode_misses": 690051, "prefill_misses": 121060, "spec_reads": 0, "decode_hit_rate": 0.8574}
+{"policy": "opt", "decode_miss_per_token": 14.84, "decode_misses": 299259, "prefill_misses": 93974, "spec_reads": 0, "decode_hit_rate": 0.9381}
+{"policy": "slru-0.1", "decode_miss_per_token": 32.59, "decode_misses": 656994, "prefill_misses": 116555, "spec_reads": 0, "decode_hit_rate": 0.8642}
+{"policy": "slru-0.2", "decode_miss_per_token": 31.46, "decode_misses": 634251, "prefill_misses": 121841, "spec_reads": 0, "decode_hit_rate": 0.8689}
+{"policy": "slru-0.5", "decode_miss_per_token": 31.92, "decode_misses": 643511, "prefill_misses": 137896, "spec_reads": 0, "decode_hit_rate": 0.867}
+{"policy": "decay-2000", "decode_miss_per_token": 32.8, "decode_misses": 661250, "prefill_misses": 150312, "spec_reads": 0, "decode_hit_rate": 0.8633}
+{"policy": "decay-20000", "decode_miss_per_token": 32.11, "decode_misses": 647354, "prefill_misses": 118236, "spec_reads": 0, "decode_hit_rate": 0.8662}
+{"policy": "decay-200000", "decode_miss_per_token": 44.27, "decode_misses": 892514, "prefill_misses": 111750, "spec_reads": 0, "decode_hit_rate": 0.8155}
+{"policy": "decay-2000000", "decode_miss_per_token": 52.87, "decode_misses": 1065888, "prefill_misses": 112303, "spec_reads": 0, "decode_hit_rate": 0.7797}
+{"event": "trace", "file": "tagrle-codec.jsonl", "slots": 4893, "decode_tokens": 5860, "events": 463460}
+{"policy": "slru-0.2+spec", "decode_miss_per_token": 14.24, "decode_misses": 83432, "prefill_misses": 40875, "spec_reads": 55287, "decode_hit_rate": 0.9407}
+{"event": "trace", "file": "dagrun.jsonl", "slots": 4893, "decode_tokens": 20159, "events": 1593721}
+{"policy": "slru-0.2+spec", "decode_miss_per_token": 14.98, "decode_misses": 302064, "prefill_misses": 102428, "spec_reads": 198946, "decode_hit_rate": 0.9376}

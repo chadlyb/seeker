@@ -548,7 +548,11 @@ def main():
     import encoding as enc
 
     def load():
+        import hc_kernel
         from deepinfer_mac.engine import EOS_ID, LLM, SamplingParams
+        from deepinfer_mac.model import model as M
+
+        hc_kernel.install_from_env(M)
 
         t = time.perf_counter()
         llm = LLM(a.model, expert_cache_gb=a.cache_gb)

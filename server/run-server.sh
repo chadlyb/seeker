@@ -22,4 +22,6 @@ cat >"$profile" <<EOF
 (allow file-write* (literal "$model/engram_token_map.npy"))
 EOF
 
+# The one-kernel hc Sinkhorn: about 11% faster decode. Set DEEPINFER_HC_KERNEL= to turn it off. See PERFORMANCE.md.
+export DEEPINFER_HC_KERNEL=${DEEPINFER_HC_KERNEL-1}
 sandbox-exec -f "$profile" "$py" -I -B "$here/dsserve.py" --code "$here" --model "$model" --port "$port" "$@"
