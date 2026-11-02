@@ -49,7 +49,7 @@ Answer, from one run on three tasks: **yes on `rowql`, where it found both mediu
 | Qwen fixes two tasks | 11 min |
 | Team total | **137 min** |
 
-Output was 39,892 tokens from DeepSeek at about 9 tok/s. Almost all of it was reasoning in the reply rather than the final report.
+Output was 40,028 tokens from DeepSeek at about 9 tok/s. Almost all of it was reasoning in the reply rather than the final report.
 
 ## How the review format failed
 

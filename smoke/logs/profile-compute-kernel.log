@@ -1,0 +1,17 @@
+{"event": "setup", "mlx": "0.32.2", "prompt_tokens": 8000, "replay": 20, "cache_gb": 90.0, "n_layers": 40, "dim": 5120, "hc_mult": 4, "n_heads": 64, "head_dim": 512, "window": 128, "index_topk": 512, "kv_source": [2, 8, 14, 20], "index_source": [2, 8, 14, 20, 24, 28, 32, 36], "ratios": [0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0]}
+{"event": "prefill", "tokens": 8019, "s": 40.5}
+{"event": "sinkhorn_parity", "n": 400, "same": 0, "worst": 1.7881393432617188e-07}
+{"event": "sync_cost", "idle_eval_us": 0.1, "small_job_us": 130.8}
+{"event": "native", "round": 0, "ms_token": 55.4, "ms_median": 55.3, "sync_wait_ms": 47.5, "host_ms": 7.9, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 40.87, "mx.eval": 6.64}}
+{"event": "native", "round": 1, "ms_token": 55.2, "ms_median": 55.3, "sync_wait_ms": 47.6, "host_ms": 7.6, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 40.93, "mx.eval": 6.66}}
+{"event": "native", "round": 2, "ms_token": 55.2, "ms_median": 55.3, "sync_wait_ms": 47.6, "host_ms": 7.6, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 40.93, "mx.eval": 6.66}}
+Traceback (most recent call last):
+  File "/Users/rewt/deepinfer-smoke/profile_compute.py", line 354, in <module>
+    main()
+  File "/Users/rewt/deepinfer-smoke/profile_compute.py", line 344, in main
+    "event": "summary", "native_ms": round(mid(totals["native"]), 1), "forced_ms": round(mid(totals["forced"]), 1),
+                                                                                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/rewt/deepinfer-smoke/profile_compute.py", line 340, in mid
+    return sorted(xs)[len(xs) // 2]
+           ~~~~~~~~~~^^^^^^^^^^^^^^
+IndexError: list index out of range

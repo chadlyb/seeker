@@ -110,6 +110,9 @@ def main():
     from deepinfer_mac.model import model as M
     from encoding import encode_messages
 
+    import hc_kernel
+
+    hc_kernel.install_from_env(M)
     M.MoE.SPEC_K = a.spec_k
     M.MoE.SKIP_MISS_BELOW = a.skip_miss
     llm = LLM(a.model, expert_cache_gb=8.0 if a.bench_io else a.cache_gb)

@@ -1,0 +1,45 @@
+=== kernel 15:41:09
+{"event": "sinkhorn_parity", "n": 400, "same": 0, "worst": 1.7881393432617188e-07}
+{"event": "native", "round": 0, "ms_token": 55.4, "ms_median": 55.3, "sync_wait_ms": 47.5, "host_ms": 7.9, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 40.87, "mx.eval": 6.64}}
+{"event": "native", "round": 1, "ms_token": 55.2, "ms_median": 55.3, "sync_wait_ms": 47.6, "host_ms": 7.6, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 40.93, "mx.eval": 6.66}}
+{"event": "native", "round": 2, "ms_token": 55.2, "ms_median": 55.3, "sync_wait_ms": 47.6, "host_ms": 7.6, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 40.93, "mx.eval": 6.66}}
+Traceback (most recent call last):
+    "event": "summary", "native_ms": round(mid(totals["native"]), 1), "forced_ms": round(mid(totals["forced"]), 1),
+IndexError: list index out of range
+=== base32k 15:42:15
+{"event": "native", "round": 0, "ms_token": 63.7, "ms_median": 63.6, "sync_wait_ms": 55.0, "host_ms": 8.7, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 46.99, "mx.eval": 7.97}}
+{"event": "forced", "round": 0, "ms_token": 132.0, "logits_identical": true}
+{"event": "native", "round": 1, "ms_token": 63.8, "ms_median": 63.8, "sync_wait_ms": 55.2, "host_ms": 8.5, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 47.22, "mx.eval": 8.02}}
+{"event": "forced", "round": 1, "ms_token": 132.0, "logits_identical": true}
+{"event": "native", "round": 2, "ms_token": 63.8, "ms_median": 63.9, "sync_wait_ms": 55.3, "host_ms": 8.5, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 47.23, "mx.eval": 8.02}}
+{"event": "forced", "round": 2, "ms_token": 132.0, "logits_identical": true}
+{"event": "summary", "native_ms": 63.8, "forced_ms": 132.0, "eval_ms_total": 120.3, "host_ms_total": 11.7}
+=== ops1000 15:45:21
+{"event": "native", "round": 0, "ms_token": 69.1, "ms_median": 69.2, "sync_wait_ms": 59.0, "host_ms": 10.1, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 50.89, "mx.eval": 8.1}}
+{"event": "native", "round": 1, "ms_token": 69.2, "ms_median": 69.2, "sync_wait_ms": 59.1, "host_ms": 10.1, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 50.96, "mx.eval": 8.12}}
+{"event": "native", "round": 2, "ms_token": 69.2, "ms_median": 69.3, "sync_wait_ms": 59.2, "host_ms": 10.1, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 51.03, "mx.eval": 8.12}}
+Traceback (most recent call last):
+    "event": "summary", "native_ms": round(mid(totals["native"]), 1), "forced_ms": round(mid(totals["forced"]), 1),
+IndexError: list index out of range
+=== ops20 15:46:30
+{"event": "native", "round": 0, "ms_token": 62.3, "ms_median": 62.2, "sync_wait_ms": 53.6, "host_ms": 8.7, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 46.16, "mx.eval": 7.46}}
+{"event": "native", "round": 1, "ms_token": 62.1, "ms_median": 62.2, "sync_wait_ms": 53.7, "host_ms": 8.5, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 46.22, "mx.eval": 7.47}}
+{"event": "native", "round": 2, "ms_token": 62.2, "ms_median": 62.3, "sync_wait_ms": 53.7, "host_ms": 8.4, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 46.24, "mx.eval": 7.48}}
+Traceback (most recent call last):
+    "event": "summary", "native_ms": round(mid(totals["native"]), 1), "forced_ms": round(mid(totals["forced"]), 1),
+IndexError: list index out of range
+=== mb4096 15:47:39
+{"event": "native", "round": 0, "ms_token": 63.3, "ms_median": 63.3, "sync_wait_ms": 54.7, "host_ms": 8.6, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 46.99, "mx.eval": 7.72}}
+{"event": "native", "round": 1, "ms_token": 63.3, "ms_median": 63.4, "sync_wait_ms": 54.9, "host_ms": 8.4, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 47.15, "mx.eval": 7.76}}
+{"event": "native", "round": 2, "ms_token": 63.4, "ms_median": 63.5, "sync_wait_ms": 54.9, "host_ms": 8.4, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 47.16, "mx.eval": 7.76}}
+Traceback (most recent call last):
+    "event": "summary", "native_ms": round(mid(totals["native"]), 1), "forced_ms": round(mid(totals["forced"]), 1),
+IndexError: list index out of range
+=== fastsync 15:49:06
+{"event": "native", "round": 0, "ms_token": 63.3, "ms_median": 63.2, "sync_wait_ms": 54.7, "host_ms": 8.6, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 47.01, "mx.eval": 7.74}}
+{"event": "native", "round": 1, "ms_token": 63.4, "ms_median": 63.5, "sync_wait_ms": 55.0, "host_ms": 8.4, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 47.2, "mx.eval": 7.78}}
+{"event": "native", "round": 2, "ms_token": 63.4, "ms_median": 63.5, "sync_wait_ms": 55.0, "host_ms": 8.4, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 47.21, "mx.eval": 7.78}}
+Traceback (most recent call last):
+    "event": "summary", "native_ms": round(mid(totals["native"]), 1), "forced_ms": round(mid(totals["forced"]), 1),
+IndexError: list index out of range
+ALLDONE

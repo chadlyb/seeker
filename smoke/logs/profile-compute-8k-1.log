@@ -1,0 +1,25 @@
+{"event": "setup", "mlx": "0.32.2", "prompt_tokens": 8000, "replay": 20, "cache_gb": 90.0, "n_layers": 40, "dim": 5120, "hc_mult": 4, "n_heads": 64, "head_dim": 512, "window": 128, "index_topk": 512, "kv_source": [2, 8, 14, 20], "index_source": [2, 8, 14, 20, 24, 28, 32, 36], "ratios": [0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0]}
+{"event": "prefill", "tokens": 8019, "s": 42.5}
+{"event": "sync_cost", "idle_eval_us": 0.1, "small_job_us": 130.6}
+{"event": "native", "round": 0, "ms_token": 63.1, "ms_median": 63.0, "sync_wait_ms": 54.6, "host_ms": 8.5, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 46.9, "mx.eval": 7.72}}
+{"event": "forced", "round": 0, "ms_token": 131.5, "logits_identical": true}
+{"event": "native", "round": 1, "ms_token": 63.3, "ms_median": 63.3, "sync_wait_ms": 54.8, "host_ms": 8.5, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 47.08, "mx.eval": 7.76}}
+{"event": "forced", "round": 1, "ms_token": 131.7, "logits_identical": true}
+{"event": "native", "round": 2, "ms_token": 63.2, "ms_median": 63.3, "sync_wait_ms": 54.8, "host_ms": 8.4, "syncs_per_token": {"np.array": 40.0, "mx.eval": 8.0}, "wait_ms_by_kind": {"np.array": 47.05, "mx.eval": 7.75}}
+{"event": "forced", "round": 2, "ms_token": 131.6, "logits_identical": true}
+{"event": "summary", "native_ms": 63.2, "forced_ms": 131.6, "eval_ms_total": 120.2, "host_ms_total": 11.4}
+{"event": "segment", "seg": "hc_mixes", "eval_ms": 29.23, "host_ms": 1.31}
+{"event": "segment", "seg": "attn_core", "eval_ms": 18.31, "host_ms": 1.29}
+{"event": "segment", "seg": "experts", "eval_ms": 15.41, "host_ms": 2.08}
+{"event": "segment", "seg": "attn_proj", "eval_ms": 14.23, "host_ms": 0.95}
+{"event": "segment", "seg": "route_shared", "eval_ms": 12.77, "host_ms": 0.59}
+{"event": "segment", "seg": "hc_post", "eval_ms": 11.38, "host_ms": 0.45}
+{"event": "segment", "seg": "hc_pre", "eval_ms": 10.45, "host_ms": 0.23}
+{"event": "segment", "seg": "attn_ring", "eval_ms": 5.44, "host_ms": 0.7}
+{"event": "segment", "seg": "head", "eval_ms": 1.35, "host_ms": 0.01}
+{"event": "segment", "seg": "engram", "eval_ms": 1.06, "host_ms": 0.15}
+{"event": "segment", "seg": "attn_compress", "eval_ms": 0.5, "host_ms": 0.09}
+{"event": "segment", "seg": "embed", "eval_ms": 0.03, "host_ms": 0.23}
+{"event": "segment", "seg": "attn_indexer", "eval_ms": 0.01, "host_ms": 3.36}
+{"event": "by_layer", "eval_ms": {"0": 3.48, "1": 2.91, "2": 3.05, "3": 2.92, "4": 2.93, "5": 2.93, "6": 2.93, "7": 2.93, "8": 3.04, "9": 2.91, "10": 2.92, "11": 2.93, "12": 2.93, "13": 3.45, "14": 3.06, "15": 2.92, "16": 2.93, "17": 2.93, "18": 2.93, "19": 2.93, "20": 3.11, "21": 2.93, "22": 2.92, "23": 2.93, "24": 2.92, "25": 2.93, "26": 2.93, "27": 2.92, "28": 2.91, "29": 2.93, "30": 2.93, "31": 2.93, "32": 2.91, "33": 2.93, "34": 2.92, "35": 2.93, "36": 2.92, "37": 2.93, "38": 2.93, "39": 4.43}}
+{"event": "end", "mlx_peak_GiB": 101.6}
