@@ -1,0 +1,139 @@
+{
+    "id": "1a612f2b-2ffb-4bd1-92b7-575e454db3bf",
+    "task_name": "custom-go/tagrle-codec",
+    "trial_name": "tagrle-codec__RtBWqDa",
+    "trial_uri": "file:///home/agent/eval/runs/tb/custom-deepseek-spec-r2/tagrle-codec/tagrle-codec__RtBWqDa",
+    "task_id": {
+        "path": "/home/agent/eval/custom-tasks-run/go/tagrle-codec"
+    },
+    "source": null,
+    "task_checksum": "a32a677afa8c13be864198bda44e7872d0ea37fd5f4f9aa5765ed8df344b9e2e",
+    "config": {
+        "task": {
+            "path": "/home/agent/eval/custom-tasks-run/go/tagrle-codec",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": null
+        },
+        "trial_name": "tagrle-codec__RtBWqDa",
+        "trials_dir": "/home/agent/eval/runs/tb/custom-deepseek-spec-r2/tagrle-codec",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": 2.0,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "terminus-2",
+            "import_path": null,
+            "model_name": "openai/deepseek-flash-mac",
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {
+                "api_base": "http://192.168.0.169:8080/v1",
+                "temperature": 1.0,
+                "model_info": {
+                    "max_input_tokens": 131072,
+                    "max_output_tokens": 16384,
+                    "input_cost_per_token": 0,
+                    "output_cost_per_token": 0
+                },
+                "record_terminal_session": false
+            },
+            "mcp_servers": []
+        },
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "job_id": "c8f1e62f-f5be-472c-b22e-3012004d5c6b"
+    },
+    "agent_info": {
+        "name": "terminus-2",
+        "version": "2.0.0",
+        "model_info": {
+            "name": "deepseek-flash-mac",
+            "provider": "openai"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 97502,
+        "n_cache_tokens": 89426,
+        "n_output_tokens": 5778,
+        "cost_usd": null,
+        "rollout_details": [],
+        "metadata": {
+            "n_episodes": 11,
+            "api_request_times_msec": [
+                32072.36075401306,
+                80623.69847297668,
+                32509.031534194946,
+                105572.60155677795,
+                34890.86079597473,
+                61558.92515182495,
+                29861.470460891724,
+                22496.899127960205,
+                19491.074085235596,
+                22528.528690338135,
+                10313.092231750488
+            ],
+            "summarization_count": 0
+        }
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 1.0
+        }
+    },
+    "exception_info": null,
+    "started_at": "2026-11-02T09:24:15.388175Z",
+    "finished_at": "2026-11-02T09:32:14.463042Z",
+    "environment_setup": {
+        "started_at": "2026-11-02T09:24:15.394368Z",
+        "finished_at": "2026-11-02T09:24:16.186178Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-11-02T09:24:16.186218Z",
+        "finished_at": "2026-11-02T09:24:16.355885Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-11-02T09:24:16.355963Z",
+        "finished_at": "2026-11-02T09:31:55.788225Z"
+    },
+    "verifier": {
+        "started_at": "2026-11-02T09:31:55.977883Z",
+        "finished_at": "2026-11-02T09:32:04.042347Z"
+    },
+    "step_results": null
+}

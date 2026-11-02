@@ -1,0 +1,124 @@
+{"Time":"2026-11-02T13:02:05.730657221Z","Action":"start","Package":"stencil/stencil"}
+{"Time":"2026-11-02T13:02:05.735617132Z","Action":"run","Package":"stencil/stencil","Test":"TestPlainText"}
+{"Time":"2026-11-02T13:02:05.735644959Z","Action":"output","Package":"stencil/stencil","Test":"TestPlainText","Output":"=== RUN   TestPlainText\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.735695429Z","Action":"output","Package":"stencil/stencil","Test":"TestPlainText","Output":"--- PASS: TestPlainText (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.73572837Z","Action":"pass","Package":"stencil/stencil","Test":"TestPlainText","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.735740636Z","Action":"run","Package":"stencil/stencil","Test":"TestOutputFormatting"}
+{"Time":"2026-11-02T13:02:05.735742306Z","Action":"output","Package":"stencil/stencil","Test":"TestOutputFormatting","Output":"=== RUN   TestOutputFormatting\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.735847647Z","Action":"output","Package":"stencil/stencil","Test":"TestOutputFormatting","Output":"--- PASS: TestOutputFormatting (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.735872242Z","Action":"pass","Package":"stencil/stencil","Test":"TestOutputFormatting","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.735887685Z","Action":"run","Package":"stencil/stencil","Test":"TestLiteralsAndEscapes"}
+{"Time":"2026-11-02T13:02:05.735889074Z","Action":"output","Package":"stencil/stencil","Test":"TestLiteralsAndEscapes","Output":"=== RUN   TestLiteralsAndEscapes\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.735954504Z","Action":"output","Package":"stencil/stencil","Test":"TestLiteralsAndEscapes","Output":"--- PASS: TestLiteralsAndEscapes (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.735974992Z","Action":"pass","Package":"stencil/stencil","Test":"TestLiteralsAndEscapes","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.735990199Z","Action":"run","Package":"stencil/stencil","Test":"TestArithmetic"}
+{"Time":"2026-11-02T13:02:05.735991665Z","Action":"output","Package":"stencil/stencil","Test":"TestArithmetic","Output":"=== RUN   TestArithmetic\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.73609373Z","Action":"output","Package":"stencil/stencil","Test":"TestArithmetic","Output":"--- PASS: TestArithmetic (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.736115905Z","Action":"pass","Package":"stencil/stencil","Test":"TestArithmetic","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.736141275Z","Action":"run","Package":"stencil/stencil","Test":"TestComparisons"}
+{"Time":"2026-11-02T13:02:05.736144096Z","Action":"output","Package":"stencil/stencil","Test":"TestComparisons","Output":"=== RUN   TestComparisons\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.736297693Z","Action":"output","Package":"stencil/stencil","Test":"TestComparisons","Output":"--- PASS: TestComparisons (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.736304299Z","Action":"pass","Package":"stencil/stencil","Test":"TestComparisons","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.73632455Z","Action":"run","Package":"stencil/stencil","Test":"TestLogic"}
+{"Time":"2026-11-02T13:02:05.736327313Z","Action":"output","Package":"stencil/stencil","Test":"TestLogic","Output":"=== RUN   TestLogic\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.736451693Z","Action":"output","Package":"stencil/stencil","Test":"TestLogic","Output":"--- PASS: TestLogic (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.736473308Z","Action":"pass","Package":"stencil/stencil","Test":"TestLogic","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.736489874Z","Action":"run","Package":"stencil/stencil","Test":"TestShortCircuit"}
+{"Time":"2026-11-02T13:02:05.736491386Z","Action":"output","Package":"stencil/stencil","Test":"TestShortCircuit","Output":"=== RUN   TestShortCircuit\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.73657686Z","Action":"output","Package":"stencil/stencil","Test":"TestShortCircuit","Output":"--- PASS: TestShortCircuit (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.736602979Z","Action":"pass","Package":"stencil/stencil","Test":"TestShortCircuit","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.736608862Z","Action":"run","Package":"stencil/stencil","Test":"TestMembersAndIndexes"}
+{"Time":"2026-11-02T13:02:05.736610047Z","Action":"output","Package":"stencil/stencil","Test":"TestMembersAndIndexes","Output":"=== RUN   TestMembersAndIndexes\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.736802383Z","Action":"output","Package":"stencil/stencil","Test":"TestMembersAndIndexes","Output":"--- PASS: TestMembersAndIndexes (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.73682346Z","Action":"pass","Package":"stencil/stencil","Test":"TestMembersAndIndexes","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.736825443Z","Action":"run","Package":"stencil/stencil","Test":"TestStringFilters"}
+{"Time":"2026-11-02T13:02:05.736826572Z","Action":"output","Package":"stencil/stencil","Test":"TestStringFilters","Output":"=== RUN   TestStringFilters\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.736914065Z","Action":"output","Package":"stencil/stencil","Test":"TestStringFilters","Output":"--- PASS: TestStringFilters (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.736940436Z","Action":"pass","Package":"stencil/stencil","Test":"TestStringFilters","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.736949198Z","Action":"run","Package":"stencil/stencil","Test":"TestLenFilter"}
+{"Time":"2026-11-02T13:02:05.736950786Z","Action":"output","Package":"stencil/stencil","Test":"TestLenFilter","Output":"=== RUN   TestLenFilter\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737040952Z","Action":"output","Package":"stencil/stencil","Test":"TestLenFilter","Output":"--- PASS: TestLenFilter (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737058469Z","Action":"pass","Package":"stencil/stencil","Test":"TestLenFilter","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.737074416Z","Action":"run","Package":"stencil/stencil","Test":"TestJoinFilter"}
+{"Time":"2026-11-02T13:02:05.737075821Z","Action":"output","Package":"stencil/stencil","Test":"TestJoinFilter","Output":"=== RUN   TestJoinFilter\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.73719173Z","Action":"output","Package":"stencil/stencil","Test":"TestJoinFilter","Output":"--- PASS: TestJoinFilter (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737209581Z","Action":"pass","Package":"stencil/stencil","Test":"TestJoinFilter","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.737212428Z","Action":"run","Package":"stencil/stencil","Test":"TestDefaultFilter"}
+{"Time":"2026-11-02T13:02:05.737213488Z","Action":"output","Package":"stencil/stencil","Test":"TestDefaultFilter","Output":"=== RUN   TestDefaultFilter\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737316724Z","Action":"output","Package":"stencil/stencil","Test":"TestDefaultFilter","Output":"--- PASS: TestDefaultFilter (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737335839Z","Action":"pass","Package":"stencil/stencil","Test":"TestDefaultFilter","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.737338759Z","Action":"run","Package":"stencil/stencil","Test":"TestFirstLastFilters"}
+{"Time":"2026-11-02T13:02:05.737339875Z","Action":"output","Package":"stencil/stencil","Test":"TestFirstLastFilters","Output":"=== RUN   TestFirstLastFilters\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737463625Z","Action":"output","Package":"stencil/stencil","Test":"TestFirstLastFilters","Output":"--- PASS: TestFirstLastFilters (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737482671Z","Action":"pass","Package":"stencil/stencil","Test":"TestFirstLastFilters","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.737499029Z","Action":"run","Package":"stencil/stencil","Test":"TestFilterSyntaxErrors"}
+{"Time":"2026-11-02T13:02:05.737500458Z","Action":"output","Package":"stencil/stencil","Test":"TestFilterSyntaxErrors","Output":"=== RUN   TestFilterSyntaxErrors\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737590648Z","Action":"output","Package":"stencil/stencil","Test":"TestFilterSyntaxErrors","Output":"--- PASS: TestFilterSyntaxErrors (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737601445Z","Action":"pass","Package":"stencil/stencil","Test":"TestFilterSyntaxErrors","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.737619426Z","Action":"run","Package":"stencil/stencil","Test":"TestIfElifElse"}
+{"Time":"2026-11-02T13:02:05.737621184Z","Action":"output","Package":"stencil/stencil","Test":"TestIfElifElse","Output":"=== RUN   TestIfElifElse\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737803979Z","Action":"output","Package":"stencil/stencil","Test":"TestIfElifElse","Output":"--- PASS: TestIfElifElse (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737824447Z","Action":"pass","Package":"stencil/stencil","Test":"TestIfElifElse","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.737826369Z","Action":"run","Package":"stencil/stencil","Test":"TestIfTruthiness"}
+{"Time":"2026-11-02T13:02:05.73782744Z","Action":"output","Package":"stencil/stencil","Test":"TestIfTruthiness","Output":"=== RUN   TestIfTruthiness\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737949099Z","Action":"output","Package":"stencil/stencil","Test":"TestIfTruthiness","Output":"--- PASS: TestIfTruthiness (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.737970268Z","Action":"pass","Package":"stencil/stencil","Test":"TestIfTruthiness","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.737972328Z","Action":"run","Package":"stencil/stencil","Test":"TestNestedIf"}
+{"Time":"2026-11-02T13:02:05.737973453Z","Action":"output","Package":"stencil/stencil","Test":"TestNestedIf","Output":"=== RUN   TestNestedIf\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738073879Z","Action":"output","Package":"stencil/stencil","Test":"TestNestedIf","Output":"--- PASS: TestNestedIf (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738086774Z","Action":"pass","Package":"stencil/stencil","Test":"TestNestedIf","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.738111721Z","Action":"run","Package":"stencil/stencil","Test":"TestForBasics"}
+{"Time":"2026-11-02T13:02:05.738113831Z","Action":"output","Package":"stencil/stencil","Test":"TestForBasics","Output":"=== RUN   TestForBasics\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738313484Z","Action":"output","Package":"stencil/stencil","Test":"TestForBasics","Output":"--- PASS: TestForBasics (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738331686Z","Action":"pass","Package":"stencil/stencil","Test":"TestForBasics","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.738334368Z","Action":"run","Package":"stencil/stencil","Test":"TestNestedLoops"}
+{"Time":"2026-11-02T13:02:05.738335466Z","Action":"output","Package":"stencil/stencil","Test":"TestNestedLoops","Output":"=== RUN   TestNestedLoops\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738499129Z","Action":"output","Package":"stencil/stencil","Test":"TestNestedLoops","Output":"--- PASS: TestNestedLoops (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738518904Z","Action":"pass","Package":"stencil/stencil","Test":"TestNestedLoops","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.738541504Z","Action":"run","Package":"stencil/stencil","Test":"TestLoopVariableScope"}
+{"Time":"2026-11-02T13:02:05.738542953Z","Action":"output","Package":"stencil/stencil","Test":"TestLoopVariableScope","Output":"=== RUN   TestLoopVariableScope\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738617706Z","Action":"output","Package":"stencil/stencil","Test":"TestLoopVariableScope","Output":"--- PASS: TestLoopVariableScope (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738642198Z","Action":"pass","Package":"stencil/stencil","Test":"TestLoopVariableScope","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.738648902Z","Action":"run","Package":"stencil/stencil","Test":"TestSet"}
+{"Time":"2026-11-02T13:02:05.738650148Z","Action":"output","Package":"stencil/stencil","Test":"TestSet","Output":"=== RUN   TestSet\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738766477Z","Action":"output","Package":"stencil/stencil","Test":"TestSet","Output":"--- PASS: TestSet (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738770863Z","Action":"pass","Package":"stencil/stencil","Test":"TestSet","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.738786758Z","Action":"run","Package":"stencil/stencil","Test":"TestSetDoesNotModifyData"}
+{"Time":"2026-11-02T13:02:05.738788159Z","Action":"output","Package":"stencil/stencil","Test":"TestSetDoesNotModifyData","Output":"=== RUN   TestSetDoesNotModifyData\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738833706Z","Action":"output","Package":"stencil/stencil","Test":"TestSetDoesNotModifyData","Output":"--- PASS: TestSetDoesNotModifyData (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738856104Z","Action":"pass","Package":"stencil/stencil","Test":"TestSetDoesNotModifyData","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.738859553Z","Action":"run","Package":"stencil/stencil","Test":"TestSetInsideLoopScope"}
+{"Time":"2026-11-02T13:02:05.738860852Z","Action":"output","Package":"stencil/stencil","Test":"TestSetInsideLoopScope","Output":"=== RUN   TestSetInsideLoopScope\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738959303Z","Action":"output","Package":"stencil/stencil","Test":"TestSetInsideLoopScope","Output":"--- PASS: TestSetInsideLoopScope (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.738979081Z","Action":"pass","Package":"stencil/stencil","Test":"TestSetInsideLoopScope","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.738982232Z","Action":"run","Package":"stencil/stencil","Test":"TestWhitespaceControl"}
+{"Time":"2026-11-02T13:02:05.738983397Z","Action":"output","Package":"stencil/stencil","Test":"TestWhitespaceControl","Output":"=== RUN   TestWhitespaceControl\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.739152242Z","Action":"output","Package":"stencil/stencil","Test":"TestWhitespaceControl","Output":"--- PASS: TestWhitespaceControl (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.739174023Z","Action":"pass","Package":"stencil/stencil","Test":"TestWhitespaceControl","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.739178439Z","Action":"run","Package":"stencil/stencil","Test":"TestComments"}
+{"Time":"2026-11-02T13:02:05.739179629Z","Action":"output","Package":"stencil/stencil","Test":"TestComments","Output":"=== RUN   TestComments\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.739242655Z","Action":"output","Package":"stencil/stencil","Test":"TestComments","Output":"--- PASS: TestComments (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.739247942Z","Action":"pass","Package":"stencil/stencil","Test":"TestComments","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.739266256Z","Action":"run","Package":"stencil/stencil","Test":"TestSyntaxErrors"}
+{"Time":"2026-11-02T13:02:05.739267659Z","Action":"output","Package":"stencil/stencil","Test":"TestSyntaxErrors","Output":"=== RUN   TestSyntaxErrors\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.739582509Z","Action":"output","Package":"stencil/stencil","Test":"TestSyntaxErrors","Output":"--- PASS: TestSyntaxErrors (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.739606007Z","Action":"pass","Package":"stencil/stencil","Test":"TestSyntaxErrors","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.739612177Z","Action":"run","Package":"stencil/stencil","Test":"TestRenderErrors"}
+{"Time":"2026-11-02T13:02:05.739613356Z","Action":"output","Package":"stencil/stencil","Test":"TestRenderErrors","Output":"=== RUN   TestRenderErrors\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.739876601Z","Action":"output","Package":"stencil/stencil","Test":"TestRenderErrors","Output":"--- PASS: TestRenderErrors (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.739896556Z","Action":"pass","Package":"stencil/stencil","Test":"TestRenderErrors","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.739912322Z","Action":"run","Package":"stencil/stencil","Test":"TestErrorsDoNotProduceOutput"}
+{"Time":"2026-11-02T13:02:05.7399137Z","Action":"output","Package":"stencil/stencil","Test":"TestErrorsDoNotProduceOutput","Output":"=== RUN   TestErrorsDoNotProduceOutput\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.739955972Z","Action":"output","Package":"stencil/stencil","Test":"TestErrorsDoNotProduceOutput","Output":"--- PASS: TestErrorsDoNotProduceOutput (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.739974918Z","Action":"pass","Package":"stencil/stencil","Test":"TestErrorsDoNotProduceOutput","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.739990666Z","Action":"run","Package":"stencil/stencil","Test":"TestTemplateReuse"}
+{"Time":"2026-11-02T13:02:05.73999201Z","Action":"output","Package":"stencil/stencil","Test":"TestTemplateReuse","Output":"=== RUN   TestTemplateReuse\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.740055191Z","Action":"output","Package":"stencil/stencil","Test":"TestTemplateReuse","Output":"--- PASS: TestTemplateReuse (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.740075719Z","Action":"pass","Package":"stencil/stencil","Test":"TestTemplateReuse","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.740077627Z","Action":"run","Package":"stencil/stencil","Test":"TestMultilineTemplate"}
+{"Time":"2026-11-02T13:02:05.740078726Z","Action":"output","Package":"stencil/stencil","Test":"TestMultilineTemplate","Output":"=== RUN   TestMultilineTemplate\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.740204802Z","Action":"output","Package":"stencil/stencil","Test":"TestMultilineTemplate","Output":"--- PASS: TestMultilineTemplate (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:05.740223022Z","Action":"pass","Package":"stencil/stencil","Test":"TestMultilineTemplate","Elapsed":0}
+{"Time":"2026-11-02T13:02:05.740242085Z","Action":"output","Package":"stencil/stencil","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-02T13:02:06.74400653Z","Action":"output","Package":"stencil/stencil","Output":"ok  \tstencil/stencil\t1.013s\n"}
+{"Time":"2026-11-02T13:02:06.744090978Z","Action":"pass","Package":"stencil/stencil","Elapsed":1.013}

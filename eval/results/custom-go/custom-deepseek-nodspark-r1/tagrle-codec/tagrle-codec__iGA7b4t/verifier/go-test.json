@@ -1,0 +1,42 @@
+{"Time":"2026-11-02T11:41:07.790419714Z","Action":"start","Package":"tagrle"}
+{"Time":"2026-11-02T11:41:07.795877167Z","Action":"run","Package":"tagrle","Test":"TestEncodeCases"}
+{"Time":"2026-11-02T11:41:07.79590678Z","Action":"output","Package":"tagrle","Test":"TestEncodeCases","Output":"=== RUN   TestEncodeCases\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.795962562Z","Action":"output","Package":"tagrle","Test":"TestEncodeCases","Output":"--- PASS: TestEncodeCases (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.795984979Z","Action":"pass","Package":"tagrle","Test":"TestEncodeCases","Elapsed":0}
+{"Time":"2026-11-02T11:41:07.795989175Z","Action":"run","Package":"tagrle","Test":"TestEncodeNil"}
+{"Time":"2026-11-02T11:41:07.795990379Z","Action":"output","Package":"tagrle","Test":"TestEncodeNil","Output":"=== RUN   TestEncodeNil\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796025768Z","Action":"output","Package":"tagrle","Test":"TestEncodeNil","Output":"--- PASS: TestEncodeNil (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796047838Z","Action":"pass","Package":"tagrle","Test":"TestEncodeNil","Elapsed":0}
+{"Time":"2026-11-02T11:41:07.796049871Z","Action":"run","Package":"tagrle","Test":"TestEncodeLongRuns"}
+{"Time":"2026-11-02T11:41:07.796051001Z","Action":"output","Package":"tagrle","Test":"TestEncodeLongRuns","Output":"=== RUN   TestEncodeLongRuns\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796298576Z","Action":"output","Package":"tagrle","Test":"TestEncodeLongRuns","Output":"--- PASS: TestEncodeLongRuns (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796317178Z","Action":"pass","Package":"tagrle","Test":"TestEncodeLongRuns","Elapsed":0}
+{"Time":"2026-11-02T11:41:07.796320442Z","Action":"run","Package":"tagrle","Test":"TestDecodeCanonical"}
+{"Time":"2026-11-02T11:41:07.796321589Z","Action":"output","Package":"tagrle","Test":"TestDecodeCanonical","Output":"=== RUN   TestDecodeCanonical\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.79636321Z","Action":"output","Package":"tagrle","Test":"TestDecodeCanonical","Output":"--- PASS: TestDecodeCanonical (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796382287Z","Action":"pass","Package":"tagrle","Test":"TestDecodeCanonical","Elapsed":0}
+{"Time":"2026-11-02T11:41:07.796396972Z","Action":"run","Package":"tagrle","Test":"TestDecodeNonCanonical"}
+{"Time":"2026-11-02T11:41:07.796398353Z","Action":"output","Package":"tagrle","Test":"TestDecodeNonCanonical","Output":"=== RUN   TestDecodeNonCanonical\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796458759Z","Action":"output","Package":"tagrle","Test":"TestDecodeNonCanonical","Output":"    tagrle_test.go:115: Decode(\"~999:41\") error: tagrle: bad run at offset 0\n","OutputType":"error"}
+{"Time":"2026-11-02T11:41:07.796482616Z","Action":"output","Package":"tagrle","Test":"TestDecodeNonCanonical","Output":"--- FAIL: TestDecodeNonCanonical (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796507272Z","Action":"fail","Package":"tagrle","Test":"TestDecodeNonCanonical","Elapsed":0}
+{"Time":"2026-11-02T11:41:07.79651818Z","Action":"run","Package":"tagrle","Test":"TestDecodeEmpty"}
+{"Time":"2026-11-02T11:41:07.796519851Z","Action":"output","Package":"tagrle","Test":"TestDecodeEmpty","Output":"=== RUN   TestDecodeEmpty\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796545755Z","Action":"output","Package":"tagrle","Test":"TestDecodeEmpty","Output":"--- PASS: TestDecodeEmpty (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796563161Z","Action":"pass","Package":"tagrle","Test":"TestDecodeEmpty","Elapsed":0}
+{"Time":"2026-11-02T11:41:07.796581657Z","Action":"run","Package":"tagrle","Test":"TestDecodeErrors"}
+{"Time":"2026-11-02T11:41:07.796584618Z","Action":"output","Package":"tagrle","Test":"TestDecodeErrors","Output":"=== RUN   TestDecodeErrors\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.79666072Z","Action":"output","Package":"tagrle","Test":"TestDecodeErrors","Output":"--- PASS: TestDecodeErrors (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796680159Z","Action":"pass","Package":"tagrle","Test":"TestDecodeErrors","Elapsed":0}
+{"Time":"2026-11-02T11:41:07.796682717Z","Action":"run","Package":"tagrle","Test":"TestSentinelMessages"}
+{"Time":"2026-11-02T11:41:07.796683817Z","Action":"output","Package":"tagrle","Test":"TestSentinelMessages","Output":"=== RUN   TestSentinelMessages\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.79671786Z","Action":"output","Package":"tagrle","Test":"TestSentinelMessages","Output":"--- PASS: TestSentinelMessages (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796738782Z","Action":"pass","Package":"tagrle","Test":"TestSentinelMessages","Elapsed":0}
+{"Time":"2026-11-02T11:41:07.796740701Z","Action":"run","Package":"tagrle","Test":"TestRoundTripRandom"}
+{"Time":"2026-11-02T11:41:07.79674177Z","Action":"output","Package":"tagrle","Test":"TestRoundTripRandom","Output":"=== RUN   TestRoundTripRandom\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796853Z","Action":"output","Package":"tagrle","Test":"TestRoundTripRandom","Output":"    tagrle_test.go:224: iter 2: Decode(Encode(x)) error: tagrle: bad run at offset 13 (enc=\"~4:7EZZZ~8:25~999:92~999:92~4:92\")\n","OutputType":"error"}
+{"Time":"2026-11-02T11:41:07.796872998Z","Action":"output","Package":"tagrle","Test":"TestRoundTripRandom","Output":"--- FAIL: TestRoundTripRandom (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796893367Z","Action":"fail","Package":"tagrle","Test":"TestRoundTripRandom","Elapsed":0}
+{"Time":"2026-11-02T11:41:07.796902382Z","Action":"output","Package":"tagrle","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.797588467Z","Action":"output","Package":"tagrle","Output":"FAIL\ttagrle\t0.007s\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.79760235Z","Action":"fail","Package":"tagrle","Elapsed":0.007}

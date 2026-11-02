@@ -1,0 +1,1235 @@
+[?2004hroot@c1c9d4dc37b3:/app# ls -la
+[?2004ltotal 12
+drwxr-xr-x 1 root root 4096 Oct 27 05:23 .
+drwxr-xr-x 1 root root 4096 Nov  2 12:03 ..
+-rw-r--r-- 1 1001 1001   22 Oct 27 05:23 go.mod
+[?2004hroot@c1c9d4dc37b3:/app# cat go.mod
+[?2004lmodule logkv
+
+go 1.25
+[?2004hroot@c1c9d4dc37b3:/app# cat > store.go <<'EOF'
+[?2004l[?2004h> package logkv
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> go.mod "encoding/binary"
+[?2004l[?2004h> go.mod "errors"
+[?2004l[?2004h> go.mod "hash/crc32"
+[?2004l[?2004h> go.mod "io"
+[?2004l[?2004h> go.mod "os"
+[?2004l[?2004h> go.mod "sort"
+[?2004l[?2004h> go.mod "sync"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> var (
+[?2004l[?2004h> go.mod ErrEmptyKey    = errors.New("logkv: empty key")
+[?2004l[?2004h> go.mod ErrKeyTooLarge = errors.New("logkv: key too large")
+[?2004l[?2004h> go.mod ErrCorrupt     = errors.New("logkv: corrupt log")
+[?2004l[?2004h> go.mod ErrClosed      = errors.New("logkv: store closed")
+[?2004l[?2004h> )
+[?2004l)
+[?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h> go.mod opPut    byte = 0x01
+[?2004l[?2004h> go.mod opDelete byte = 0x02
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod maxKeyLen = 65535
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type Store struct {
+[?2004l[?2004h> go.mod mu   sync.RWMutex
+[?2004l[?2004h> go.mod path string
+[?2004l[?2004h> go.mod file *os.File
+[?2004l[?2004h> go.mod data map[string][]byte
+[?2004l[?2004h> go.mod keys []string
+[?2004l[?2004h> go.mod dead bool
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func Open(path string) (*Store, error) {
+[?2004lv[?2004h> go.mod f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0644)
+[?2004l[?2004h> go.mod if err != nil {
+[?2004lo[?2004h> go.mod go.mod return nil, err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod st := &Store{
+[?2004l[?2004h> go.mod go.mod path: path,
+[?2004l[?2004h> go.mod go.mod file: f,
+[?2004l[?2004h> go.mod go.mod data: make(map[string][]byte),
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod if err := st.recover(); err != nil {
+[?2004l[?2004h> go.mod go.mod f.Close()
+[?2004l[?2004h> go.mod go.mod return nil, err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return st, nil
+[?2004l[?2004h> }
+[?2004l ![?2004h> 
+[?2004l[?2004h> func (s *Store) recover() error {
+[?2004l[?2004h> go.mod if _, err := s.file.Seek(0, io.SeekStart); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod var offset int64
+[?2004l[?2004h> go.mod for {
+[?2004l[?2004h> go.mod go.mod var hdr [4]byte
+[?2004l[?2004h> go.mod go.mod n, err := io.ReadFull(s.file, hdr[:])
+[?2004l[?2004h> go.mod go.mod if err == io.EOF || err == io.ErrUnexpectedEOF || n < 4 {
+[?2004l[?2004h> go.mod go.mod go.mod if err := s.file.Truncate(offset); err != nil {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod _, err = s.file.Seek(offset, io.SeekStart)
+[?2004l[?2004h> go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod if err != nil {
+[?2004l[?2004h> go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod bodyLen := binary.BigEndian.Uint32(hdr[:])
+[?2004l[?2004h> go.mod go.mod stat, err := s.file.Stat()
+[?2004l[?2004h> go.mod go.mod if err != nil {
+[?2004l[?2004h> go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod remaining := stat.Size() - offset - 4
+[?2004l[?2004h> go.mod go.mod if int64(bodyLen) > remaining-4 || remaining < 4 {
+[?2004l[?2004h> go.mod go.mod go.mod if err := s.file.Truncate(offset); err != nil {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod _, err = s.file.Seek(offset, io.SeekStart)
+[?2004l[?2004h> go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod }
+[?2004ls.da[?2004h> 
+[?2004l[?2004h> go.mod go.mod body := make([]byte, bodyLen)
+[?2004l[?2004h> go.mod go.mod if _, err := io.ReadFull(s.file, body); err != nil {
+[?2004l[?2004h> go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod var crcBuf [4]byte
+[?2004l[?2004h> go.mod go.mod if _, err := io.ReadFull(s.file, crcBuf[:]); err != nil {
+[?2004l[?2004h> go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod }
+[?2004lme(t[?2004h> go.mod go.mod expected := binary.BigEndian.Uint32(crcBuf[:])
+[?2004l[?2004h> go.mod go.mod actual := crc32.ChecksumIEEE(body)
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod recordEnd := offset + 4 + int64(bodyLen) + 4
+[?2004l[?2004h> go.mod go.mod if actual != expected {
+[?2004l[?2004h> go.mod go.mod go.mod if recordEnd == stat.Size() {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if err := s.file.Truncate(offset); err != nil {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod _, err = s.file.Seek(offset, io.SeekStart)
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod return errors.Join(ErrCorrupt, errors.New("logkv: checksum mismatch"))
+[?2004l[?2004h> go.mod go.mod }
+[?2004lret[?2004h> 
+[?2004l[?2004h> go.mod go.mod op, key, value, ok := parseBody(body)
+[?2004l[?2004h> go.mod go.mod if !ok {
+[?2004l[?2004h> go.mod go.mod go.mod return errors.Join(ErrCorrupt, errors.New("logkv: invalid record body"))
+[?2004l[?2004h> go.mod go.mod }
+[?2004lrrK[?2004h> 
+[?2004l[?2004h> go.mod go.mod s.apply(op, string(key), value)
+[?2004l[?2004h> go.mod go.mod offset = recordEnd
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func parseBody(body []byte) (byte, []byte, []byte, bool) {
+[?2004l[?2004h> go.mod if len(body) < 3 {
+[?2004l[?2004h> go.mod go.mod return 0, nil, nil, false
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod op := body[0]
+[?2004l[?2004h> go.mod k := int(binary.BigEndian.Uint16(body[1:3]))
+[?2004l[?2004h> go.mod if op != opPut && op != opDelete {
+[?2004l[?2004h> go.mod go.mod return 0, nil, nil, false
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if k == 0 || 3+k > len(body) {
+[?2004l[?2004h> go.mod go.mod return 0, nil, nil, false
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if op == opDelete && len(body) != 3+k {
+[?2004l[?2004h> go.mod go.mod return 0, nil, nil, false
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod key := body[3 : 3+k]
+[?2004l[?2004h> go.mod value := body[3+k:]
+[?2004l[?2004h> go.mod return op, key, value, true
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) apply(op byte, key string, value []byte) {
+[?2004l[?2004h> go.mod if op == opPut {
+[?2004l[?2004h> go.mod go.mod if _, exists := s.data[key]; !exists {
+[?2004l[?2004h> go.mod go.mod go.mod s.insertKey(key)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod vcopy := make([]byte, len(value))
+[?2004l[?2004h> go.mod go.mod copy(vcopy, value)
+[?2004l[?2004h> go.mod go.mod s.data[key] = vcopy
+[?2004l[?2004h> go.mod } else {
+[?2004l[?2004h> go.mod go.mod if _, exists := s.data[key]; exists {
+[?2004l[?2004h> go.mod go.mod go.mod delete(s.data, key)
+[?2004l[?2004h> go.mod go.mod go.mod s.removeKey(key)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) insertKey(key string) {
+[?2004l[?2004h> go.mod i := sort.SearchStrings(s.keys, key)
+[?2004l[?2004h> go.mod s.keys = append(s.keys, "")
+[?2004l[?2004h> go.mod copy(s.keys[i+1:], s.keys[i:])
+[?2004l[?2004h> go.mod s.keys[i] = key
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) removeKey(key string) {
+[?2004l[?2004h> go.mod i := sort.SearchStrings(s.keys, key)
+[?2004l[?2004h> go.mod if i < len(s.keys) && s.keys[i] == key {
+[?2004l[?2004h> go.mod go.mod copy(s.keys[i:], s.keys[i+1:])
+[?2004l[?2004h> go.mod go.mod s.keys = s.keys[:len(s.keys)-1]
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func makeRecord(op byte, key, value []byte) []byte {
+[?2004l[?2004h> go.mod bodyLen := 3 + len(key) + len(value)
+[?2004l[?2004h> go.mod record := make([]byte, 4+bodyLen+4)
+[?2004l[?2004h> go.mod binary.BigEndian.PutUint32(record[:4], uint32(bodyLen))
+[?2004l[?2004h> go.mod record[4] = op
+[?2004l[?2004h> go.mod binary.BigEndian.PutUint16(record[5:7], uint16(len(key)))
+[?2004l[?2004h> go.mod copy(record[7:7+len(key)], key)
+[?2004l[?2004h> go.mod copy(record[7+len(key):], value)
+[?2004l[?2004h> go.mod crc := crc32.ChecksumIEEE(record[4 : 4+bodyLen])
+[?2004l[?2004h> go.mod binary.BigEndian.PutUint32(record[4+bodyLen:], crc)
+[?2004l[?2004h> go.mod return record
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Put(key, value []byte) error {
+[?2004l[?2004h> go.mod if err := validateKey(key); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod s.mu.Lock()
+[?2004l[?2004h> go.mod defer s.mu.Unlock()
+[?2004l[?2004h> go.mod if s.dead {
+[?2004l[?2004h> go.mod go.mod return ErrClosed
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod record := makeRecord(opPut, key, value)
+[?2004l[?2004h> go.mod if _, err := s.file.Write(record); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if err := s.file.Sync(); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod s.apply(opPut, string(key), value)
+[?2004l[?2004h> go.mod return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Get(key []byte) ([]byte, bool) {
+[?2004l[?2004h> go.mod s.mu.RLock()
+[?2004l[?2004h> go.mod defer s.mu.RUnlock()
+[?2004l[?2004h> go.mod if s.dead {
+[?2004l[?2004h> go.mod go.mod return nil, false
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod v, ok := s.data[string(key)]
+[?2004l[?2004h> go.mod if !ok {
+[?2004l[?2004h> go.mod go.mod return nil, false
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod cp := make([]byte, len(v))
+[?2004l[?2004h> go.mod copy(cp, v)
+[?2004l[?2004h> go.mod return cp, true
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Delete(key []byte) error {
+[?2004l[?2004h> go.mod if err := validateKey(key); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod s.mu.Lock()
+[?2004l[?2004h> go.mod defer s.mu.Unlock()
+[?2004l[?2004h> go.mod if s.dead {
+[?2004l[?2004h> go.mod go.mod return ErrClosed
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if _, exists := s.data[string(key)]; !exists {
+[?2004l[?2004h> go.mod go.mod return nil
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod record := makeRecord(opDelete, key, nil)
+[?2004l[?2004h> go.mod if _, err := s.file.Write(record); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if err := s.file.Sync(); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod s.apply(opDelete, string(key), nil)
+[?2004l[?2004h> go.mod return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Len() int {
+[?2004l[?2004h> go.mod s.mu.RLock()
+[?2004l[?2004h> go.mod defer s.mu.RUnlock()
+[?2004l[?2004h> go.mod if s.dead {
+[?2004l[?2004h> go.mod go.mod return 0
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return len(s.data)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Keys() []string {
+[?2004l[?2004h> go.mod s.mu.RLock()
+[?2004l[?2004h> go.mod defer s.mu.RUnlock()
+[?2004l[?2004h> go.mod if s.dead {
+[?2004l[?2004h> go.mod go.mod return []string{}
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod keys := make([]string, len(s.keys))
+[?2004l[?2004h> go.mod copy(keys, s.keys)
+[?2004l[?2004h> go.mod return keys
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Compact() error {
+[?2004l[?2004h> go.mod s.mu.Lock()
+[?2004l[?2004h> go.mod defer s.mu.Unlock()
+[?2004l[?2004h> go.mod if s.dead {
+[?2004l[?2004h> go.mod go.mod return ErrClosed
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod tmpPath := s.path + ".tmp"
+[?2004l[?2004h> go.mod tmp, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
+[?2004l[?2004h> go.mod if err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod defer tmp.Close()
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod for _, key := range s.keys {
+[?2004l[?2004h> go.mod go.mod record := makeRecord(opPut, []byte(key), s.data[key])
+[?2004l[?2004h> go.mod go.mod if _, err := tmp.Write(record); err != nil {
+[?2004l[?2004h> go.mod go.mod go.mod return err
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if err := tmp.Sync(); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if err := tmp.Close(); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod if err := os.Rename(tmpPath, s.path); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod if err := s.file.Close(); err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod newFile, err := os.OpenFile(s.path, os.O_RDWR, 0644)
+[?2004l[?2004h> go.mod if err != nil {
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod s.file = newFile
+[?2004l[?2004h> go.mod return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Close() error {
+[?2004l[?2004h> go.mod s.mu.Lock()
+[?2004l[?2004h> go.mod defer s.mu.Unlock()
+[?2004l[?2004h> go.mod if s.dead {
+[?2004l[?2004h> go.mod go.mod return nil
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod s.dead = true
+[?2004l[?2004h> go.mod if s.file != nil {
+[?2004l[?2004h> go.mod go.mod err := s.file.Close()
+[?2004l[?2004h> go.mod go.mod s.file = nil
+[?2004l[?2004h> go.mod go.mod return err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func validateKey(key []byte) error {
+[?2004l[?2004h> go.mod if len(key) == 0 {
+[?2004l[?2004h> go.mod go.mod return ErrEmptyKey
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if len(key) > maxKeyLen {
+[?2004l[?2004h> go.mod go.mod return ErrKeyTooLarge
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@c1c9d4dc37b3:/app# gofmt -w store.go
+[?2004lbash: gofmt: command not found
+[?2004hroot@c1c9d4dc37b3:/app# sed -n '1,80p' store.go
+[?2004lpackage logkv
+
+import (
+go.mod "encoding/binary"
+go.mod "errors"
+go.mod "hash/crc32"
+go.mod "io"
+go.mod "os"
+go.mod "sort"
+go.mod "sync"
+)
+
+var (
+go.mod ErrEmptyKey    = errors.New("logkv: empty key")
+go.mod ErrKeyTooLarge = errors.New("logkv: key too large")
+go.mod ErrCorrupt     = errors.New("logkv: corrupt log")
+go.mod ErrClosed      = errors.New("logkv: store closed")
+)
+
+const (
+go.mod opPut    byte = 0x01
+go.mod opDelete byte = 0x02
+
+go.mod maxKeyLen = 65535
+)
+
+type Store struct {
+go.mod mu   sync.RWMutex
+go.mod path string
+go.mod file *os.File
+go.mod data map[string][]byte
+go.mod keys []string
+go.mod dead bool
+}
+
+func Open(path string) (*Store, error) {
+go.mod f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0644)
+go.mod if err != nil {
+go.mod go.mod return nil, err
+go.mod }
+
+go.mod st := &Store{
+go.mod go.mod path: path,
+go.mod go.mod file: f,
+go.mod go.mod data: make(map[string][]byte),
+go.mod }
+
+go.mod if err := st.recover(); err != nil {
+go.mod go.mod f.Close()
+go.mod go.mod return nil, err
+go.mod }
+go.mod return st, nil
+}
+
+func (s *Store) recover() error {
+go.mod if _, err := s.file.Seek(0, io.SeekStart); err != nil {
+go.mod go.mod return err
+go.mod }
+
+go.mod var offset int64
+go.mod for {
+go.mod go.mod var hdr [4]byte
+go.mod go.mod n, err := io.ReadFull(s.file, hdr[:])
+go.mod go.mod if err == io.EOF || err == io.ErrUnexpectedEOF || n < 4 {
+go.mod go.mod go.mod if err := s.file.Truncate(offset); err != nil {
+go.mod go.mod go.mod go.mod return err
+go.mod go.mod go.mod }
+go.mod go.mod go.mod _, err = s.file.Seek(offset, io.SeekStart)
+go.mod go.mod go.mod return err
+go.mod go.mod }
+go.mod go.mod if err != nil {
+go.mod go.mod go.mod return err
+go.mod go.mod }
+
+go.mod go.mod bodyLen := binary.BigEndian.Uint32(hdr[:])
+go.mod go.mod stat, err := s.file.Stat()
+go.mod go.mod if err != nil {
+go.mod go.mod go.mod return err
+go.mod go.mod }
+go.mod go.mod remaining := stat.Size() - offset - 4
+[?2004hroot@c1c9d4dc37b3:/app# which go || true; which gofmt || true; ls /usr/local/go/bin 2>/dev/null || true
+[?2004lgo  gofmt
+[?2004hroot@c1c9d4dc37b3:/app# python3 - <<'PY'
+[?2004l[?2004h> code = r'''package logkv
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> "encoding/binary"
+[?2004l[?2004h> "errors"
+[?2004l[?2004h> "hash/crc32"
+[?2004l[?2004h> "io"
+[?2004l[?2004h> "os"
+[?2004l[?2004h> "sort"
+[?2004l[?2004h> "sync"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> var (
+[?2004l[?2004h> ErrEmptyKey    = errors.New("logkv: empty key")
+[?2004l[?2004h> ErrKeyTooLarge = errors.New("logkv: key too large")
+[?2004lrr != nil {
+		return err
+	}
+	s.apply([?2004h> ErrCorrupt     = errors.New("logkv: corrupt log")
+[?2004l[?2004h> ErrClosed      = errors.New("logkv: store closed")
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l	[?2004h> const (
+[?2004l[?2004h> opPut    byte = 0x01
+[?2004l[?2004h> opDelete byte = 0x02
+[?2004l[?2004h> 
+[?2004l[?2004h> maxKeyLen = 65535
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type Store struct {
+[?2004l[?2004h> mu   sync.RWMutex
+[?2004l[?2004h> path string
+[?2004l[?2004h> file *os.File
+[?2004l[?2004h> data map[string][]byte
+[?2004l[?2004h> keys []string
+[?2004l}
+
+[?2004h> dead bool
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func Open(path string) (*Store, error) {
+[?2004lrr := v[?2004h> f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0644)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> st := &Store{
+[?2004l[?2004h> 
+go.mod    store.go  
+> path: path,
+[?2004l[?2004h> 
+go.mod    store.go  
+> file: f,
+[?2004ldat[?2004h> 
+go.mod    store.go  
+> data: make(map[string][]byte),
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> if err := st.recover(); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> f.Close()
+[?2004l[?2004h> 
+go.mod    store.go  
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> return st, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) recover() error {
+[?2004l[?2004h> if _, err := s.file.Seek(0, io.SeekStart); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> var offset int64
+[?2004l[?2004h> for {
+[?2004l}
+
+fun[?2004h> 
+go.mod    store.go  
+> var hdr [4]byte
+[?2004l[?2004h> 
+go.mod    store.go  
+> n, err := io.ReadFull(s.file, hdr[:])
+[?2004l[?2004h> 
+go.mod    store.go  
+> if err == io.EOF || err == io.ErrUnexpectedEOF || n < 4 {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> if err := s.file.Truncate(offset); err != nil {
+[?2004ls.m[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> }
+[?2004ls.de[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> _, err = s.file.Seek(offset, io.SeekStart)
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004lys))[?2004h> 
+go.mod    store.go  
+> if err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004ls
+}
+[?2004h> 
+[?2004l[?2004h> 
+go.mod    store.go  
+> bodyLen := binary.BigEndian.Uint32(hdr[:])
+[?2004l[?2004h> 
+go.mod    store.go  
+> stat, err := s.file.Stat()
+[?2004l[?2004h> 
+go.mod    store.go  
+> if err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> 
+go.mod    store.go  
+> remaining := stat.Size() - offset - 4
+[?2004l[?2004h> 
+go.mod    store.go  
+> if remaining < 4 || int64(bodyLen) > remaining-4 {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> if err := s.file.Truncate(offset); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> _, err = s.file.Seek(offset, io.SeekStart)
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+go.mod    store.go  
+> body := make([]byte, bodyLen)
+[?2004l[?2004h> 
+go.mod    store.go  
+> if _, err := io.ReadFull(s.file, body); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> 
+go.mod    store.go  
+> var crcBuf [4]byte
+[?2004l[?2004h> 
+go.mod    store.go  
+> if _, err := io.ReadFull(s.file, crcBuf[:]); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> 
+go.mod    store.go  
+> expected := binary.BigEndian.Uint32(crcBuf[:])
+[?2004l[?2004h> 
+go.mod    store.go  
+> actual := crc32.ChecksumIEEE(body)
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+go.mod    store.go  
+> recordEnd := offset + 4 + int64(bodyLen) + 4
+[?2004l[?2004h> 
+go.mod    store.go  
+> if actual != expected {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> if recordEnd == stat.Size() {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> if err := s.file.Truncate(offset); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> _, err = s.file.Seek(offset, io.SeekStart)
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return errors.Join(ErrCorrupt, errors.New("logkv: checksum mismatch"))
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004l	ret[?2004h> 
+[?2004l[?2004h> 
+go.mod    store.go  
+> op, key, value, ok := parseBody(body)
+[?2004l[?2004h> 
+go.mod    store.go  
+> if !ok {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return errors.Join(ErrCorrupt, errors.New("logkv: invalid record body"))
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+go.mod    store.go  
+> s.apply(op, string(key), value)
+[?2004l[?2004h> 
+go.mod    store.go  
+> offset = recordEnd
+[?2004l[?2004h> }
+[?2004lte([?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func parseBody(body []byte) (byte, []byte, []byte, bool) {
+[?2004l[?2004h> if len(body) < 3 {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return 0, nil, nil, false
+[?2004l[?2004h> }
+[?2004l[?2004h> op := body[0]
+[?2004l[?2004h> k := int(binary.BigEndian.Uint16(body[1:3]))
+[?2004l[?2004h> if op != opPut && op != opDelete {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return 0, nil, nil, false
+[?2004l[?2004h> }
+[?2004l[?2004h> if k == 0 || 3+k > len(body) {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return 0, nil, nil, false
+[?2004l[?2004h> }
+[?2004l[?2004h> if op == opDelete && len(body) != 3+k {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return 0, nil, nil, false
+[?2004l[?2004h> }
+[?2004l[?2004h> key := body[3 : 3+k]
+[?2004l[?2004h> value := body[3+k:]
+[?2004l[?2004h> return op, key, value, true
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) apply(op byte, key string, value []byte) {
+[?2004l[?2004h> if op == opPut {
+[?2004l[?2004h> 
+go.mod    store.go  
+> if _, exists := s.data[key]; !exists {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> s.insertKey(key)
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> 
+go.mod    store.go  
+> vcopy := make([]byte, len(value))
+[?2004l[?2004h> 
+go.mod    store.go  
+> copy(vcopy, value)
+[?2004l[?2004h> 
+go.mod    store.go  
+> s.data[key] = vcopy
+[?2004l[?2004h> } else {
+[?2004l[?2004h> 
+go.mod    store.go  
+> if _, exists := s.data[key]; exists {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> delete(s.data, key)
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> s.removeKey(key)
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) insertKey(key string) {
+[?2004l[?2004h> i := sort.SearchStrings(s.keys, key)
+[?2004l[?2004h> s.keys = append(s.keys, "")
+[?2004l[?2004h> copy(s.keys[i+1:], s.keys[i:])
+[?2004l[?2004h> s.keys[i] = key
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) removeKey(key string) {
+[?2004l[?2004h> i := sort.SearchStrings(s.keys, key)
+[?2004l[?2004h> if i < len(s.keys) && s.keys[i] == key {
+[?2004l[?2004h> 
+go.mod    store.go  
+> copy(s.keys[i:], s.keys[i+1:])
+[?2004l[?2004h> 
+go.mod    store.go  
+> s.keys = s.keys[:len(s.keys)-1]
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func makeRecord(op byte, key, value []byte) []byte {
+[?2004l[?2004h> bodyLen := 3 + len(key) + len(value)
+[?2004l[?2004h> record := make([]byte, 4+bodyLen+4)
+[?2004l[?2004h> binary.BigEndian.PutUint32(record[:4], uint32(bodyLen))
+[?2004l[?2004h> record[4] = op
+[?2004l[?2004h> binary.BigEndian.PutUint16(record[5:7], uint16(len(key)))
+[?2004l[?2004h> copy(record[7:7+len(key)], key)
+[?2004l[?2004h> copy(record[7+len(key):], value)
+[?2004l[?2004h> crc := crc32.ChecksumIEEE(record[4 : 4+bodyLen])
+[?2004l[?2004h> binary.BigEndian.PutUint32(record[4+bodyLen:], crc)
+[?2004l[?2004h> return record
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Put(key, value []byte) error {
+[?2004l[?2004h> if err := validateKey(key); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> s.mu.Lock()
+[?2004l[?2004h> defer s.mu.Unlock()
+[?2004l[?2004h> if s.dead {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return ErrClosed
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> record := makeRecord(opPut, key, value)
+[?2004l[?2004h> if _, err := s.file.Write(record); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> if err := s.file.Sync(); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> s.apply(opPut, string(key), value)
+[?2004l[?2004h> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Get(key []byte) ([]byte, bool) {
+[?2004l[?2004h> s.mu.RLock()
+[?2004l[?2004h> defer s.mu.RUnlock()
+[?2004l[?2004h> if s.dead {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return nil, false
+[?2004l[?2004h> }
+[?2004l[?2004h> v, ok := s.data[string(key)]
+[?2004l[?2004h> if !ok {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return nil, false
+[?2004l[?2004h> }
+[?2004l[?2004h> cp := make([]byte, len(v))
+[?2004l[?2004h> copy(cp, v)
+[?2004l[?2004h> return cp, true
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Delete(key []byte) error {
+[?2004l[?2004h> if err := validateKey(key); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> s.mu.Lock()
+[?2004l[?2004h> defer s.mu.Unlock()
+[?2004l[?2004h> if s.dead {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return ErrClosed
+[?2004l[?2004h> }
+[?2004l[?2004h> if _, exists := s.data[string(key)]; !exists {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> record := makeRecord(opDelete, key, nil)
+[?2004l[?2004h> if _, err := s.file.Write(record); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> if err := s.file.Sync(); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> s.apply(opDelete, string(key), nil)
+[?2004l[?2004h> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Len() int {
+[?2004l[?2004h> s.mu.RLock()
+[?2004l[?2004h> defer s.mu.RUnlock()
+[?2004l[?2004h> if s.dead {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return 0
+[?2004l[?2004h> }
+[?2004l[?2004h> return len(s.data)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Keys() []string {
+[?2004l[?2004h> s.mu.RLock()
+[?2004l[?2004h> defer s.mu.RUnlock()
+[?2004l[?2004h> if s.dead {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return []string{}
+[?2004l[?2004h> }
+[?2004l[?2004h> keys := make([]string, len(s.keys))
+[?2004l[?2004h> copy(keys, s.keys)
+[?2004l[?2004h> return keys
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Compact() error {
+[?2004l[?2004h> s.mu.Lock()
+[?2004l[?2004h> defer s.mu.Unlock()
+[?2004l[?2004h> if s.dead {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return ErrClosed
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> tmpPath := s.path + ".tmp"
+[?2004l[?2004h> tmp, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> defer tmp.Close()
+[?2004l[?2004h> 
+[?2004l[?2004h> for _, key := range s.keys {
+[?2004l[?2004h> 
+go.mod    store.go  
+> record := makeRecord(opPut, []byte(key), s.data[key])
+[?2004l[?2004h> 
+go.mod    store.go  
+> if _, err := tmp.Write(record); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> 
+go.mod    store.go  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> if err := tmp.Sync(); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> if err := tmp.Close(); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> if err := os.Rename(tmpPath, s.path); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> if err := s.file.Close(); err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> newFile, err := os.OpenFile(s.path, os.O_RDWR, 0644)
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> s.file = newFile
+[?2004l[?2004h> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s *Store) Close() error {
+[?2004l[?2004h> s.mu.Lock()
+[?2004l[?2004h> defer s.mu.Unlock()
+[?2004l[?2004h> if s.dead {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> s.dead = true
+[?2004l[?2004h> if s.file != nil {
+[?2004l[?2004h> 
+go.mod    store.go  
+> err := s.file.Close()
+[?2004l[?2004h> 
+go.mod    store.go  
+> s.file = nil
+[?2004l[?2004h> 
+go.mod    store.go  
+> return err
+[?2004l[?2004h> }
+[?2004l[?2004h> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func validateKey(key []byte) error {
+[?2004l[?2004h> if len(key) == 0 {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return ErrEmptyKey
+[?2004l[?2004h> }
+[?2004l[?2004h> if len(key) > maxKeyLen {
+[?2004l[?2004h> 
+go.mod    store.go  
+> return ErrKeyTooLarge
+[?2004l[?2004h> }
+[?2004l[?2004h> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> '''
+[?2004l[?2004h> open('store.go','w').write(code)
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@c1c9d4dc37b3:/app# /usr/local/go/bin/gofmt -w store.go
+[?2004l[?2004hroot@c1c9d4dc37b3:/app# /usr/local/go/bin/go test ./...
+[?2004l?   	logkv	[no test files]
+[?2004hroot@c1c9d4dc37b3:/app# head -20 store.go
+[?2004lpackage logkv
+
+import (
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
+	"io"
+	"os"
+	"sort"
+	"sync"
+)
+
+var (
+	ErrEmptyKey    = errors.New("logkv: empty key")
+	ErrKeyTooLarge = errors.New("logkv: key too large")
+	ErrCorrupt     = errors.New("logkv: corrupt log")
+	ErrClosed      = errors.New("logkv: store closed")
+)
+
+const (
+[?2004hroot@c1c9d4dc37b3:/app# /usr/local/go/bin/go test ./...
+[?2004l?   	logkv	[no test files]
+[?2004hroot@c1c9d4dc37b3:/app# python3 - <<'PY'
+[?2004l[?2004h> p='store.go'
+[?2004l[?2004h> s=open(p).read()
+[?2004l[?2004h> s=s.replace('os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0644)', 'os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0644)')
+[?2004l[?2004h> s=s.replace('os.OpenFile(s.path, os.O_RDWR, 0644)', 'os.OpenFile(s.path, os.O_RDWR|os.O_APPEND, 0644)')
+[?2004l[?2004h> s=s.replace('''func (s *Store) Put(key, value []byte) error {
+[?2004l[?2004h> \tif err := validateKey(key); err != nil {\n\t\treturn err\n\t}\n\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n\tif s.dead {\n\t\treturn ErrClosed\n\t}''', '''func (s  *Store) Put(key, value []byte) error {\n\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n\tif s.dead {\n\t\treturn ErrClosed\n\t}\n\tif err := validateKey(key); err != nill {\n\t\treturn err\n\t}''')
+[?2004l[?2004h> s=s.replace('''func (s *Store) Delete(key []byte) error {\n\tif err := validateKey(key); err != nil {\n\t\treturn err\n\t}\n\ts.mu.Lock()\n\tdefer s.mu.Unlock(()\n\tif s.dead {\n\t\treturn ErrClosed\n\t}''', '''func (s *Store) Delete(key []byte) error {\n\ts.mu.Lock()\n\tdefer s.mu.Unlock()\n\tif s.dead {\n\t\treturn EErrClosed\n\t}\n\tif err := validateKey(key); err != nil {\n\t\treturn err\n\t}''')
+[?2004l[?2004h> open(p,'w').write(s)
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@c1c9d4dc37b3:/app# /usr/local/go/bin/gofmt -w store.go
+[?2004l[?2004hroot@c1c9d4dc37b3:/app# /usr/local/go/bin/go test ./...
+[?2004l?   	logkv	[no test files]
+[?2004hroot@c1c9d4dc37b3:/app# grep -n -A12 'func (s \*Store) Put' store.go; grep -n -A12 'func (s \*Store) Delete' store.go
+[?2004l186:func (s *Store) Put(key, value []byte) error {
+187-	s.mu.Lock()
+188-	defer s.mu.Unlock()
+189-	if s.dead {
+190-		return ErrClosed
+191-	}
+192-	if err := validateKey(key); err != nil {
+193-		return err
+194-	}
+195-
+196-	record := makeRecord(opPut, key, value)
+197-	if _, err := s.file.Write(record); err != nil {
+198-		return err
+222:func (s *Store) Delete(key []byte) error {
+223-	s.mu.Lock()
+224-	defer s.mu.Unlock()
+225-	if s.dead {
+226-		return ErrClosed
+227-	}
+228-	if err := validateKey(key); err != nil {
+229-		return err
+230-	}
+231-	if _, exists := s.data[string(key)]; !exists {
+232-		return nil
+233-	}
+234-
+[?2004hroot@c1c9d4dc37b3:/app# grep -n 'OpenFile' store.go
+[?2004l37:	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0644)
+274:	tmp, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
+300:	newFile, err := os.OpenFile(s.path, os.O_RDWR|os.O_APPEND, 0644)
+[?2004hroot@c1c9d4dc37b3:/app# cat > manual_test.go <<'EOF'
+[?2004l[?2004h> package logkv
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h>     "bytes"
+[?2004l[?2004h>     "encoding/binary"
+[?2004l[?2004h>     "errors"
+[?2004l[?2004h>     "hash/crc32"
+[?2004l[?2004h>     "io"
+[?2004l[?2004h>     "os"
+[?2004l[?2004h>     "testing"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func rec(op byte, k, v []byte) []byte {
+[?2004l[?2004h>     b := make([]byte, 3+len(k)+len(v))
+[?2004l[?2004h>     b[0] = op
+[?2004l[?2004h>     binary.BigEndian.PutUint16(b[1:3], uint16(len(k)))
+[?2004l[?2004h>     copy(b[3:], k)
+[?2004l[?2004h>     copy(b[3+len(k):], v)
+[?2004l[?2004h>     out := make([]byte, 4+len(b)+4)
+[?2004l[?2004h>     binary.BigEndian.PutUint32(out[:4], uint32(len(b)))
+[?2004l[?2004h>     copy(out[4:], b)
+[?2004l[?2004h>     binary.BigEndian.PutUint32(out[4+len(b):], crc32.ChecksumIEEE(b))
+[?2004l[?2004h>     return out
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestManual(t *testing.T) {
+[?2004l[?2004h>     p := "manual.log"
+[?2004l[?2004h>     os.Remove(p)
+[?2004l[?2004h>     s, err := Open(p)
+[?2004l[?2004h>     if err != nil { t.Fatal(err) }
+[?2004l[?2004h>     if err := s.Put([]byte("a"), []byte("hello")); err != nil { t.Fatal(err) }
+[?2004l[?2004h>     if err := s.Put([]byte("bc"), nil); err != nil { t.Fatal(err) }
+[?2004l[?2004h>     if err := s.Delete([]byte("a")); err != nil { t.Fatal(err) }
+[?2004l[?2004h>     b, _ := os.ReadFile(p)
+[?2004l[?2004h>     exp := append(append(rec(1, []byte("a"), []byte("hello")), rec(1, []byte("bc"), nil)...), rec(2, []byte("a"), nil)...)
+[?2004l[?2004h>     if !bytes.Equal(b, exp) { t.Fatalf("bytes differ: %x %x", b, exp) }
+[?2004l[?2004h>     v, ok := s.Get([]byte("bc"))
+[?2004l[?2004h>     if !ok || len(v) != 0 { t.Fatal("bad bc") }
+[?2004l[?2004h>     if _, ok := s.Get([]byte("a")); ok { t.Fatal("a should be gone") }
+[?2004l[?2004h>     if s.Len() != 1 { t.Fatal("len") }
+[?2004l[?2004h>     if s.Delete([]byte("missing")) != nil { t.Fatal("noop delete") }
+[?2004l[?2004h>     if err := s.Compact(); err != nil { t.Fatal(err) }
+[?2004l[?2004h>     if err := s.Put([]byte("z"), []byte("last")); err != nil { t.Fatal(err) }
+[?2004l[?2004h>     b, _ = os.ReadFile(p)
+[?2004l[?2004h>     exp2 := append(rec(1, []byte("bc"), nil), rec(1, []byte("z"), []byte("last"))...)
+[?2004l[?2004h>     if !bytes.Equal(b, exp2) { t.Fatalf("compact bytes %x %x", b, exp2) }
+[?2004l[?2004h>     s.Close()
+[?2004l[?2004h>     if err := s.Put(nil, nil); !errors.Is(err, ErrClosed) { t.Fatalf("closed err %v", err) }
+[?2004l[?2004h>     s.Close()
+[?2004l[?2004h>     if s.Len() != 0 { t.Fatal("len closed") }
+[?2004l[?2004h>     s2, err := Open(p)
+[?2004l[?2004h>     if err != nil { t.Fatal(err) }
+[?2004l[?2004h>     if v, ok := s2.Get([]byte("z")); !ok || string(v) != "last" { t.Fatal("reopen") }
+[?2004l[?2004h>     s2.Close()
+[?2004l[?2004h>     os.Remove(p)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestManualTorn(t *testing.T) {
+[?2004l[?2004h>     p := "manual2.log"
+[?2004l[?2004h>     good := append(rec(1, []byte("a"), []byte("v")), rec(1, []byte("b"), []byte("w"))...)
+[?2004l[?2004h>     bad := append(append([]byte{}, good...), 0, 0, 0)
+[?2004l[?2004h>     os.WriteFile(p, bad, 0644)
+[?2004l[?2004h>     s, err := Open(p)
+[?2004l[?2004h>     if err != nil { t.Fatal(err) }
+[?2004l[?2004h>     if s.Len() != 2 { t.Fatal("torn len") }
+[?2004l[?2004h>     if err := s.Put([]byte("c"), []byte("x")); err != nil { t.Fatal(err) }
+[?2004l[?2004h>     s.Close()
+[?2004l[?2004h>     b, _ := os.ReadFile(p)
+[?2004l[?2004h>     if !bytes.Equal(b, append(append([]byte{}, good...), rec(1, []byte("c"), []byte("x"))...)) { t.Fatal("torn append") }
+[?2004l[?2004h>     // CRC mismatch at exact EOF is torn tail.
+[?2004l[?2004h>     bad2 := append(append([]byte{}, good...), rec(1, []byte("d"), []byte("v"))...)
+[?2004l[?2004h>     bad2[len(bad2)-1] ^= 1
+[?2004l[?2004h>     os.WriteFile(p, bad2, 0644)
+[?2004l[?2004h>     s, err = Open(p)
+[?2004l[?2004h>     if err != nil { t.Fatal(err) }
+[?2004l[?2004h>     if s.Len() != 2 { t.Fatal("torn crc len") }
+[?2004l[?2004h>     s.Close()
+[?2004l[?2004h>     // CRC mismatch with following bytes is corrupt.
+[?2004l[?2004h>     mixed := append(append([]byte{}, good...), rec(1, []byte("d"), []byte("v"))...)
+[?2004l[?2004h>     mixed[len(mixed)-1] ^= 1
+[?2004l[?2004h>     mixed = append(mixed, rec(1, []byte("e"), []byte("q"))...)
+[?2004l[?2004h>     os.WriteFile(p, mixed, 0644)
+[?2004l[?2004h>     if _, err := Open(p); !errors.Is(err, ErrCorrupt) { t.Fatalf("corrupt err %v", err) }
+[?2004l[?2004h>     os.Remove(p)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestManualStructural(t *testing.T) {
+[?2004l[?2004h>     p := "manual3.log"
+[?2004l[?2004h>     body := []byte{9, 0, 1, 'a'}
+[?2004l[?2004h>     r := make([]byte, 4+len(body)+4)
+[?2004l[?2004h>     binary.BigEndian.PutUint32(r[:4], uint32(len(body)))
+[?2004l[?2004h>     copy(r[4:], body)
+[?2004l[?2004h>     binary.BigEndian.PutUint32(r[4+len(body):], crc32.ChecksumIEEE(body))
+[?2004l[?2004h>     os.WriteFile(p, r, 0644)
+[?2004l[?2004h>     if _, err := Open(p); !errors.Is(err, ErrCorrupt) { t.Fatalf("struct err %v", err) }
+[?2004l[?2004h>     os.Remove(p)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> var _ = io.EOF
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@c1c9d4dc37b3:/app# /usr/local/go/bin/go test -race ./...
+[?2004lok  	logkv	1.015s
+[?2004hroot@c1c9d4dc37b3:/app# rm -f manual_test.go manual.log manual2.log manual3.log
+[?2004l[?2004hroot@c1c9d4dc37b3:/app# /usr/local/go/bin/go test ./...
+[?2004l?   	logkv	[no test files]
+[?2004hroot@c1c9d4dc37b3:/app# ls -la
+[?2004ltotal 20
+drwxr-xr-x 1 root root 4096 Nov  2 12:20 .
+drwxr-xr-x 1 root root 4096 Nov  2 12:03 ..
+-rw-r--r-- 1 1001 1001   22 Oct 27 05:23 go.mod
+-rw-rw-rw- 1 root root 6469 Nov  2 12:16 store.go
+[?2004hroot@c1c9d4dc37b3:/app# 

@@ -1,0 +1,26 @@
+Registered custom model 'openai/deepseek-flash-mac' with info: {'max_input_tokens': 131072, 'max_output_tokens': 16384, 'input_cost_per_token': 0, 'output_cost_per_token': 0}
+Both tmux and asciinema are already installed
+Sending keys: ['ls -la /app && find /app/agenda -maxdepth 1 -type f -print\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ["sed -n '1,240p' /app/agenda/agenda.go\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Sending keys: ["sed -n '1,240p' /app/agenda/clock.go\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ["sed -n '1,260p' /app/agenda/agenda_test.go\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Sending keys: ["python3 - <<'PY'\nfrom pathlib import Path\np=Path('/app/agenda/agenda.go')\ns=p.read_text()\ns=s.replace('''\\t\\tif n > 0 && s.Start <= merged[n-1].End {\\n\\t\\t\\tmerged[n-1].End = s.End\\n\\t\\t\\tcontinue\\n\\t\\t}''','''\\t\\tif n > 0 && s.Start <= merged[n-1].End {\\n\\t\\t\\tif s.End > merged[n-1].End {\\n\\t\\t\\t\\tmerged[n-1].End = s.End\\n\\t\\t\\t}\\n\\t\\t\\tcontinue\\n\\t\\t}''')\ns=s.replace('''\\t\\tif b.Start >= pos {\\n\\t\\t\\tfree = append(free, Span{Start: pos, End: b.Start})\\n\\t\\t}''','''\\t\\tif b.Start > pos {\\n\\t\\t\\tfree = append(free, Span{Start: pos, End: b.Start})\\n\\t\\t}''')\np.write_text(s)\np=Path('/app/agenda/clock.go')\ns=p.read_text()\ns=s.replace('end, ok2 := parseClock(s[6:11], false)', 'end, ok2 := parseClock(s[6:11], true)')\np.write_text(s)\nPY\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['gofmt -w /app/agenda/agenda.go /app/agenda/clock.go && go test ./...\n'] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Sending keys: ['go version && go test ./...\n'] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Sending keys: ["sed -n '1,180p' /app/agenda/agenda.go && sed -n '1,120p' /app/agenda/clock.go\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Sending keys: ['command -v go || true; command -v gofmt || true; ls -la /usr/local/go/bin 2>/dev/null || true; find / -maxdepth 4 -type f -name go 2>/dev/null | head\n'] min_timeout_sec: 0.5 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Sending keys: ['/usr/local/go/bin/gofmt -w /app/agenda/agenda.go /app/agenda/clock.go && /usr/local/go/bin/go test ./...\n'] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Sending keys: [''] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Sending keys: ['cat > /app/agenda/manual_test.go <<\'EOF\'\npackage agenda_test\n\nimport (\n\t"reflect"\n\t"testing"\n\n\t"scheduler/agenda"\n)\n\nfunc TestManualReportedCases(t *testing.T) {\n\tbusy := []agenda.Span{{600, 720}, {630, 660}, {705, 780}}\n\twantMerged := []agenda.Span{{600, 780}}\n\tif got := agenda.Merge(busy); !reflect.DeepEqual(got, wantMerged) {\n\t\tt.Fatalf("Merge = %v, want %v", got, wantMerged)\n\t}\n\twantFree := []agenda.Span{{540, 600}, {780, 1020}}\n\tif got := agenda.Free(busy, 540, 1020); !reflect.DeepEqual(got, wantFree) {\n\t\tt.Fatalf("Free = %v, want %v", got, wantFree)\n\t}\n\tif got := agenda.Free([]agenda.Span{{540, 570}}, 540, 1020); !reflect.DeepEqual(got, []agenda.Span{{570, 1020}}) {\n\t\tt.Fatalf("Free phantom = %v", got)\n\t}\n\ts, err := agenda.ParseSpan("23:00-24:00")\n\tif err != nil || s != (agenda.Span{1380, 1440}) {\n\t\tt.Fatalf("ParseSpan midnight = %v, %v", s, err)\n\t}\n\tif f := agenda.FormatSpan(s); f != "23:00-24:00" {\n\t\tt.Fatalf("FormatSpan midnight = %q", f)\n\t}\n}\nEOF\n/usr/local/go/bin/go test ./...\nrm /app/agenda/manual_test.go\n'] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/agenda-bugfix__jiqtnck/agent/trajectory.json
+Collecting main service artifacts

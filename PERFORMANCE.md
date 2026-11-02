@@ -253,6 +253,13 @@ Acceptance on the new path was 90% for prose and 94% for code, at 3.5 and 4.4 to
 
 The five Go tasks ran with DSpark and all three patches ([review](eval/results/custom-go/custom-deepseek-spec-r1/REVIEW.md)). Server decode rose from 9.9 to 15.3 tok/s on the hard tasks, and from 9.9 to 14.8 on the easy ones. Short prompts ran at about 17 tok/s, and prompts above 32K at about 13. All five tasks passed, and review scores matched the baseline within one point.
 
+An overnight repeat confirmed the speed ([report](eval/results/custom-go/OVERNIGHT-2026-11-02.md)). Over all requests:
+- **Baseline:** 9.93 tok/s.
+- **Patches only:** 11.43 tok/s, +15%.
+- **Patches and DSpark:** 15.19 and 15.85 tok/s in two runs, a further +39%.
+
+DSpark helps most on short prompts (1.53x) and least above 40K (1.17x). Solve rates varied from 3/5 to 5/5 between runs, including two runs with identical settings, so one run per task can't separate the settings on quality.
+
 ### Expert guesses: little room left
 
 The runtime guesses 3 of the next layer's experts and reads them once the current layer's misses land. Several ideas to make those guesses pay failed:
@@ -279,13 +286,13 @@ Only 0.6 of 5.5 possible catches land in time today. Two layers ahead lands five
 | 2 layers ahead | 13.32 | 14.32 | 37.2, 32.3 |
 | 3 layers ahead | | 13.97, 13.54 | 33.8, 36.3 |
 
-One layer ahead gave about 4% on the same output, and cut SSD wait by 5–9 ms. That's one clean pair, so it needs more runs before adoption.
+One layer ahead gave about 4% on the same output, and cut SSD wait by 5–9 ms. A repeat with three runs each confirmed it: on code, 13.58–13.65 tok/s rose to 14.29–14.33 with identical output, about +5% ([sweep-speed7.log](smoke/logs/sweep-speed7.log), [report](eval/results/custom-go/OVERNIGHT-2026-11-02.md#spec_batch-repeat)).
 
 ### What's left
 
 At 15 tok/s in real sessions, the target of 20–25 needs about 15–25 ms less per token. Reads still cost 32–41 ms per token in speculative runs, and compute about 49 ms per single token. The remaining ideas:
 - Segmented LRU in the real store: about 1 fewer miss per token in simulation ([Cache policies](#cache-policies)).
-- Guesses during batches, if more runs confirm the gain.
+- Guesses during batches: about +5%, confirmed, but not yet on by default.
 - The partial-accept re-feed in DSpark.
 - Fewer per-op costs in compute, which likely needs work below MLX's op model.
 

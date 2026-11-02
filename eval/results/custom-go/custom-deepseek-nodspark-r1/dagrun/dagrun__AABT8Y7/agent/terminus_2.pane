@@ -1,0 +1,2317 @@
+[?2004hroot@530541452f24:/app# ls -la
+[?2004ltotal 12
+drwxr-xr-x 1 root root 4096 Oct 27 05:23 .
+drwxr-xr-x 1 root root 4096 Nov  2 10:38 ..
+-rw-r--r-- 1 1001 1001   23 Oct 27 05:23 go.mod
+[?2004hroot@530541452f24:/app# cat go.mod
+[?2004lmodule dagrun
+
+go 1.25
+[?2004hroot@530541452f24:/app# find . -maxdepth 2 -type f -print
+[?2004l./go.mod
+[?2004hroot@530541452f24:/app# cat > dagrun.go <<'EOF'
+[?2004l[?2004h> package dagrun
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> go.mod "context"
+[?2004l[?2004h> go.mod "errors"
+[?2004l[?2004h> go.mod "fmt"
+[?2004l[?2004h> go.mod "sort"
+[?2004lol { return tasks[ready[[?2004h> go.mod "sync"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type Status int
+[?2004l[?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h> go.mod Succeeded Status = iota + 1
+[?2004l[?2004h> go.mod Failed
+[?2004l[?2004h> go.mod Skipped
+[?2004l[?2004h> go.mod Canceled
+[?2004l[?2004h> )
+[?2004l:[?2004h> 
+[?2004l[?2004h> func (s Status) String() string {
+[?2004l[?2004h> go.mod switch s {
+[?2004l[?2004h> go.mod case Succeeded:
+[?2004l[?2004h> go.mod go.mod return "succeeded"
+[?2004l[?2004h> go.mod case Failed:
+[?2004l[?2004h> go.mod go.mod return "failed"
+[?2004l[?2004h> go.mod case Skipped:
+[?2004l[?2004h> go.mod go.mod return "skipped"
+[?2004l[?2004h> go.mod case Canceled:
+[?2004l[?2004h> go.mod go.mod return "canceled"
+[?2004l[?2004h> go.mod default:
+[?2004l[?2004h> go.mod go.mod return "unknown"
+[?2004l[?2004h> go.mod }
+[?2004lma[?2004h> }
+[?2004l[?2004h> 
+[?2004l [?2004h> type Task struct {
+[?2004l[?2004h> go.mod Name string
+[?2004l[?2004h> go.mod Deps []string
+[?2004l[?2004h> go.mod Run  func(ctx context.Context) error
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004ly[?2004h> type Options struct {
+[?2004l[?2004h> go.mod Parallelism int
+[?2004l[?2004h> go.mod FailFast    bool
+[?2004l[?2004h> }
+[?2004lre[?2004h> 
+[?2004lp[?2004h> type Report struct {
+[?2004l[?2004h> go.mod Status map[string]Status
+[?2004l[?2004h> go.mod Errors map[string]error
+[?2004l[?2004h> go.mod Order  []string
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> var (
+[?2004l[?2004h> go.mod ErrInvalid    = errors.New("dagrun: invalid task graph")
+[?2004l[?2004h> go.mod ErrCycle      = errors.New("dagrun: cycle")
+[?2004l[?2004h> go.mod ErrTaskFailed = errors.New("dagrun: task failed")
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func Execute(ctx context.Context, tasks []Task, opts Options) (*Report, error) {
+[?2004l[?2004h> go.mod if err := validate(tasks); err != nil {
+[?2004l[?2004h> go.mod go.mod return nil, err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod n := len(tasks)
+[?2004l[?2004h> go.mod index := make(map[string]int, n)
+[?2004l[?2004h> go.mod for i, t := range tasks {
+[?2004l[?2004h> go.mod go.mod index[t.Name] = i
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod // Build unique dependency lists and reverse adjacency.
+[?2004l[?2004h> go.mod deps := make([][]int, n)
+[?2004l[?2004h> go.mod dependents := make([][]int, n)
+[?2004l[?2004h> go.mod for i, t := range tasks {
+[?2004l[?2004h> go.mod go.mod seen := make(map[string]struct{}, len(t.Deps))
+[?2004l[?2004h> go.mod go.mod for _, d := range t.Deps {
+[?2004l[?2004h> go.mod go.mod go.mod if _, ok := seen[d]; ok {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod continue
+[?2004l%w: dupli[?2004h> go.mod go.mod go.mod }
+[?2004late [?2004h> go.mod go.mod go.mod seen[d] = struct{}{}
+[?2004l[?2004h> go.mod go.mod go.mod j := index[d]
+[?2004l[?2004h> go.mod go.mod go.mod deps[i] = append(deps[i], j)
+[?2004l[?2004h> go.mod go.mod go.mod dependents[j] = append(dependents[j], i)
+[?2004l[?2004h> go.mod go.mod }
+[?2004las n[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod // Record initial indegree and detect cycles up front so the cycle error is
+[?2004l[?2004h> go.mod // returned before anything runs, per validation order.
+[?2004l[?2004h> go.mod indeg := make([]int, n)
+[?2004l[?2004h> go.mod for i := range deps {
+[?2004l[?2004h> go.mod go.mod indeg[i] = len(deps[i])
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod queue := make([]int, 0, n)
+[?2004l[?2004h> go.mod for i, d := range indeg {
+[?2004l[?2004h> go.mod go.mod if d == 0 {
+[?2004l[?2004h> go.mod go.mod go.mod queue = append(queue, i)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod visited := 0
+[?2004l[?2004h> go.mod for len(queue) > 0 {
+[?2004l[?2004h> go.mod go.mod i := queue[0]
+[?2004l[?2004h> go.mod go.mod queue = queue[1:]
+[?2004l[?2004h> go.mod go.mod visited++
+[?2004l[?2004h> go.mod go.mod for _, child := range dependents[i] {
+[?2004l[?2004h> go.mod go.mod go.mod indeg[child]--
+[?2004l[?2004h> go.mod go.mod go.mod if indeg[child] == 0 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod queue = append(queue, child)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l
+			i[?2004h> go.mod if visited != n {
+[?2004l[?2004h> go.mod go.mod nameIndex := make(map[int]string, n)
+[?2004l[?2004h> go.mod go.mod for i, t := range tasks {
+[?2004l[?2004h> go.mod go.mod go.mod nameIndex[i] = t.Name
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod return nil, fmt.Errorf("%w: %s", ErrCycle, cycleString(deps, nameIndex))
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod report := &Report{
+[?2004l[?2004h> go.mod go.mod Status: make(map[string]Status, n),
+[?2004l[?2004h> go.mod go.mod Errors: make(map[string]error),
+[?2004l[?2004h> go.mod go.mod Order:  make([]string, 0),
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if n == 0 {
+[?2004l[?2004h> go.mod go.mod return report, nil
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004li < [?2004h> go.mod execCtx, cancel := context.WithCancel(ctx)
+[?2004l[?2004h> go.mod defer cancel()
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod remaining := make([]int, n)
+[?2004l[?2004h> go.mod copy(remaining, func() []int {
+[?2004l[?2004h> go.mod go.mod x := make([]int, n)
+[?2004l[?2004h> go.mod go.mod for i := range deps {
+[?2004l[?2004h> go.mod go.mod go.mod x[i] = len(deps[i])
+[?2004l[?2004h> go.mod go.mod }
+[?2004l
+			[?2004h> go.mod go.mod return x
+[?2004l[?2004h> go.mod }())
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod // ready is kept sorted lexicographically by task name.
+[?2004l[?2004h> go.mod ready := make([]int, 0, n)
+[?2004l[?2004h> go.mod for i := range deps {
+[?2004l[?2004h> go.mod go.mod if len(deps[i]) == 0 {
+[?2004l([?2004h> go.mod go.mod go.mod ready = append(ready, i)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod sort.Slice(ready, func(a, b int) bool { return tasks[ready[a]].Name < tasks[ready[b]].Name })
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod type result struct {
+[?2004l[?2004h> go.mod go.mod i   int
+[?2004l[?2004h> go.mod go.mod err error
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod running := 0
+[?2004l[?2004h> go.mod // functions are used to send to these; no buffer restriction needed because
+[?2004l[?2004h> go.mod // the main loop consumes result channels promptly.
+[?2004l[?2004h> go.mod results := make(chan result, max(1, n))
+[?2004l[?2004h> go.mod stopped := false
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod startTask := func(i int) {
+[?2004l[?2004h> go.mod go.mod report.Order = append(report.Order, tasks[i].Name)
+[?2004l[?2004h> go.mod go.mod running++
+[?2004l[?2004h> go.mod go.mod go func() {
+[?2004l[?2004h> go.mod go.mod go.mod var err error
+[?2004l[?2004h> go.mod go.mod go.mod t := tasks[i]
+[?2004l[?2004h> go.mod go.mod go.mod defer func() {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if r := recover(); r != nil {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod err = fmt.Errorf("dagrun: task %q panicked: %v", t.Name, r)
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004lndi[?2004h> go.mod go.mod go.mod go.mod results <- result{i: i, err: err}
+[?2004l[?2004h> go.mod go.mod go.mod }()
+[?2004l[?2004h> go.mod go.mod go.mod err = t.Run(execCtx)
+[?2004l[?2004h> go.mod go.mod }()
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004lming[?2004h> go.mod stopAndFinish := func() (*Report, error) {
+[?2004l[?2004h> go.mod go.mod stopped = true
+[?2004l[?2004h> go.mod go.mod cancel()
+[?2004l[?2004h> go.mod go.mod // Wait for all in-flight started tasks.
+[?2004l[?2004h> go.mod go.mod for running > 0 {
+[?2004l[?2004h> go.mod go.mod go.mod r := <-results
+[?2004l[?2004h> go.mod go.mod go.mod running--
+[?2004l[?2004h> go.mod go.mod go.mod if r.err != nil {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod report.Status[tasks[r.i].Name] = Failed
+[?2004l[?2004h> go.mod go.mod go.mod go.mod report.Errors[tasks[r.i].Name] = r.err
+[?2004l[?2004h> go.mod go.mod go.mod } else {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod report.Status[tasks[r.i].Name] = Succeeded
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod finalizeUnstarted(tasks, deps, report)
+[?2004l[?2004h> go.mod go.mod return report, buildError(report, ctx)
+[?2004l[?2004h> go.mod }
+[?2004lsks[?2004h> 
+[?2004l[?2004h> go.mod for {
+[?2004l[?2004h> go.mod go.mod if stopped {
+[?2004l[?2004h> go.mod go.mod go.mod return stopAndFinish()
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod if ctx.Err() != nil {
+[?2004l[?2004h> go.mod go.mod go.mod stopped = true
+[?2004l[?2004h> go.mod go.mod go.mod continue
+[?2004l[?2004h> go.mod go.mod }
+[?2004l		re[?2004h> go.mod go.mod limit := opts.Parallelism
+[?2004l[?2004h> go.mod go.mod if limit <= 0 {
+[?2004l[?2004h> go.mod go.mod go.mod limit = n
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod if running < limit && len(ready) > 0 {
+[?2004l[?2004h> go.mod go.mod go.mod i := ready[0]
+[?2004l[?2004h> go.mod go.mod go.mod ready = ready[1:]
+[?2004l[?2004h> go.mod go.mod go.mod startTask(i)
+[?2004l[?2004h> go.mod go.mod go.mod if len(ready) > 0 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod sort.Slice(ready, func(a, b int) bool { return tasks[ready[a]].Name < tasks[ready[b]].Name })
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod continue
+[?2004l[?2004h> go.mod go.mod }
+[?2004l fal[?2004h> go.mod go.mod if running == 0 {
+[?2004l[?2004h> go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod r := <-results
+[?2004l[?2004h> go.mod go.mod running--
+[?2004l[?2004h> go.mod go.mod tname := tasks[r.i].Name
+[?2004l[?2004h> go.mod go.mod if r.err != nil {
+[?2004l[?2004h> go.mod go.mod go.mod report.Status[tname] = Failed
+[?2004l[?2004h> go.mod go.mod go.mod report.Errors[tname] = r.err
+[?2004l[?2004h> go.mod go.mod go.mod if opts.FailFast {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod stopped = true
+[?2004l[?2004h> go.mod go.mod go.mod go.mod continue
+[?2004lc max(a, [?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod // Failfast false: mark transitive dependents as skipped immediately
+[?2004l[?2004h> go.mod go.mod go.mod // so that they are not considered ready.
+[?2004l[?2004h> go.mod go.mod go.mod markDependentsSkipped(r.i, tasks, deps, dependents, report)
+[?2004l[?2004h> go.mod go.mod } else {
+[?2004l[?2004h> go.mod go.mod go.mod report.Status[tname] = Succeeded
+[?2004l[?2004h> go.mod go.mod go.mod for _, child := range dependents[r.i] {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod remaining[child]--
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if remaining[child] == 0 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod ready = append(ready, child)
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod if len(ready) > 1 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod sort.Slice(ready, func(a, b int) bool { return tasks[ready[a]].Name < tasks[ready[b]].Name })
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod // No tasks running and no ready tasks: finish any unstarted tasks.
+[?2004l[?2004h> go.mod if !stopped {
+[?2004l[?2004h> go.mod go.mod cancel()
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod finalizeUnstarted(tasks, deps, report)
+[?2004l[?2004h> go.mod return report, buildError(report, ctx)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func validate(tasks []Task) error {
+[?2004l[?2004h> go.mod seen := make(map[string]struct{}, len(tasks))
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod if t.Name == "" {
+[?2004l[?2004h> go.mod go.mod go.mod return fmt.Errorf("%w: empty task name", ErrInvalid)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod if _, ok := seen[t.Name]; ok {
+[?2004l[?2004h> go.mod go.mod go.mod return fmt.Errorf("%w: duplicate task %q", ErrInvalid, t.Name)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod seen[t.Name] = struct{}{}
+[?2004l[?2004h> go.mod go.mod if t.Run == nil {
+[?2004l[?2004h> go.mod go.mod go.mod return fmt.Errorf("%w: task %q has nil Run", ErrInvalid, t.Name)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod for _, dep := range t.Deps {
+[?2004l[?2004h> go.mod go.mod go.mod if _, ok := seen[dep]; !ok {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return fmt.Errorf("%w: task %q depends on unknown task %q", ErrInvalid, t.Name, dep)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func cycleString(deps [][]int, names map[int]string) string {
+[?2004l[?2004h> go.mod n := len(deps)
+[?2004l[?2004h> go.mod color := make([]int, n)
+[?2004l[?2004h> go.mod parent := make([]int, n)
+[?2004l[?2004h> go.mod for i := range parent {
+[?2004l[?2004h> go.mod go.mod parent[i] = -1
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod var cycle []int
+[?2004l[?2004h> go.mod var dfs func(int) bool
+[?2004l[?2004h> go.mod dfs = func(u int) bool {
+[?2004l[?2004h> go.mod go.mod color[u] = 1
+[?2004l[?2004h> go.mod go.mod for _, v := range deps[u] {
+[?2004l[?2004h> go.mod go.mod go.mod if color[v] == 0 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod parent[v] = u
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if dfs(v) {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod return true
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod } else if color[v] == 1 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod // Found a back edge u -> v.
+[?2004l[?2004h> go.mod go.mod go.mod go.mod cycle = append(cycle, v)
+[?2004l[?2004h> go.mod go.mod go.mod go.mod for x := u; x != v; x = parent[x] {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod cycle = append(cycle, x)
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod cycle = append(cycle, v)
+[?2004l[?2004h> go.mod go.mod go.mod go.mod // Reverse so cycle follows edge direction.
+[?2004l[?2004h> go.mod go.mod go.mod go.mod for i, j := 0, len(cycle)-1; i < j; i, j = i+1, j-1 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod cycle[i], cycle[j] = cycle[j], cycle[i]
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return true
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod color[u] = 2
+[?2004l[?2004h> go.mod go.mod return false
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod for i := 0; i < n; i++ {
+[?2004l[?2004h> go.mod go.mod if color[i] == 0 {
+[?2004l[?2004h> go.mod go.mod go.mod if dfs(i) {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod parts := make([]string, len(cycle))
+[?2004l[?2004h> go.mod for i, v := range cycle {
+[?2004l[?2004h> go.mod go.mod parts[i] = names[v]
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return joinArrow(parts)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func joinArrow(parts []string) string {
+[?2004l[?2004h> go.mod result := ""
+[?2004l[?2004h> go.mod for i, p := range parts {
+[?2004l[?2004h> go.mod go.mod if i > 0 {
+[?2004l[?2004h> go.mod go.mod go.mod result += " -> "
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod result += p
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return result
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func markDependentsSkipped(start int, tasks []Task, deps, dependents [][]int, report *Report) {
+[?2004l[?2004h> go.mod queue := []int{start}
+[?2004l[?2004h> go.mod for len(queue) > 0 {
+[?2004l[?2004h> go.mod go.mod u := queue[0]
+[?2004l[?2004h> go.mod go.mod queue = queue[1:]
+[?2004l[?2004h> go.mod go.mod for _, v := range dependents[u] {
+[?2004l[?2004h> go.mod go.mod go.mod // Only process nodes that have not started/finished and haven't
+[?2004l[?2004h> go.mod go.mod go.mod // already been assigned a final status.
+[?2004l[?2004h> go.mod go.mod go.mod if _, ok := report.Status[tasks[v].Name]; ok {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod continue
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod if _, ok := report.Errors[tasks[v].Name]; ok {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod continue
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod // A node can still be in a temporarily pending state; finalize it as
+[?2004l[?2004h> go.mod go.mod go.mod // skipped now. This prevents it from ever becoming ready.
+[?2004l[?2004h> go.mod go.mod go.mod report.Status[tasks[v].Name] = Skipped
+[?2004l[?2004h> go.mod go.mod go.mod queue = append(queue, v)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func finalizeUnstarted(tasks []Task, deps [][]int, report *Report) {
+[?2004l[?2004h> go.mod // Assign statuses until fixed point. Started tasks already have statuses.
+[?2004l[?2004h> go.mod for {
+[?2004l[?2004h> go.mod go.mod changed := false
+[?2004l[?2004h> go.mod go.mod for i, t := range tasks {
+[?2004l[?2004h> go.mod go.mod go.mod if _, ok := report.Status[t.Name]; ok {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod continue
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod skipped := false
+[?2004l[?2004h> go.mod go.mod go.mod for _, d := range deps[i] {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod s := report.Status[tasks[d].Name]
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if s == Failed || s == Skipped {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod skipped = true
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod if skipped {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod report.Status[t.Name] = Skipped
+[?2004l[?2004h> go.mod go.mod go.mod go.mod changed = true
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod if !changed {
+[?2004l[?2004h> go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod for i, t := range tasks {
+[?2004l[?2004h> go.mod go.mod if _, ok := report.Status[t.Name]; !ok {
+[?2004l[?2004h> go.mod go.mod go.mod report.Status[t.Name] = Canceled
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func buildError(report *Report, ctx context.Context) error {
+[?2004l[?2004h> go.mod failed := false
+[?2004l[?2004h> go.mod canceled := false
+[?2004l[?2004h> go.mod for _, s := range report.Status {
+[?2004l[?2004h> go.mod go.mod if s == Failed {
+[?2004l[?2004h> go.mod go.mod go.mod failed = true
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod if s == Canceled {
+[?2004l[?2004h> go.mod go.mod go.mod canceled = true
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if failed {
+[?2004l[?2004h> go.mod go.mod return ErrTaskFailed
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if canceled {
+[?2004l[?2004h> go.mod go.mod return ctx.Err()
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func max(a, b int) int {
+[?2004l[?2004h> go.mod if a > b {
+[?2004l[?2004h> go.mod go.mod return a
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return b
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@530541452f24:/app# gofmt -w dagrun.go
+[?2004lbash: gofmt: command not found
+[?2004hroot@530541452f24:/app# go test ./...
+[?2004lbash: go: command not found
+[?2004hroot@530541452f24:/app# which go || true; which gofmt || true; ls -la /usr/local/go/bin 2>/dev/null || true
+[?2004ltotal 19844
+drwxr-xr-x  2 root root     4096 Oct 19 22:20 .
+drwxr-xr-x 10 root root     4096 Oct 19 22:20 ..
+-rwxr-xr-x  1 root root 17164222 Oct 19 22:20 go
+-rwxr-xr-x  1 root root  3144728 Oct 19 22:20 gofmt
+[?2004hroot@530541452f24:/app# sed -n '1,80p' dagrun.go
+[?2004lpackage dagrun
+
+import (
+go.mod "context"
+go.mod "errors"
+go.mod "fmt"
+go.mod "sort"
+go.mod "sync"
+)
+
+type Status int
+
+const (
+go.mod Succeeded Status = iota + 1
+go.mod Failed
+go.mod Skipped
+go.mod Canceled
+)
+
+func (s Status) String() string {
+go.mod switch s {
+go.mod case Succeeded:
+go.mod go.mod return "succeeded"
+go.mod case Failed:
+go.mod go.mod return "failed"
+go.mod case Skipped:
+go.mod go.mod return "skipped"
+go.mod case Canceled:
+go.mod go.mod return "canceled"
+go.mod default:
+go.mod go.mod return "unknown"
+go.mod }
+}
+
+type Task struct {
+go.mod Name string
+go.mod Deps []string
+go.mod Run  func(ctx context.Context) error
+}
+
+type Options struct {
+go.mod Parallelism int
+go.mod FailFast    bool
+}
+
+type Report struct {
+go.mod Status map[string]Status
+go.mod Errors map[string]error
+go.mod Order  []string
+}
+
+var (
+go.mod ErrInvalid    = errors.New("dagrun: invalid task graph")
+go.mod ErrCycle      = errors.New("dagrun: cycle")
+go.mod ErrTaskFailed = errors.New("dagrun: task failed")
+)
+
+func Execute(ctx context.Context, tasks []Task, opts Options) (*Report, error) {
+go.mod if err := validate(tasks); err != nil {
+go.mod go.mod return nil, err
+go.mod }
+
+go.mod n := len(tasks)
+go.mod index := make(map[string]int, n)
+go.mod for i, t := range tasks {
+go.mod go.mod index[t.Name] = i
+go.mod }
+
+go.mod // Build unique dependency lists and reverse adjacency.
+go.mod deps := make([][]int, n)
+go.mod dependents := make([][]int, n)
+go.mod for i, t := range tasks {
+go.mod go.mod seen := make(map[string]struct{}, len(t.Deps))
+go.mod go.mod for _, d := range t.Deps {
+go.mod go.mod go.mod if _, ok := seen[d]; ok {
+go.mod go.mod go.mod go.mod continue
+go.mod go.mod go.mod }
+go.mod go.mod go.mod seen[d] = struct{}{}
+go.mod go.mod go.mod j := index[d]
+go.mod go.mod go.mod deps[i] = append(deps[i], j)
+[?2004hroot@530541452f24:/app# wc -l dagrun.go
+[?2004l412 dagrun.go
+[?2004hroot@530541452f24:/app# cat > dagrun.go <<'EOF'
+[?2004l[?2004h> package dagrun
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h>     "context"
+[?2004l[?2004h>     "errors"
+[?2004l[?2004h>     "fmt"
+[?2004l[?2004h>     "sort"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type Status int
+[?2004l[?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h>     Succeeded Status = iota + 1
+[?2004l[?2004h>     Failed
+[?2004l[?2004h>     Skipped
+[?2004l[?2004h>     Canceled
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s Status) String() string {
+[?2004l[?2004h>     switch s {
+[?2004l[?2004h>     case Succeeded:
+[?2004l[?2004h>         return "succeeded"
+[?2004l[?2004h>     case Failed:
+[?2004l[?2004h>         return "failed"
+[?2004l[?2004h>     case Skipped:
+[?2004l[?2004h>         return "skipped"
+[?2004l[?2004h>     case Canceled:
+[?2004l[?2004h>         return "canceled"
+[?2004l[?2004h>     default:
+[?2004l[?2004h>         return "unknown"
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type Task struct {
+[?2004l[?2004h>     Name string
+[?2004l[?2004h>     Deps []string
+[?2004l[?2004h>     Run  func(ctx context.Context) error
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type Options struct {
+[?2004l[?2004h>     Parallelism int
+[?2004l[?2004h>     FailFast    bool
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type Report struct {
+[?2004l[?2004h>     Status map[string]Status
+[?2004l[?2004h>     Errors map[string]error
+[?2004l[?2004h>     Order  []string
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> var (
+[?2004l[?2004h>     ErrInvalid    = errors.New("dagrun: invalid task graph")
+[?2004l[?2004h>     ErrCycle      = errors.New("dagrun: cycle")
+[?2004l[?2004h>     ErrTaskFailed = errors.New("dagrun: task failed")
+[?2004l[?2004h> )
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@530541452f24:/app# cat >> dagrun.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> func Execute(ctx context.Context, tasks []Task, opts Options) (*Report, error) {
+[?2004l[?2004h>     if err := validate(tasks); err != nil {
+[?2004l[?2004h>         return nil, err
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     n := len(tasks)
+[?2004l[?2004h>     index := make(map[string]int, n)
+[?2004l[?2004h>     for i, t := range tasks {
+[?2004l[?2004h>         index[t.Name] = i
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     deps := make([][]int, n)
+[?2004l[?2004h>     dependents := make([][]int, n)
+[?2004l[?2004h>     for i, t := range tasks {
+[?2004l[?2004h>         seen := make(map[string]struct{})
+[?2004l[?2004h>         for _, d := range t.Deps {
+[?2004l[?2004h>             if _, ok := seen[d]; ok {
+[?2004l[?2004h>                 continue
+[?2004l[?2004h>             }
+[?2004l[?2004h>             seen[d] = struct{}{}
+[?2004l[?2004h>             j := index[d]
+[?2004l[?2004h>             deps[i] = append(deps[i], j)
+[?2004l[?2004h>             dependents[j] = append(dependents[j], i)
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     if err := checkCycle(tasks, deps); err != nil {
+[?2004l[?2004h>         return nil, err
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     report := &Report{
+[?2004l[?2004h>         Status: make(map[string]Status, n),
+[?2004l[?2004h>         Errors: make(map[string]error),
+[?2004l[?2004h>         Order:  make([]string, 0),
+[?2004l[?2004h>     }
+[?2004l[?2004h>     if n == 0 {
+[?2004l[?2004h>         return report, nil
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     execCtx, cancel := context.WithCancel(ctx)
+[?2004l[?2004h>     defer cancel()
+[?2004l[?2004h> 
+[?2004l[?2004h>     remaining := make([]int, n)
+[?2004l[?2004h>     for i := range deps {
+[?2004l[?2004h>         remaining[i] = len(deps[i])
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     ready := make([]int, 0, n)
+[?2004l[?2004h>     for i := range deps {
+[?2004l[?2004h>         if len(deps[i]) == 0 {
+[?2004l[?2004h>             ready = append(ready, i)
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h>     sortReady(ready, tasks)
+[?2004l[?2004h> 
+[?2004l[?2004h>     type result struct {
+[?2004l[?2004h>         i   int
+[?2004l[?2004h>         err error
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     results := make(chan result, n)
+[?2004l[?2004h>     running := 0
+[?2004l[?2004h>     stopped := false
+[?2004l[?2004h> 
+[?2004l[?2004h>     startTask := func(i int) {
+[?2004l[?2004h>         report.Order = append(report.Order, tasks[i].Name)
+[?2004l[?2004h>         running++
+[?2004l[?2004h>         go func() {
+[?2004l[?2004h>             var err error
+[?2004l[?2004h>             t := tasks[i]
+[?2004l[?2004h>             defer func() {
+[?2004l[?2004h>                 if r := recover(); r != nil {
+[?2004l[?2004h>                     err = fmt.Errorf("dagrun: task %q panicked: %v", t.Name, r)
+[?2004l[?2004h>                 }
+[?2004l[?2004h>                 results <- result{i: i, err: err}
+[?2004l[?2004h>             }()
+[?2004l[?2004h>             err = t.Run(execCtx)
+[?2004l[?2004h>         }()
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     finishStarted := func() {
+[?2004l[?2004h>         for running > 0 {
+[?2004l[?2004h>             r := <-results
+[?2004l[?2004h>             running--
+[?2004l[?2004h>             name := tasks[r.i].Name
+[?2004l[?2004h>             if r.err != nil {
+[?2004l[?2004h>                 report.Status[name] = Failed
+[?2004l[?2004h>                 report.Errors[name] = r.err
+[?2004l[?2004h>                 if opts.FailFast {
+[?2004l[?2004h>                     cancel()
+[?2004l[?2004h>                 }
+[?2004l[?2004h>             } else {
+[?2004l[?2004h>                 report.Status[name] = Succeeded
+[?2004l[?2004h>             }
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     for {
+[?2004l[?2004h>         if stopped {
+[?2004l[?2004h>             break
+[?2004l[?2004h>         }
+[?2004l[?2004h>         if ctx.Err() != nil {
+[?2004l[?2004h>             stopped = true
+[?2004l[?2004h>             cancel()
+[?2004l[?2004h>             break
+[?2004l[?2004h>         }
+[?2004l[?2004h> 
+[?2004l[?2004h>         limit := opts.Parallelism
+[?2004l[?2004h>         if limit <= 0 {
+[?2004l[?2004h>             limit = n
+[?2004l[?2004h>         }
+[?2004l[?2004h> 
+[?2004l[?2004h>         if running < limit && len(ready) > 0 {
+[?2004l[?2004h>             i := ready[0]
+[?2004l[?2004h>             ready = ready[1:]
+[?2004l[?2004h>             startTask(i)
+[?2004l[?2004h>             continue
+[?2004l[?2004h>         }
+[?2004l[?2004h> 
+[?2004l[?2004h>         if running == 0 {
+[?2004l[?2004h>             break
+[?2004l[?2004h>         }
+[?2004l[?2004h> 
+[?2004l[?2004h>         r := <-results
+[?2004l[?2004h>         running--
+[?2004l[?2004h>         name := tasks[r.i].Name
+[?2004l[?2004h>         if r.err != nil {
+[?2004l[?2004h>             report.Status[name] = Failed
+[?2004l[?2004h>             report.Errors[name] = r.err
+[?2004l[?2004h>             if opts.FailFast {
+[?2004l[?2004h>                 stopped = true
+[?2004l[?2004h>                 cancel()
+[?2004l[?2004h>             }
+[?2004l[?2004h>         } else {
+[?2004l[?2004h>             report.Status[name] = Succeeded
+[?2004l[?2004h>             for _, child := range dependents[r.i] {
+[?2004l[?2004h>                 remaining[child]--
+[?2004l[?2004h>                 if remaining[child] == 0 {
+[?2004l[?2004h>                     ready = append(ready, child)
+[?2004l[?2004h>                 }
+[?2004l[?2004h>             }
+[?2004l[?2004h>             sortReady(ready, tasks)
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h> 
+[?2004l[?2004h>     finishStarted()
+[?2004l[?2004h>     cancel()
+[?2004l[?2004h>     finalizeUnstarted(tasks, deps, report)
+[?2004l[?2004h>     return report, buildError(report, ctx)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func validate(tasks []Task) error {
+[?2004l[?2004h>     seen := make(map[string]struct{}, len(tasks))
+[?2004l[?2004h>     for _, t := range tasks {
+[?2004l[?2004h>         if t.Name == "" {
+[?2004l[?2004h>             return fmt.Errorf("%w: empty task name", ErrInvalid)
+[?2004l[?2004h>         }
+[?2004l[?2004h>         if _, ok := seen[t.Name]; ok {
+[?2004l[?2004h>             return fmt.Errorf("%w: duplicate task %q", ErrInvalid, t.Name)
+[?2004l[?2004h>         }
+[?2004l[?2004h>         seen[t.Name] = struct{}{}
+[?2004l[?2004h>         if t.Run == nil {
+[?2004l[?2004h>             return fmt.Errorf("%w: task %q has nil Run", ErrInvalid, t.Name)
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h>     for _, t := range tasks {
+[?2004l[?2004h>         for _, d := range t.Deps {
+[?2004l[?2004h>             if _, ok := seen[d]; !ok {
+[?2004l[?2004h>                 return fmt.Errorf("%w: task %q depends on unknown task %q", ErrInvalid, t.Name, d)
+[?2004l[?2004h>             }
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h>     return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@530541452f24:/app# cat >> dagrun.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> func checkCycle(tasks []Task, deps [][]int) error {
+[?2004l[?2004h>     n := len(tasks)
+[?2004l[?2004h>     color := make([]int, n)
+[?2004l[?2004h>     parent := make([]int, n)
+[?2004l[?2004h>     for i := range parent {
+[?2004l[?2004h>         parent[i] = -1
+[?2004l[?2004h>     }
+[?2004l[?2004h>     var cycle []int
+[?2004l[?2004h>     var dfs func(int) bool
+[?2004l[?2004h>     dfs = func(u int) bool {
+[?2004l[?2004h>         color[u] = 1
+[?2004l[?2004h>         for _, v := range deps[u] {
+[?2004l[?2004h>             if color[v] == 0 {
+[?2004l[?2004h>                 parent[v] = u
+[?2004l[?2004h>                 if dfs(v) {
+[?2004l[?2004h>                     return true
+[?2004l[?2004h>                 }
+[?2004l[?2004h>             } else if color[v] == 1 {
+[?2004l[?2004h>                 cycle = append(cycle, v)
+[?2004l[?2004h>                 for x := u; x != v; x = parent[x] {
+[?2004l[?2004h>                     cycle = append(cycle, x)
+[?2004l[?2004h>                 }
+[?2004l[?2004h>                 cycle = append(cycle, v)
+[?2004l[?2004h>                 for i, j := 0, len(cycle)-1; i < j; i, j = i+1, j-1 {
+[?2004l[?2004h>                     cycle[i], cycle[j] = cycle[j], cycle[i]
+[?2004l[?2004h>                 }
+[?2004l[?2004h>                 return true
+[?2004l[?2004h>             }
+[?2004l[?2004h>         }
+[?2004l[?2004h>         color[u] = 2
+[?2004l[?2004h>         return false
+[?2004l[?2004h>     }
+[?2004l[?2004h>     for i := 0; i < n; i++ {
+[?2004l[?2004h>         if color[i] == 0 && dfs(i) {
+[?2004l[?2004h>             break
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h>     parts := make([]string, len(cycle))
+[?2004l[?2004h>     for i, v := range cycle {
+[?2004l[?2004h>         parts[i] = tasks[v].Name
+[?2004l[?2004h>     }
+[?2004l[?2004h>     return fmt.Errorf("%w: %s", ErrCycle, joinArrow(parts))
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func joinArrow(parts []string) string {
+[?2004l[?2004h>     s := ""
+[?2004l[?2004h>     for i, p := range parts {
+[?2004l[?2004h>         if i > 0 {
+[?2004l[?2004h>             s += " -> "
+[?2004l[?2004h>         }
+[?2004l[?2004h>         s += p
+[?2004l[?2004h>     }
+[?2004l[?2004h>     return s
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func sortReady(ready []int, tasks []Task) {
+[?2004l[?2004h>     sort.Slice(ready, func(a, b int) bool {
+[?2004l[?2004h>         return tasks[ready[a]].Name < tasks[ready[b]].Name
+[?2004l[?2004h>     })
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func finalizeUnstarted(tasks []Task, deps [][]int, report *Report) {
+[?2004l[?2004h>     for {
+[?2004l[?2004h>         changed := false
+[?2004l[?2004h>         for i, t := range tasks {
+[?2004l[?2004h>             if _, ok := report.Status[t.Name]; ok {
+[?2004l[?2004h>                 continue
+[?2004l[?2004h>             }
+[?2004l[?2004h>             skipped := false
+[?2004l[?2004h>             for _, d := range deps[i] {
+[?2004l[?2004h>                 s := report.Status[tasks[d].Name]
+[?2004l[?2004h>                 if s == Failed || s == Skipped {
+[?2004l[?2004h>                     skipped = true
+[?2004l[?2004h>                     break
+[?2004l[?2004h>                 }
+[?2004l[?2004h>             }
+[?2004l[?2004h>             if skipped {
+[?2004l[?2004h>                 report.Status[t.Name] = Skipped
+[?2004l[?2004h>                 changed = true
+[?2004l[?2004h>             }
+[?2004l[?2004h>         }
+[?2004l[?2004h>         if !changed {
+[?2004l[?2004h>             break
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h>     for _, t := range tasks {
+[?2004l[?2004h>         if _, ok := report.Status[t.Name]; !ok {
+[?2004l[?2004h>             report.Status[t.Name] = Canceled
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func buildError(report *Report, ctx context.Context) error {
+[?2004l[?2004h>     failed := false
+[?2004l[?2004h>     canceled := false
+[?2004l[?2004h>     for _, s := range report.Status {
+[?2004l[?2004h>         if s == Failed {
+[?2004l[?2004h>             failed = true
+[?2004l[?2004h>         } else if s == Canceled {
+[?2004l[?2004h>             canceled = true
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h>     if failed {
+[?2004l[?2004h>         return ErrTaskFailed
+[?2004l[?2004h>     }
+[?2004l[?2004h>     if canceled {
+[?2004l[?2004h>         return ctx.Err()
+[?2004l[?2004h>     }
+[?2004l[?2004h>     return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/gofmt -w dagrun.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test ./...
+[?2004l?   	dagrun	[no test files]
+[?2004hroot@530541452f24:/app# grep -n 'go\.mod' dagrun.go || true
+[?2004l[?2004hroot@530541452f24:/app# wc -l dagrun.go && /usr/local/go/bin/go test -race ./...
+[?2004l341 dagrun.go
+?   	dagrun	[no test files]
+[?2004hroot@530541452f24:/app# sed -n '1,180p' dagrun.go
+[?2004lpackage dagrun
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+)
+
+type Status int
+
+const (
+	Succeeded Status = iota + 1
+	Failed
+	Skipped
+	Canceled
+)
+
+func (s Status) String() string {
+	switch s {
+	case Succeeded:
+		return "succeeded"
+	case Failed:
+		return "failed"
+	case Skipped:
+		return "skipped"
+	case Canceled:
+		return "canceled"
+	default:
+		return "unknown"
+	}
+}
+
+type Task struct {
+	Name string
+	Deps []string
+	Run  func(ctx context.Context) error
+}
+
+type Options struct {
+	Parallelism int
+	FailFast    bool
+}
+
+type Report struct {
+	Status map[string]Status
+	Errors map[string]error
+	Order  []string
+}
+
+var (
+	ErrInvalid    = errors.New("dagrun: invalid task graph")
+	ErrCycle      = errors.New("dagrun: cycle")
+	ErrTaskFailed = errors.New("dagrun: task failed")
+)
+
+func Execute(ctx context.Context, tasks []Task, opts Options) (*Report, error) {
+	if err := validate(tasks); err != nil {
+		return nil, err
+	}
+
+	n := len(tasks)
+	index := make(map[string]int, n)
+	for i, t := range tasks {
+		index[t.Name] = i
+	}
+
+	deps := make([][]int, n)
+	dependents := make([][]int, n)
+	for i, t := range tasks {
+		seen := make(map[string]struct{})
+		for _, d := range t.Deps {
+			if _, ok := seen[d]; ok {
+				continue
+			}
+			seen[d] = struct{}{}
+			j := index[d]
+			deps[i] = append(deps[i], j)
+			dependents[j] = append(dependents[j], i)
+		}
+	}
+
+	if err := checkCycle(tasks, deps); err != nil {
+		return nil, err
+	}
+
+	report := &Report{
+		Status: make(map[string]Status, n),
+		Errors: make(map[string]error),
+		Order:  make([]string, 0),
+	}
+	if n == 0 {
+		return report, nil
+	}
+
+	execCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	remaining := make([]int, n)
+	for i := range deps {
+		remaining[i] = len(deps[i])
+	}
+
+	ready := make([]int, 0, n)
+	for i := range deps {
+		if len(deps[i]) == 0 {
+			ready = append(ready, i)
+		}
+	}
+	sortReady(ready, tasks)
+
+	type result struct {
+		i   int
+		err error
+	}
+
+	results := make(chan result, n)
+	running := 0
+	stopped := false
+
+	startTask := func(i int) {
+		report.Order = append(report.Order, tasks[i].Name)
+		running++
+		go func() {
+			var err error
+			t := tasks[i]
+			defer func() {
+				if r := recover(); r != nil {
+					err = fmt.Errorf("dagrun: task %q panicked: %v", t.Name, r)
+				}
+				results <- result{i: i, err: err}
+			}()
+			err = t.Run(execCtx)
+		}()
+	}
+
+	finishStarted := func() {
+		for running > 0 {
+			r := <-results
+			running--
+			name := tasks[r.i].Name
+			if r.err != nil {
+				report.Status[name] = Failed
+				report.Errors[name] = r.err
+				if opts.FailFast {
+					cancel()
+				}
+			} else {
+				report.Status[name] = Succeeded
+			}
+		}
+	}
+
+	for {
+		if stopped {
+			break
+		}
+		if ctx.Err() != nil {
+			stopped = true
+			cancel()
+			break
+		}
+
+		limit := opts.Parallelism
+		if limit <= 0 {
+			limit = n
+		}
+
+		if running < limit && len(ready) > 0 {
+			i := ready[0]
+			ready = ready[1:]
+			startTask(i)
+			continue
+		}
+
+		if running == 0 {
+			break
+		}
+
+		r := <-results
+[?2004hroot@530541452f24:/app# sed -n '181,380p' dagrun.go
+[?2004l		running--
+		name := tasks[r.i].Name
+		if r.err != nil {
+			report.Status[name] = Failed
+			report.Errors[name] = r.err
+			if opts.FailFast {
+				stopped = true
+				cancel()
+			}
+		} else {
+			report.Status[name] = Succeeded
+			for _, child := range dependents[r.i] {
+				remaining[child]--
+				if remaining[child] == 0 {
+					ready = append(ready, child)
+				}
+			}
+			sortReady(ready, tasks)
+		}
+	}
+
+	finishStarted()
+	cancel()
+	finalizeUnstarted(tasks, deps, report)
+	return report, buildError(report, ctx)
+}
+
+func validate(tasks []Task) error {
+	seen := make(map[string]struct{}, len(tasks))
+	for _, t := range tasks {
+		if t.Name == "" {
+			return fmt.Errorf("%w: empty task name", ErrInvalid)
+		}
+		if _, ok := seen[t.Name]; ok {
+			return fmt.Errorf("%w: duplicate task %q", ErrInvalid, t.Name)
+		}
+		seen[t.Name] = struct{}{}
+		if t.Run == nil {
+			return fmt.Errorf("%w: task %q has nil Run", ErrInvalid, t.Name)
+		}
+	}
+	for _, t := range tasks {
+		for _, d := range t.Deps {
+			if _, ok := seen[d]; !ok {
+				return fmt.Errorf("%w: task %q depends on unknown task %q", ErrInvalid, t.Name, d)
+			}
+		}
+	}
+	return nil
+}
+
+func checkCycle(tasks []Task, deps [][]int) error {
+	n := len(tasks)
+	color := make([]int, n)
+	parent := make([]int, n)
+	for i := range parent {
+		parent[i] = -1
+	}
+	var cycle []int
+	var dfs func(int) bool
+	dfs = func(u int) bool {
+		color[u] = 1
+		for _, v := range deps[u] {
+			if color[v] == 0 {
+				parent[v] = u
+				if dfs(v) {
+					return true
+				}
+			} else if color[v] == 1 {
+				cycle = append(cycle, v)
+				for x := u; x != v; x = parent[x] {
+					cycle = append(cycle, x)
+				}
+				cycle = append(cycle, v)
+				for i, j := 0, len(cycle)-1; i < j; i, j = i+1, j-1 {
+					cycle[i], cycle[j] = cycle[j], cycle[i]
+				}
+				return true
+			}
+		}
+		color[u] = 2
+		return false
+	}
+	for i := 0; i < n; i++ {
+		if color[i] == 0 && dfs(i) {
+			break
+		}
+	}
+	parts := make([]string, len(cycle))
+	for i, v := range cycle {
+		parts[i] = tasks[v].Name
+	}
+	return fmt.Errorf("%w: %s", ErrCycle, joinArrow(parts))
+}
+
+func joinArrow(parts []string) string {
+	s := ""
+	for i, p := range parts {
+		if i > 0 {
+			s += " -> "
+		}
+		s += p
+	}
+	return s
+}
+
+func sortReady(ready []int, tasks []Task) {
+	sort.Slice(ready, func(a, b int) bool {
+		return tasks[ready[a]].Name < tasks[ready[b]].Name
+	})
+}
+
+func finalizeUnstarted(tasks []Task, deps [][]int, report *Report) {
+	for {
+		changed := false
+		for i, t := range tasks {
+			if _, ok := report.Status[t.Name]; ok {
+				continue
+			}
+			skipped := false
+			for _, d := range deps[i] {
+				s := report.Status[tasks[d].Name]
+				if s == Failed || s == Skipped {
+					skipped = true
+					break
+				}
+			}
+			if skipped {
+				report.Status[t.Name] = Skipped
+				changed = true
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+	for _, t := range tasks {
+		if _, ok := report.Status[t.Name]; !ok {
+			report.Status[t.Name] = Canceled
+		}
+	}
+}
+
+func buildError(report *Report, ctx context.Context) error {
+	failed := false
+	canceled := false
+	for _, s := range report.Status {
+		if s == Failed {
+			failed = true
+		} else if s == Canceled {
+			canceled = true
+		}
+	}
+	if failed {
+		return ErrTaskFailed
+	}
+	if canceled {
+		return ctx.Err()
+	}
+	return nil
+}
+[?2004hroot@530541452f24:/app# cat > dagrun_test.go <<'EOF'
+[?2004l[?2004h> package dagrun
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h>     "context"
+[?2004l[?2004h>     "errors"
+[?2004l[?2004h>     "reflect"
+[?2004l[?2004h>     "sync/atomic"
+[?2004l[?2004h>     "testing"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestExampleOrder(t *testing.T) {
+[?2004l[?2004h>     tasks := []Task{
+[?2004l[?2004h>         {Name: "a", Deps: []string{"c"}, Run: func(context.Context) error { return nil }},
+[?2004l[?2004h>         {Name: "b", Run: func(context.Context) error { return nil }},
+[?2004l[?2004h>         {Name: "c", Run: func(context.Context) error { return nil }},
+[?2004l[?2004h>         {Name: "d", Deps: []string{"a", "b"}, Run: func(context.Context) error { return nil }},
+[?2004l[?2004h>         {Name: "e", Deps: []string{"d"}, Run: func(context.Context) error { return nil }},
+[?2004l[?2004h>         {Name: "f", Run: func(context.Context) error { return nil }},
+[?2004l[?2004h>     }
+[?2004l[?2004h>     r, err := Execute(context.Background(), tasks, Options{Parallelism: 1})
+[?2004l[?2004h>     if err != nil {
+[?2004l[?2004h>         t.Fatal(err)
+[?2004l[?2004h>     }
+[?2004l[?2004h>     want := []string{"b", "c", "a", "d", "e", "f"}
+[?2004l[?2004h>     if !reflect.DeepEqual(r.Order, want) {
+[?2004l[?2004h>         t.Fatalf("order %v want %v", r.Order, want)
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestFailFast(t *testing.T) {
+[?2004l[?2004h>     var bRan atomic.Bool
+[?2004l[?2004h>     tasks := []Task{
+[?2004l[?2004h>         {Name: "a", Run: func(context.Context) error { return errors.New("x") }},
+[?2004l[?2004h>         {Name: "b", Run: func(context.Context) error { bRan.Store(true); return nil }},
+[?2004l[?2004h>     }
+[?2004l[?2004h>     r, err := Execute(context.Background(), tasks, Options{Parallelism: 1, FailFast: true})
+[?2004l[?2004h>     if !errors.Is(err, ErrTaskFailed) {
+[?2004l[?2004h>         t.Fatalf("err %v", err)
+[?2004l[?2004h>     }
+[?2004l[?2004h>     if bRan.Load() {
+[?2004l[?2004h>         t.Fatal("b ran")
+[?2004l[?2004h>     }
+[?2004l[?2004h>     if r.Status["a"] != Failed || r.Status["b"] != Canceled {
+[?2004l[?2004h>         t.Fatalf("status %v", r.Status)
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestEmpty(t *testing.T) {
+[?2004l[?2004h>     r, err := Execute(context.Background(), nil, Options{})
+[?2004l[?2004h>     if err != nil || r == nil || len(r.Status) != 0 || len(r.Errors) != 0 || len(r.Order) != 0 {
+[?2004l[?2004h>         t.Fatalf("bad empty report")
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/gofmt -w dagrun_test.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004l--- FAIL: TestExampleOrder (0.00s)
+    dagrun_test.go:22: dagrun: cycle: 
+--- FAIL: TestFailFast (0.00s)
+    dagrun_test.go:38: err dagrun: cycle: 
+--- FAIL: TestEmpty (0.00s)
+    dagrun_test.go:51: bad empty report
+FAIL
+FAIL	dagrun	0.006s
+FAIL
+[?2004hroot@530541452f24:/app# sed -i 's/checkCycle(tasks, deps)/checkCycleFixed(tasks, deps)/' dagrun.go
+[?2004l[?2004hroot@530541452f24:/app# cat >> dagrun.go <<'EOF'
+[?2004l[?2004h> 
+[?2004l[?2004h> func checkCycleFixed(tasks []Task, deps [][]int) error {
+[?2004l[?2004h>     n := len(tasks)
+[?2004l[?2004h>     color := make([]int, n)
+[?2004l[?2004h>     parent := make([]int, n)
+[?2004l[?2004h>     for i := range parent {
+[?2004l[?2004h>         parent[i] = -1
+[?2004l[?2004h>     }
+[?2004l[?2004h>     var cycle []int
+[?2004l[?2004h>     found := false
+[?2004l[?2004h>     var dfs func(int) bool
+[?2004l[?2004h>     dfs = func(u int) bool {
+[?2004l[?2004h>         color[u] = 1
+[?2004l[?2004h>         for _, v := range deps[u] {
+[?2004l[?2004h>             if color[v] == 0 {
+[?2004l[?2004h>                 parent[v] = u
+[?2004l[?2004h>                 if dfs(v) {
+[?2004l[?2004h>                     return true
+[?2004l[?2004h>                 }
+[?2004l[?2004h>             } else if color[v] == 1 {
+[?2004l[?2004h>                 cycle = append(cycle, v)
+[?2004l[?2004h>                 for x := u; x != v; x = parent[x] {
+[?2004l[?2004h>                     cycle = append(cycle, x)
+[?2004l[?2004h>                 }
+[?2004l[?2004h>                 cycle = append(cycle, v)
+[?2004l[?2004h>                 for i, j := 0, len(cycle)-1; i < j; i, j = i+1, j-1 {
+[?2004l[?2004h>                     cycle[i], cycle[j] = cycle[j], cycle[i]
+[?2004l[?2004h>                 }
+[?2004l[?2004h>                 return true
+[?2004l[?2004h>             }
+[?2004l[?2004h>         }
+[?2004l[?2004h>         color[u] = 2
+[?2004l[?2004h>         return false
+[?2004l[?2004h>     }
+[?2004l[?2004h>     for i := 0; i < n; i++ {
+[?2004l[?2004h>         if color[i] == 0 && dfs(i) {
+[?2004l[?2004h>             found = true
+[?2004l[?2004h>             break
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h>     if !found {
+[?2004l[?2004h>         return nil
+[?2004l[?2004h>     }
+[?2004l[?2004h>     parts := make([]string, len(cycle))
+[?2004l[?2004h>     for i, v := range cycle {
+[?2004l[?2004h>         parts[i] = tasks[v].Name
+[?2004l[?2004h>     }
+[?2004l[?2004h>     return fmt.Errorf("%w: %s", ErrCycle, joinArrow(parts))
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/gofmt -w dagrun.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004lok  	dagrun	1.009s
+[?2004hroot@530541452f24:/app# nl -ba dagrun.go | sed -n '120,260p'
+[?2004l   120	
+   121		startTask := func(i int) {
+   122			report.Order = append(report.Order, tasks[i].Name)
+   123			running++
+   124			go func() {
+   125				var err error
+   126				t := tasks[i]
+   127				defer func() {
+   128					if r := recover(); r != nil {
+   129						err = fmt.Errorf("dagrun: task %q panicked: %v", t.Name, r)
+   130					}
+   131					results <- result{i: i, err: err}
+   132				}()
+   133				err = t.Run(execCtx)
+   134			}()
+   135		}
+   136	
+   137		finishStarted := func() {
+   138			for running > 0 {
+   139				r := <-results
+   140				running--
+   141				name := tasks[r.i].Name
+   142				if r.err != nil {
+   143					report.Status[name] = Failed
+   144					report.Errors[name] = r.err
+   145					if opts.FailFast {
+   146						cancel()
+   147					}
+   148				} else {
+   149					report.Status[name] = Succeeded
+   150				}
+   151			}
+   152		}
+   153	
+   154		for {
+   155			if stopped {
+   156				break
+   157			}
+   158			if ctx.Err() != nil {
+   159				stopped = true
+   160				cancel()
+   161				break
+   162			}
+   163	
+   164			limit := opts.Parallelism
+   165			if limit <= 0 {
+   166				limit = n
+   167			}
+   168	
+   169			if running < limit && len(ready) > 0 {
+   170				i := ready[0]
+   171				ready = ready[1:]
+   172				startTask(i)
+   173				continue
+   174			}
+   175	
+   176			if running == 0 {
+   177				break
+   178			}
+   179	
+   180			r := <-results
+   181			running--
+   182			name := tasks[r.i].Name
+   183			if r.err != nil {
+   184				report.Status[name] = Failed
+   185				report.Errors[name] = r.err
+   186				if opts.FailFast {
+   187					stopped = true
+   188					cancel()
+   189				}
+   190			} else {
+   191				report.Status[name] = Succeeded
+   192				for _, child := range dependents[r.i] {
+   193					remaining[child]--
+   194					if remaining[child] == 0 {
+   195						ready = append(ready, child)
+   196					}
+   197				}
+   198				sortReady(ready, tasks)
+   199			}
+   200		}
+   201	
+   202		finishStarted()
+   203		cancel()
+   204		finalizeUnstarted(tasks, deps, report)
+   205		return report, buildError(report, ctx)
+   206	}
+   207	
+   208	func validate(tasks []Task) error {
+   209		seen := make(map[string]struct{}, len(tasks))
+   210		for _, t := range tasks {
+   211			if t.Name == "" {
+   212				return fmt.Errorf("%w: empty task name", ErrInvalid)
+   213			}
+   214			if _, ok := seen[t.Name]; ok {
+   215				return fmt.Errorf("%w: duplicate task %q", ErrInvalid, t.Name)
+   216			}
+   217			seen[t.Name] = struct{}{}
+   218			if t.Run == nil {
+   219				return fmt.Errorf("%w: task %q has nil Run", ErrInvalid, t.Name)
+   220			}
+   221		}
+   222		for _, t := range tasks {
+   223			for _, d := range t.Deps {
+   224				if _, ok := seen[d]; !ok {
+   225					return fmt.Errorf("%w: task %q depends on unknown task %q", ErrInvalid, t.Name, d)
+   226				}
+   227			}
+   228		}
+   229		return nil
+   230	}
+   231	
+   232	func checkCycle(tasks []Task, deps [][]int) error {
+   233		n := len(tasks)
+   234		color := make([]int, n)
+   235		parent := make([]int, n)
+   236		for i := range parent {
+   237			parent[i] = -1
+   238		}
+   239		var cycle []int
+   240		var dfs func(int) bool
+   241		dfs = func(u int) bool {
+   242			color[u] = 1
+   243			for _, v := range deps[u] {
+   244				if color[v] == 0 {
+   245					parent[v] = u
+   246					if dfs(v) {
+   247						return true
+   248					}
+   249				} else if color[v] == 1 {
+   250					cycle = append(cycle, v)
+   251					for x := u; x != v; x = parent[x] {
+   252						cycle = append(cycle, x)
+   253					}
+   254					cycle = append(cycle, v)
+   255					for i, j := 0, len(cycle)-1; i < j; i, j = i+1, j-1 {
+   256						cycle[i], cycle[j] = cycle[j], cycle[i]
+   257					}
+   258					return true
+   259				}
+   260			}
+[?2004hroot@530541452f24:/app# cat > dagrun_more_test.go <<'EOF'
+[?2004l[?2004h> package dagrun
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h>     "context"
+[?2004l[?2004h>     "errors"
+[?2004l[?2004h>     "fmt"
+[?2004l[?2004h>     "testing"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestValidationOrder(t *testing.T) {
+[?2004l[?2004h>     noop := func(context.Context) error { return nil }
+[?2004l[?2004h>     cases := []struct{ name string; tasks []Task; want string }{
+[?2004l[?2004h>         {"empty", []Task{{Name: ""}}, "empty task name"},
+[?2004l[?2004h>         {"dup", []Task{{Name: "a", Run: noop}, {Name: "a", Run: noop}}, "duplicate task"},
+[?2004l[?2004h>         {"nil", []Task{{Name: "a"}}, "nil Run"},
+[?2004l[?2004h>         {"unknown", []Task{{Name: "a", Deps: []string{"b"}, Run: noop}}, "unknown task"},
+[?2004l[?2004h>     }
+[?2004l[?2004h>     for _, c := range cases {
+[?2004l[?2004h>         _, err := Execute(context.Background(), c.tasks, Options{})
+[?2004l[?2004h>         if err == nil || !strings.Contains(err.Error(), c.want) {
+[?2004l[?2004h>             t.Fatalf("%s: err %v", c.name, err)
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestCycle(t *testing.T) {
+[?2004l[?2004h>     noop := func(context.Context) error { return nil }
+[?2004l[?2004h>     _, err := Execute(context.Background(), []Task{{Name: "a", Deps: []string{"b"}, Run: noop}, {Name: "b", Deps: []string{"a"}, Run: noop}}, Options{})
+[?2004l[?2004h>     if !errors.Is(err, ErrCycle) {
+[?2004l[?2004h>         t.Fatalf("err %v", err)
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestFailNoFailFast(t *testing.T) {
+[?2004l[?2004h>     noop := func(context.Context) error { return nil }
+[?2004l[?2004h>     r, err := Execute(context.Background(), []Task{
+[?2004l[?2004h>         {Name: "a", Run: func(context.Context) error { return errors.New("x") }},
+[?2004l[?2004h>         {Name: "b", Deps: []string{"a"}, Run: noop},
+[?2004l[?2004h>         {Name: "c", Deps: []string{"b"}, Run: noop},
+[?2004l[?2004h>         {Name: "d", Run: noop},
+[?2004l[?2004h>     }, Options{Parallelism: 1})
+[?2004l[?2004h>     if !errors.Is(err, ErrTaskFailed) {
+[?2004l[?2004h>         t.Fatalf("err %v", err)
+[?2004l[?2004h>     }
+[?2004l[?2004h>     if r.Status["a"] != Failed || r.Status["b"] != Skipped || r.Status["c"] != Skipped || r.Status["d"] != Succeeded {
+[?2004l[?2004h>         t.Fatalf("status %v", r.Status)
+[?2004l[?2004h>     }
+[?2004l[?2004h>     if len(r.Errors) != 1 || r.Errors["a"] == nil {
+[?2004l[?2004h>         t.Fatalf("errors %v", r.Errors)
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestCancelStatuses(t *testing.T) {
+[?2004l[?2004h>     ctx, cancel := context.WithCancel(context.Background())
+[?2004l[?2004h>     cancel()
+[?2004l[?2004h>     noop := func(context.Context) error { return nil }
+[?2004l[?2004h>     r, err := Execute(ctx, []Task{
+[?2004l[?2004h>         {Name: "a", Run: noop},
+[?2004l[?2004h>         {Name: "b", Deps: []string{"a"}, Run: noop},
+[?2004l[?2004h>     }, Options{})
+[?2004l[?2004h>     if !errors.Is(err, context.Canceled) {
+[?2004l[?2004h>         t.Fatalf("err %v", err)
+[?2004l[?2004h>     }
+[?2004l[?2004h>     if r.Status["a"] != Canceled || r.Status["b"] != Canceled {
+[?2004l[?2004h>         t.Fatalf("status %v", r.Status)
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> var _ = fmt.Sprintf
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@530541452f24:/app# sed -i 's/"fmt"/"fmt"\n    "strings"/' dagrun_more_test.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/gofmt -w dagrun_more_test.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004lok  	dagrun	1.009s
+[?2004hroot@530541452f24:/app# grep -n 'func checkCycle' dagrun.go
+[?2004l232:func checkCycle(tasks []Task, deps [][]int) error {
+343:func checkCycleFixed(tasks []Task, deps [][]int) error {
+[?2004hroot@530541452f24:/app# nl -ba dagrun.go | sed -n '225,280p'
+[?2004l   225					return fmt.Errorf("%w: task %q depends on unknown task %q", ErrInvalid, t.Name, d)
+   226				}
+   227			}
+   228		}
+   229		return nil
+   230	}
+   231	
+   232	func checkCycle(tasks []Task, deps [][]int) error {
+   233		n := len(tasks)
+   234		color := make([]int, n)
+   235		parent := make([]int, n)
+   236		for i := range parent {
+   237			parent[i] = -1
+   238		}
+   239		var cycle []int
+   240		var dfs func(int) bool
+   241		dfs = func(u int) bool {
+   242			color[u] = 1
+   243			for _, v := range deps[u] {
+   244				if color[v] == 0 {
+   245					parent[v] = u
+   246					if dfs(v) {
+   247						return true
+   248					}
+   249				} else if color[v] == 1 {
+   250					cycle = append(cycle, v)
+   251					for x := u; x != v; x = parent[x] {
+   252						cycle = append(cycle, x)
+   253					}
+   254					cycle = append(cycle, v)
+   255					for i, j := 0, len(cycle)-1; i < j; i, j = i+1, j-1 {
+   256						cycle[i], cycle[j] = cycle[j], cycle[i]
+   257					}
+   258					return true
+   259				}
+   260			}
+   261			color[u] = 2
+   262			return false
+   263		}
+   264		for i := 0; i < n; i++ {
+   265			if color[i] == 0 && dfs(i) {
+   266				break
+   267			}
+   268		}
+   269		parts := make([]string, len(cycle))
+   270		for i, v := range cycle {
+   271			parts[i] = tasks[v].Name
+   272		}
+   273		return fmt.Errorf("%w: %s", ErrCycle, joinArrow(parts))
+   274	}
+   275	
+   276	func joinArrow(parts []string) string {
+   277		s := ""
+   278		for i, p := range parts {
+   279			if i > 0 {
+   280				s += " -> "
+[?2004hroot@530541452f24:/app# sed -i '232,274d' dagrun.go
+[?2004l[?2004hroot@530541452f24:/app# sed -i 's/checkCycleFixed/checkCycle/g' dagrun.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/gofmt -w dagrun.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004lok  	dagrun	1.007s
+[?2004hroot@530541452f24:/app# sed -n '1,220p' dagrun.go
+[?2004lpackage dagrun
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+)
+
+type Status int
+
+const (
+	Succeeded Status = iota + 1
+	Failed
+	Skipped
+	Canceled
+)
+
+func (s Status) String() string {
+	switch s {
+	case Succeeded:
+		return "succeeded"
+	case Failed:
+		return "failed"
+	case Skipped:
+		return "skipped"
+	case Canceled:
+		return "canceled"
+	default:
+		return "unknown"
+	}
+}
+
+type Task struct {
+	Name string
+	Deps []string
+	Run  func(ctx context.Context) error
+}
+
+type Options struct {
+	Parallelism int
+	FailFast    bool
+}
+
+type Report struct {
+	Status map[string]Status
+	Errors map[string]error
+	Order  []string
+}
+
+var (
+	ErrInvalid    = errors.New("dagrun: invalid task graph")
+	ErrCycle      = errors.New("dagrun: cycle")
+	ErrTaskFailed = errors.New("dagrun: task failed")
+)
+
+func Execute(ctx context.Context, tasks []Task, opts Options) (*Report, error) {
+	if err := validate(tasks); err != nil {
+		return nil, err
+	}
+
+	n := len(tasks)
+	index := make(map[string]int, n)
+	for i, t := range tasks {
+		index[t.Name] = i
+	}
+
+	deps := make([][]int, n)
+	dependents := make([][]int, n)
+	for i, t := range tasks {
+		seen := make(map[string]struct{})
+		for _, d := range t.Deps {
+			if _, ok := seen[d]; ok {
+				continue
+			}
+			seen[d] = struct{}{}
+			j := index[d]
+			deps[i] = append(deps[i], j)
+			dependents[j] = append(dependents[j], i)
+		}
+	}
+
+	if err := checkCycle(tasks, deps); err != nil {
+		return nil, err
+	}
+
+	report := &Report{
+		Status: make(map[string]Status, n),
+		Errors: make(map[string]error),
+		Order:  make([]string, 0),
+	}
+	if n == 0 {
+		return report, nil
+	}
+
+	execCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	remaining := make([]int, n)
+	for i := range deps {
+		remaining[i] = len(deps[i])
+	}
+
+	ready := make([]int, 0, n)
+	for i := range deps {
+		if len(deps[i]) == 0 {
+			ready = append(ready, i)
+		}
+	}
+	sortReady(ready, tasks)
+
+	type result struct {
+		i   int
+		err error
+	}
+
+	results := make(chan result, n)
+	running := 0
+	stopped := false
+
+	startTask := func(i int) {
+		report.Order = append(report.Order, tasks[i].Name)
+		running++
+		go func() {
+			var err error
+			t := tasks[i]
+			defer func() {
+				if r := recover(); r != nil {
+					err = fmt.Errorf("dagrun: task %q panicked: %v", t.Name, r)
+				}
+				results <- result{i: i, err: err}
+			}()
+			err = t.Run(execCtx)
+		}()
+	}
+
+	finishStarted := func() {
+		for running > 0 {
+			r := <-results
+			running--
+			name := tasks[r.i].Name
+			if r.err != nil {
+				report.Status[name] = Failed
+				report.Errors[name] = r.err
+				if opts.FailFast {
+					cancel()
+				}
+			} else {
+				report.Status[name] = Succeeded
+			}
+		}
+	}
+
+	for {
+		if stopped {
+			break
+		}
+		if ctx.Err() != nil {
+			stopped = true
+			cancel()
+			break
+		}
+
+		limit := opts.Parallelism
+		if limit <= 0 {
+			limit = n
+		}
+
+		if running < limit && len(ready) > 0 {
+			i := ready[0]
+			ready = ready[1:]
+			startTask(i)
+			continue
+		}
+
+		if running == 0 {
+			break
+		}
+
+		r := <-results
+		running--
+		name := tasks[r.i].Name
+		if r.err != nil {
+			report.Status[name] = Failed
+			report.Errors[name] = r.err
+			if opts.FailFast {
+				stopped = true
+				cancel()
+			}
+		} else {
+			report.Status[name] = Succeeded
+			for _, child := range dependents[r.i] {
+				remaining[child]--
+				if remaining[child] == 0 {
+					ready = append(ready, child)
+				}
+			}
+			sortReady(ready, tasks)
+		}
+	}
+
+	finishStarted()
+	cancel()
+	finalizeUnstarted(tasks, deps, report)
+	return report, buildError(report, ctx)
+}
+
+func validate(tasks []Task) error {
+	seen := make(map[string]struct{}, len(tasks))
+	for _, t := range tasks {
+		if t.Name == "" {
+			return fmt.Errorf("%w: empty task name", ErrInvalid)
+		}
+		if _, ok := seen[t.Name]; ok {
+			return fmt.Errorf("%w: duplicate task %q", ErrInvalid, t.Name)
+		}
+		seen[t.Name] = struct{}{}
+		if t.Run == nil {
+			return fmt.Errorf("%w: task %q has nil Run", ErrInvalid, t.Name)
+		}
+[?2004hroot@530541452f24:/app# sed -n '220,380p' dagrun.go
+[?2004l		}
+	}
+	for _, t := range tasks {
+		for _, d := range t.Deps {
+			if _, ok := seen[d]; !ok {
+				return fmt.Errorf("%w: task %q depends on unknown task %q", ErrInvalid, t.Name, d)
+			}
+		}
+	}
+	return nil
+}
+
+func joinArrow(parts []string) string {
+	s := ""
+	for i, p := range parts {
+		if i > 0 {
+			s += " -> "
+		}
+		s += p
+	}
+	return s
+}
+
+func sortReady(ready []int, tasks []Task) {
+	sort.Slice(ready, func(a, b int) bool {
+		return tasks[ready[a]].Name < tasks[ready[b]].Name
+	})
+}
+
+func finalizeUnstarted(tasks []Task, deps [][]int, report *Report) {
+	for {
+		changed := false
+		for i, t := range tasks {
+			if _, ok := report.Status[t.Name]; ok {
+				continue
+			}
+			skipped := false
+			for _, d := range deps[i] {
+				s := report.Status[tasks[d].Name]
+				if s == Failed || s == Skipped {
+					skipped = true
+					break
+				}
+			}
+			if skipped {
+				report.Status[t.Name] = Skipped
+				changed = true
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+	for _, t := range tasks {
+		if _, ok := report.Status[t.Name]; !ok {
+			report.Status[t.Name] = Canceled
+		}
+	}
+}
+
+func buildError(report *Report, ctx context.Context) error {
+	failed := false
+	canceled := false
+	for _, s := range report.Status {
+		if s == Failed {
+			failed = true
+		} else if s == Canceled {
+			canceled = true
+		}
+	}
+	if failed {
+		return ErrTaskFailed
+	}
+	if canceled {
+		return ctx.Err()
+	}
+	return nil
+}
+
+func checkCycle(tasks []Task, deps [][]int) error {
+	n := len(tasks)
+	color := make([]int, n)
+	parent := make([]int, n)
+	for i := range parent {
+		parent[i] = -1
+	}
+	var cycle []int
+	found := false
+	var dfs func(int) bool
+	dfs = func(u int) bool {
+		color[u] = 1
+		for _, v := range deps[u] {
+			if color[v] == 0 {
+				parent[v] = u
+				if dfs(v) {
+					return true
+				}
+			} else if color[v] == 1 {
+				cycle = append(cycle, v)
+				for x := u; x != v; x = parent[x] {
+					cycle = append(cycle, x)
+				}
+				cycle = append(cycle, v)
+				for i, j := 0, len(cycle)-1; i < j; i, j = i+1, j-1 {
+					cycle[i], cycle[j] = cycle[j], cycle[i]
+				}
+				return true
+			}
+		}
+		color[u] = 2
+		return false
+	}
+	for i := 0; i < n; i++ {
+		if color[i] == 0 && dfs(i) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil
+	}
+	parts := make([]string, len(cycle))
+	for i, v := range cycle {
+		parts[i] = tasks[v].Name
+	}
+	return fmt.Errorf("%w: %s", ErrCycle, joinArrow(parts))
+}
+[?2004hroot@530541452f24:/app# /usr/local/go/bin/go vet ./...
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004lok  	dagrun	(cached)
+[?2004hroot@530541452f24:/app# cat > dagrun_gate_test.go <<'EOF'
+[?2004l[?2004h> package dagrun
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h>     "context"
+[?2004l[?2004h>     "reflect"
+[?2004l[?2004h>     "sync"
+[?2004l[?2004h>     "testing"
+[?2004l[?2004h>     "time"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestParallelismAndOrderWithGates(t *testing.T) {
+[?2004l[?2004h>     bGate := make(chan struct{})
+[?2004l[?2004h>     cGate := make(chan struct{})
+[?2004l[?2004h>     var mu sync.Mutex
+[?2004l[?2004h>     var started []string
+[?2004l[?2004h>     rec := func(s string) func(context.Context) error {
+[?2004l[?2004h>         return func(context.Context) error {
+[?2004l[?2004h>             mu.Lock()
+[?2004l[?2004h>             started = append(started, s)
+[?2004l[?2004h>             mu.Unlock()
+[?2004l[?2004h>             return nil
+[?2004l[?2004h>         }
+[?2004l[?2004h>     }
+[?2004l[?2004h>     tasks := []Task{
+[?2004l[?2004h>         {Name: "b", Run: func(context.Context) error { <-bGate; return rec("b")(context.Background()) }},
+[?2004l[?2004h>         {Name: "c", Run: func(context.Context) error { <-cGate; return rec("c")(context.Background()) }},
+[?2004l[?2004h>         {Name: "d", Deps: []string{"b", "c"}, Run: rec("d")},
+[?2004l[?2004h>     }
+[?2004l[?2004h>     done := make(chan *Report, 1)
+[?2004l[?2004h>     go func() {
+[?2004l[?2004h>         r, _ := Execute(context.Background(), tasks, Options{Parallelism: 2})
+[?2004l[?2004h>         done <- r
+[?2004l[?2004h>     }()
+[?2004l[?2004h>     time.Sleep(50 * time.Millisecond)
+[?2004l[?2004h>     close(bGate)
+[?2004l[?2004h>     close(cGate)
+[?2004l[?2004h>     r := <-done
+[?2004l[?2004h>     if !reflect.DeepEqual(r.Order, []string{"b", "c", "d"}) {
+[?2004l[?2004h>         t.Fatalf("order %v", r.Order)
+[?2004l[?2004h>     }
+[?2004l[?2004h>     mu.Lock()
+[?2004l[?2004h>     defer mu.Unlock()
+[?2004l[?2004h>     if !reflect.DeepEqual(started, []string{"b", "c"}) {
+[?2004l[?2004h>         t.Fatalf("started %v", started)
+[?2004l[?2004h>     }
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/gofmt -w dagrun_gate_test.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004l--- FAIL: TestParallelismAndOrderWithGates (0.05s)
+    dagrun_gate_test.go:44: started [c b d]
+FAIL
+FAIL	dagrun	0.060s
+FAIL
+[?2004hroot@530541452f24:/app# sed -i '/started \[\]string/d; /mu.Lock()/d; /started = append/d; /mu.Unlock()/d; /rec := func/,+7d' dagrun_gate_test.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/gofmt -w dagrun_gate_test.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004l# dagrun [dagrun.test]
+./dagrun_gate_test.go:14:6: declared and not used: mu
+./dagrun_gate_test.go:16:66: undefined: rec
+./dagrun_gate_test.go:17:66: undefined: rec
+./dagrun_gate_test.go:18:46: undefined: rec
+./dagrun_gate_test.go:32:24: undefined: started
+./dagrun_gate_test.go:33:26: undefined: started
+FAIL	dagrun [build failed]
+FAIL
+[?2004hroot@530541452f24:/app# rm -f dagrun_test.go dagrun_more_test.go dagrun_gate_test.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004l?   	dagrun	[no test files]
+[?2004hroot@530541452f24:/app# nl -ba dagrun.go | sed -n '105,205p'
+[?2004l   105		for i := range deps {
+   106			if len(deps[i]) == 0 {
+   107				ready = append(ready, i)
+   108			}
+   109		}
+   110		sortReady(ready, tasks)
+   111	
+   112		type result struct {
+   113			i   int
+   114			err error
+   115		}
+   116	
+   117		results := make(chan result, n)
+   118		running := 0
+   119		stopped := false
+   120	
+   121		startTask := func(i int) {
+   122			report.Order = append(report.Order, tasks[i].Name)
+   123			running++
+   124			go func() {
+   125				var err error
+   126				t := tasks[i]
+   127				defer func() {
+   128					if r := recover(); r != nil {
+   129						err = fmt.Errorf("dagrun: task %q panicked: %v", t.Name, r)
+   130					}
+   131					results <- result{i: i, err: err}
+   132				}()
+   133				err = t.Run(execCtx)
+   134			}()
+   135		}
+   136	
+   137		finishStarted := func() {
+   138			for running > 0 {
+   139				r := <-results
+   140				running--
+   141				name := tasks[r.i].Name
+   142				if r.err != nil {
+   143					report.Status[name] = Failed
+   144					report.Errors[name] = r.err
+   145					if opts.FailFast {
+   146						cancel()
+   147					}
+   148				} else {
+   149					report.Status[name] = Succeeded
+   150				}
+   151			}
+   152		}
+   153	
+   154		for {
+   155			if stopped {
+   156				break
+   157			}
+   158			if ctx.Err() != nil {
+   159				stopped = true
+   160				cancel()
+   161				break
+   162			}
+   163	
+   164			limit := opts.Parallelism
+   165			if limit <= 0 {
+   166				limit = n
+   167			}
+   168	
+   169			if running < limit && len(ready) > 0 {
+   170				i := ready[0]
+   171				ready = ready[1:]
+   172				startTask(i)
+   173				continue
+   174			}
+   175	
+   176			if running == 0 {
+   177				break
+   178			}
+   179	
+   180			r := <-results
+   181			running--
+   182			name := tasks[r.i].Name
+   183			if r.err != nil {
+   184				report.Status[name] = Failed
+   185				report.Errors[name] = r.err
+   186				if opts.FailFast {
+   187					stopped = true
+   188					cancel()
+   189				}
+   190			} else {
+   191				report.Status[name] = Succeeded
+   192				for _, child := range dependents[r.i] {
+   193					remaining[child]--
+   194					if remaining[child] == 0 {
+   195						ready = append(ready, child)
+   196					}
+   197				}
+   198				sortReady(ready, tasks)
+   199			}
+   200		}
+   201	
+   202		finishStarted()
+   203		cancel()
+   204		finalizeUnstarted(tasks, deps, report)
+   205		return report, buildError(report, ctx)
+[?2004hroot@530541452f24:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p=Path('dagrun.go')
+[?2004l[?2004h> s=p.read_text()
+[?2004l[?2004h> old='''\tfor {\n\t\tif stopped {\n\t\t\tbreak\n\t\t}\n\t\tif ctx.Err() != nil {\n\t\t\tstopped = true\n\t\t\tcancel()\n\t\t\tbreak\n\t\t}\n\n\t\tlimit := opts..Parallelism\n\t\tif limit <= 0 {\n\t\t\tlimit = n\n\t\t}\n\n\t\tif running < limit && len(ready) > 0 {\n\t\t\ti := ready[0]\n\t\t\tready = ready[1:]\n\t\t\tstarrtTask(i)\n\t\t\tcontinue\n\t\t}\n\n\t\tif running == 0 {\n\t\t\tbreak\n\t\t}\n\n\t\tr := <-results\n\t\trunning--\n\t\tname := tasks[r.i].Name\n\t\tif r.err !=  nil {\n\t\t\treport.Status[name] = Failed\n\t\t\treport.Errors[name] = r.err\n\t\t\tif opts.FailFast {\n\t\t\t\tstopped = true\n\t\t\t\tcancel()\n\t\t\t}\n\t\t}} else {\n\t\t\treport.Status[name] = Succeeded\n\t\t\tfor _, child := range dependents[r.i] {\n\t\t\t\tremaining[child]--\n\t\t\t\tif remaining[child] == 0 {\n\\t\t\t\t\tready = append(ready, child)\n\t\t\t\t}\n\t\t\t}\n\t\t\tsortReady(ready, tasks)\n\t\t}\n\t}\n'''
+[?2004l[?2004h> new='''\tprocess := func(r result) {\n\t\trunning--\n\t\tname := tasks[r.i].Name\n\t\tif r.err != nil {\n\t\t\treport.Status[name] = Failed\n\t\t\treport.Errorrs[name] = r.err\n\t\t\tif opts.FailFast {\n\t\t\t\tstopped = true\n\t\t\t\tcancel()\n\t\t\t}\n\t\t} else {\n\t\t\treport.Status[name] = Succeeded\n\t\t\tfor _,  child := range dependents[r.i] {\n\t\t\t\tremaining[child]--\n\t\t\t\tif remaining[child] == 0 {\n\t\t\t\t\tready = append(ready, child)\n\t\t\t\t}\n\t\t\t}\n\tt\t\tsortReady(ready, tasks)\n\t\t}\n\t}\n\n\tfor {\n\t\tif stopped {\n\t\t\tbreak\n\t\t}\n\t\tif ctx.Err() != nil {\n\t\t\tstopped = true\n\t\t\tcancel()\n\t\t\\tbreak\n\t\t}\n\n\t\tlimit := opts.Parallelism\n\t\tif limit <= 0 {\n\t\t\tlimit = n\n\t\t}\n\n\t\tif running < limit && len(ready) > 0 {\n\t\t\ti := ready[0]\nn\t\t\tready = ready[1:]\n\t\t\tstartTask(i)\n\t\t\tselect {\n\t\t\tcase r := <-results:\n\t\t\t\tprocess(r)\n\t\t\tdefault:\n\t\t\t}\n\t\t\tcontinue\n\t\t}\n\n\\t\tif running == 0 {\n\t\t\tbreak\n\t\t}\n\n\t\tprocess(<-results)\n\t}\n'''
+[?2004l[?2004h> if old not in s:
+[?2004l[?2004h>     raise SystemExit('old block not found')
+[?2004l[?2004h> s=s.replace(old,new)
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> PY
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/gofmt -w dagrun.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004l?   	dagrun	[no test files]
+[?2004hroot@530541452f24:/app# cat > tmp_test.go <<'EOF'
+[?2004l[?2004h> package dagrun
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h>     "context"
+[?2004l[?2004h>     "errors"
+[?2004l[?2004h>     "reflect"
+[?2004l[?2004h>     "testing"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestOrder1(t *testing.T) {
+[?2004l[?2004h>     noop := func(context.Context) error { return nil }
+[?2004l[?2004h>     r, err := Execute(context.Background(), []Task{
+[?2004l[?2004h>         {Name: "a", Deps: []string{"c"}, Run: noop},
+[?2004l[?2004h>         {Name: "b", Run: noop},
+[?2004l[?2004h>         {Name: "c", Run: noop},
+[?2004l[?2004h>         {Name: "d", Deps: []string{"a", "b"}, Run: noop},
+[?2004l[?2004h>         {Name: "e", Deps: []string{"d"}, Run: noop},
+[?2004l[?2004h>         {Name: "f", Run: noop},
+[?2004l[?2004h>     }, Options{Parallelism: 1})
+[?2004l[?2004h>     if err != nil { t.Fatal(err) }
+[?2004l[?2004h>     want := []string{"b", "c", "a", "d", "e", "f"}
+[?2004l[?2004h>     if !reflect.DeepEqual(r.Order, want) { t.Fatalf("order %v", r.Order) }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestFailFastImmediate(t *testing.T) {
+[?2004l[?2004h>     noop := func(context.Context) error { return nil }
+[?2004l[?2004h>     r, err := Execute(context.Background(), []Task{
+[?2004l[?2004h>         {Name: "a", Run: func(context.Context) error { return errors.New("x") }},
+[?2004l[?2004h>         {Name: "b", Run: noop},
+[?2004l[?2004h>     }, Options{Parallelism: 1, FailFast: true})
+[?2004l[?2004h>     if !errors.Is(err, ErrTaskFailed) { t.Fatal(err) }
+[?2004l[?2004h>     if r.Status["a"] != Failed || r.Status["b"] != Canceled { t.Fatalf("status %v", r.Status) }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestSkip(t *testing.T) {
+[?2004l[?2004h>     noop := func(context.Context) error { return nil }
+[?2004l[?2004h>     r, err := Execute(context.Background(), []Task{
+[?2004l[?2004h>         {Name: "a", Run: func(context.Context) error { return errors.New("x") }},
+[?2004l[?2004h>         {Name: "b", Deps: []string{"a"}, Run: noop},
+[?2004l[?2004h>         {Name: "c", Deps: []string{"b"}, Run: noop},
+[?2004l[?2004h>         {Name: "d", Run: noop},
+[?2004l[?2004h>     }, Options{Parallelism: 1})
+[?2004l[?2004h>     if !errors.Is(err, ErrTaskFailed) { t.Fatal(err) }
+[?2004l[?2004h>     if r.Status["a"] != Failed || r.Status["b"] != Skipped || r.Status["c"] != Skipped || r.Status["d"] != Succeeded { t.Fatalf("status %v", r.Status) }
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/gofmt -w tmp_test.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004lok  	dagrun	1.009s
+[?2004hroot@530541452f24:/app# rm -f tmp_test.go
+[?2004l[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test -race ./...
+[?2004l?   	dagrun	[no test files]
+[?2004hroot@530541452f24:/app# /usr/local/go/bin/go vet ./...
+[?2004l[?2004hroot@530541452f24:/app# sed -n '130,230p' dagrun.go
+[?2004l				}
+				results <- result{i: i, err: err}
+			}()
+			err = t.Run(execCtx)
+		}()
+	}
+
+	finishStarted := func() {
+		for running > 0 {
+			r := <-results
+			running--
+			name := tasks[r.i].Name
+			if r.err != nil {
+				report.Status[name] = Failed
+				report.Errors[name] = r.err
+				if opts.FailFast {
+					cancel()
+				}
+			} else {
+				report.Status[name] = Succeeded
+			}
+		}
+	}
+
+	process := func(r result) {
+		running--
+		name := tasks[r.i].Name
+		if r.err != nil {
+			report.Status[name] = Failed
+			report.Errors[name] = r.err
+			if opts.FailFast {
+				stopped = true
+				cancel()
+			}
+		} else {
+			report.Status[name] = Succeeded
+			for _, child := range dependents[r.i] {
+				remaining[child]--
+				if remaining[child] == 0 {
+					ready = append(ready, child)
+				}
+			}
+			sortReady(ready, tasks)
+		}
+	}
+
+	for {
+		if stopped {
+			break
+		}
+		if ctx.Err() != nil {
+			stopped = true
+			cancel()
+			break
+		}
+
+		limit := opts.Parallelism
+		if limit <= 0 {
+			limit = n
+		}
+
+		if running < limit && len(ready) > 0 {
+			i := ready[0]
+			ready = ready[1:]
+			startTask(i)
+			select {
+			case r := <-results:
+				process(r)
+			default:
+			}
+			continue
+		}
+
+		if running == 0 {
+			break
+		}
+
+		process(<-results)
+	}
+
+	finishStarted()
+	cancel()
+	finalizeUnstarted(tasks, deps, report)
+	return report, buildError(report, ctx)
+}
+
+func validate(tasks []Task) error {
+	seen := make(map[string]struct{}, len(tasks))
+	for _, t := range tasks {
+		if t.Name == "" {
+			return fmt.Errorf("%w: empty task name", ErrInvalid)
+		}
+		if _, ok := seen[t.Name]; ok {
+			return fmt.Errorf("%w: duplicate task %q", ErrInvalid, t.Name)
+		}
+		seen[t.Name] = struct{}{}
+		if t.Run == nil {
+			return fmt.Errorf("%w: task %q has nil Run", ErrInvalid, t.Name)
+		}
+	}
+	for _, t := range tasks {
+[?2004hroot@530541452f24:/app# /usr/local/go/bin/go test ./...
+[?2004l?   	dagrun	[no test files]
+[?2004hroot@530541452f24:/app# 

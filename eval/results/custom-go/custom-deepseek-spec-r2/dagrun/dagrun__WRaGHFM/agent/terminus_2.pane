@@ -1,0 +1,2358 @@
+[?2004hroot@7168c4632dad:/app# ls -la
+[?2004ltotal 12
+drwxr-xr-x 1 root root 4096 Oct 27 05:23 .
+drwxr-xr-x 1 root root 4096 Nov  2 09:03 ..
+-rw-r--r-- 1 1001 1001   23 Oct 27 05:23 go.mod
+[?2004hroot@7168c4632dad:/app# cat go.mod
+[?2004lmodule dagrun
+
+go 1.25
+[?2004hroot@7168c4632dad:/app# cat > dagrun.go <<'EOF'
+[?2004l[?2004h> package dagrun
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> go.mod "context"
+[?2004l[?2004h> go.mod "errors"
+[?2004l[?2004h> go.mod "fmt"
+[?2004lange ta[?2004h> go.mod "sort"
+[?2004l[?2004h> go.mod "sync"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type Status int
+[?2004l[?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h> go.mod Succeeded Status = iota + 1
+[?2004l[?2004h> go.mod Failed
+[?2004l[?2004h> go.mod Skipped
+[?2004l[?2004h> go.mod Canceled
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func (s Status) String() string {
+[?2004l[?2004h> go.mod switch s {
+[?2004l] = [?2004h> go.mod case Succeeded:
+[?2004l[?2004h> go.mod go.mod return "succeeded"
+[?2004l[?2004h> go.mod case Failed:
+[?2004l[?2004h> go.mod go.mod return "failed"
+[?2004lefault[?2004h> go.mod case Skipped:
+[?2004l[?2004h> go.mod go.mod return "skipped"
+[?2004l[?2004h> go.mod case Canceled:
+[?2004l[?2004h> go.mod go.mod return "canceled"
+[?2004l[?2004h> go.mod default:
+[?2004l[?2004h> go.mod go.mod return "unknown"
+[?2004lreport, fmt.Error[?2004h> go.mod }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type Task struct {
+[?2004l[?2004h> go.mod Name string
+[?2004ll[?2004h> go.mod Deps []string
+[?2004l[?2004h> go.mod Run  func(ctx context.Context) error
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type Options struct {
+[?2004l[?2004h> go.mod Parallelism int
+[?2004l[?2004h> go.mod FailFast    bool
+[?2004lnc[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type Report struct {
+[?2004l[?2004h> go.mod Status map[string]Status
+[?2004l[?2004h> go.mod Errors map[string]error
+[?2004l[?2004h> go.mod Order  []string
+[?2004l[?2004h> }
+[?2004lde[?2004h> 
+[?2004l[?2004h> var (
+[?2004l[?2004h> go.mod ErrInvalid    = errors.New("dagrun: invalid task graph")
+[?2004l[?2004h> go.mod ErrCycle      = errors.New("dagrun: cycle")
+[?2004l[?2004h> go.mod ErrTaskFailed = errors.New("dagrun: task failed")
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type taskNode struct {
+[?2004l[?2004h> go.mod task      Task
+[?2004l[?2004h> go.mod deps      []string
+[?2004l[?2004h> go.mod dependents []string
+[?2004l[?2004h> }
+[?2004l)
+[?2004h> 
+[?2004l	[?2004h> func Execute(ctx context.Context, tasks []Task, opts Options) (*Report, error) {
+[?2004l[?2004h> go.mod if err := validate(tasks); err != nil {
+[?2004l[?2004h> go.mod go.mod return nil, err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l		re[?2004h> go.mod nodes := make(map[string]*taskNode, len(tasks))
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l)
+		}
+		seen[t.Na[?2004h> go.mod go.mod nodes[t.Name] = &taskNode{task: t}
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod n := nodes[t.Name]
+[?2004l[?2004h> go.mod go.mod seen := make(map[string]struct{}, len(t.Deps))
+[?2004l[?2004h> go.mod go.mod for _, dep := range t.Deps {
+[?2004l[?2004h> go.mod go.mod go.mod if _, ok := seen[dep]; ok {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod continue
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod seen[dep] = struct{}{}
+[?2004l[?2004h> go.mod go.mod go.mod n.deps = append(n.deps, dep)
+[?2004l[?2004h> go.mod go.mod go.mod nodes[dep].dependents = append(nodes[dep].dependents, t.Name)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l(ta[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod for _, n := range nodes {
+[?2004l[?2004h> go.mod go.mod sort.Strings(n.dependents)
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod report := &Report{
+[?2004l[?2004h> go.mod go.mod Status: make(map[string]Status, len(tasks)),
+[?2004l[?2004h> go.mod go.mod Errors: make(map[string]error),
+[?2004l[?2004h> go.mod go.mod Order:  make([]string, 0, len(tasks)),
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod if len(tasks) == 0 {
+[?2004l[?2004h> go.mod go.mod return report, nil
+[?2004l l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod runCtx, cancel := context.WithCancel(ctx)
+[?2004l[?2004h> go.mod defer cancel()
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod const (
+[?2004l[?2004h> go.mod go.mod statePending = iota
+[?2004l[?2004h> go.mod go.mod stateRunning
+[?2004l[?2004h> go.mod go.mod stateSucceeded
+[?2004l[?2004h> go.mod go.mod stateFailed
+[?2004l[?2004h> go.mod go.mod stateSkipped
+[?2004l[?2004h> go.mod go.mod stateCanceled
+[?2004l[?2004h> go.mod )
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod state := make(map[string]int, len(tasks))
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod state[t.Name] = statePending
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod doneCh := make(chan taskResult, len(tasks))
+[?2004l[?2004h> go.mod running := 0
+[?2004l[?2004h> go.mod started := 0
+[?2004l[?2004h> go.mod stopped := ctx.Err() != nil
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod type taskResult struct {
+[?2004l[?2004h> go.mod go.mod name string
+[?2004l[?2004h> go.mod go.mod err  error
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004lppen[?2004h> go.mod ready := func() []string {
+[?2004l[?2004h> go.mod go.mod var rs []string
+[?2004l=[?2004h> go.mod go.mod for _, t := range taskNodeList(nodes) {
+[?2004l[?2004h> go.mod go.mod go.mod if state[t.task.Name] != statePending {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod continue
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod allSucceeded := true
+[?2004l[?2004h> go.mod go.mod go.mod for _, dep := range t.deps {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if state[dep] != stateSucceeded {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod allSucceeded = false
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l{
+	[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod if allSucceeded {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod rs = append(rs, t.task.Name)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod sort.Strings(rs)
+[?2004l[?2004h> go.mod go.mod return rs
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod propagateFinal := func() {
+[?2004l[?2004h> go.mod go.mod changed := true
+[?2004l[?2004h> go.mod go.mod for changed {
+[?2004l[?2004h> go.mod go.mod go.mod changed = false
+[?2004l[?2004h> go.mod go.mod go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod name := t.Name
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if state[name] != statePending {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod continue
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod for _, dep := range nodes[name].deps {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod ds := state[dep]
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod if ds == stateFailed || ds == stateSkipped {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod go.mod state[name] = stateSkipped
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod go.mod changed = true
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod start := func(name string) {
+[?2004l[?2004h> go.mod go.mod state[name] = stateRunning
+[?2004l[?2004h> go.mod go.mod report.Order = append(report.Order, name)
+[?2004l[?2004h> go.mod go.mod running++
+[?2004l[?2004h> go.mod go.mod started++
+[?2004l[?2004h> go.mod go.mod node := nodes[name]
+[?2004l[?2004h> go.mod go.mod go func() {
+[?2004l[?2004h> go.mod go.mod go.mod defer func() {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if r := recover(); r != nil {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod doneCh <- taskResult{name: name, err: fmt.Errorf("dagrun: task %q panicked: %v", name, r)}
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod }()
+[?2004l[?2004h> go.mod go.mod go.mod err := node.task.Run(runCtx)
+[?2004l[?2004h> go.mod go.mod go.mod doneCh <- taskResult{name: name, err: err}
+[?2004l[?2004h> go.mod go.mod }()
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod for {
+[?2004l[?2004h> go.mod go.mod if !stopped && ctx.Err() != nil {
+[?2004l[?2004h> go.mod go.mod go.mod stopped = true
+[?2004l[?2004h> go.mod go.mod go.mod if opts.FailFast {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod cancel()
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod if !stopped {
+[?2004l[?2004h> go.mod go.mod go.mod limit := opts.Parallelism
+[?2004l[?2004h> go.mod go.mod go.mod for running < limit || limit <= 0 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod rs := ready()
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if len(rs) == 0 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if ctx.Err() != nil {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod stopped = true
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod start(rs[0])
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if running == limit && limit > 0 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod if running == 0 {
+[?2004l[?2004h> go.mod go.mod go.mod propagateFinal()
+[?2004l[?2004h> go.mod go.mod go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod name := t.Name
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if state[name] == statePending {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod state[name] = stateCanceled
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod go.mod r := <-doneCh
+[?2004l[?2004h> go.mod go.mod running--
+[?2004l[?2004h> go.mod go.mod switch {
+[?2004l[?2004h> go.mod go.mod case r.err != nil:
+[?2004l[?2004h> go.mod go.mod go.mod state[r.name] = stateFailed
+[?2004l[?2004h> go.mod go.mod go.mod report.Errors[r.name] = r.err
+[?2004l[?2004h> go.mod go.mod go.mod if opts.FailFast {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod stopped = true
+[?2004l[?2004h> go.mod go.mod go.mod go.mod cancel()
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod default:
+[?2004l[?2004h> go.mod go.mod go.mod state[r.name] = stateSucceeded
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod name := t.Name
+[?2004l[?2004h> go.mod go.mod switch state[name] {
+[?2004l[?2004h> go.mod go.mod case stateSucceeded:
+[?2004l[?2004h> go.mod go.mod go.mod report.Status[name] = Succeeded
+[?2004l[?2004h> go.mod go.mod case stateFailed:
+[?2004l[?2004h> go.mod go.mod go.mod report.Status[name] = Failed
+[?2004l[?2004h> go.mod go.mod case stateSkipped:
+[?2004l[?2004h> go.mod go.mod go.mod report.Status[name] = Skipped
+[?2004l[?2004h> go.mod go.mod default:
+[?2004l[?2004h> go.mod go.mod go.mod report.Status[name] = Canceled
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod if len(report.Errors) > 0 {
+[?2004l[?2004h> go.mod go.mod return report, fmt.Errorf("%w: %d task(s) failed", ErrTaskFailed, len(report.Errors))
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod if err := ctx.Err(); err != nil {
+[?2004l[?2004h> go.mod go.mod return report, err
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return report, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func taskNodeList(nodes map[string]*taskNode) []*taskNode {
+[?2004l[?2004h> go.mod list := make([]*taskNode, 0, len(nodes))
+[?2004l[?2004h> go.mod for _, n := range nodes {
+[?2004l[?2004h> go.mod go.mod list = append(list, n)
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod sort.Slice(list, func(i, j int) bool { return list[i].task.Name < list[j].task.Name })
+[?2004l[?2004h> go.mod return list
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func validate(tasks []Task) error {
+[?2004l[?2004h> go.mod seen := make(map[string]struct{}, len(tasks))
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod if t.Name == "" {
+[?2004l[?2004h> go.mod go.mod go.mod return fmt.Errorf("%w: empty task name", ErrInvalid)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod if _, ok := seen[t.Name]; ok {
+[?2004l[?2004h> go.mod go.mod go.mod return fmt.Errorf("%w: duplicate task %q", ErrInvalid, t.Name)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod seen[t.Name] = struct{}{}
+[?2004l[?2004h> go.mod go.mod if t.Run == nil {
+[?2004l[?2004h> go.mod go.mod go.mod return fmt.Errorf("%w: task %q has nil Run", ErrInvalid, t.Name)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod for _, dep := range t.Deps {
+[?2004l[?2004h> go.mod go.mod go.mod if _, ok := seen[dep]; !ok {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return fmt.Errorf("%w: task %q depends on unknown task %q", ErrInvalid, t.Name, dep)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod adj := make(map[string][]string, len(tasks))
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod for _, dep := range t.Deps {
+[?2004l[?2004h> go.mod go.mod go.mod adj[dep] = append(adj[dep], t.Name)
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod sort.Strings(adj[t.Name])
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod const (
+[?2004l[?2004h> go.mod go.mod unvisited = iota
+[?2004l[?2004h> go.mod go.mod visiting
+[?2004l[?2004h> go.mod go.mod visited
+[?2004l[?2004h> go.mod )
+[?2004l[?2004h> go.mod color := make(map[string]int, len(tasks))
+[?2004l[?2004h> go.mod var stack []string
+[?2004l[?2004h> go.mod var cycle []string
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod var dfs func(string) bool
+[?2004l[?2004h> go.mod dfs = func(n string) bool {
+[?2004l[?2004h> go.mod go.mod color[n] = visiting
+[?2004l[?2004h> go.mod go.mod stack = append(stack, n)
+[?2004l[?2004h> go.mod go.mod for _, m := range adj[n] {
+[?2004l[?2004h> go.mod go.mod go.mod switch color[m] {
+[?2004l[?2004h> go.mod go.mod go.mod case unvisited:
+[?2004l[?2004h> go.mod go.mod go.mod go.mod if dfs(m) {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod return true
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod case visiting:
+[?2004l[?2004h> go.mod go.mod go.mod go.mod idx := 0
+[?2004l[?2004h> go.mod go.mod go.mod go.mod for i, s := range stack {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod if s == m {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod go.mod idx = i
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod go.mod break
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod cycle = append(cycle, stack[idx:]...)
+[?2004l[?2004h> go.mod go.mod go.mod go.mod cycle = append(cycle, m)
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return true
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod stack = stack[:len(stack)-1]
+[?2004l[?2004h> go.mod go.mod color[n] = visited
+[?2004l[?2004h> go.mod go.mod return false
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> 
+[?2004l[?2004h> go.mod for _, t := range tasks {
+[?2004l[?2004h> go.mod go.mod if color[t.Name] == unvisited {
+[?2004l[?2004h> go.mod go.mod go.mod stack = stack[:0]
+[?2004l[?2004h> go.mod go.mod go.mod if dfs(t.Name) {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod msg := "dagrun: cycle: "
+[?2004l[?2004h> go.mod go.mod go.mod go.mod for i, n := range cycle {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod if i > 0 {
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod go.mod msg += " -> "
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod go.mod msg += n
+[?2004l[?2004h> go.mod go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod go.mod go.mod return fmt.Errorf("%w: %s", ErrCycle, msg)
+[?2004l[?2004h> go.mod go.mod go.mod }
+[?2004l[?2004h> go.mod go.mod }
+[?2004l[?2004h> go.mod }
+[?2004l[?2004h> go.mod return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@7168c4632dad:/app# gofmt -w dagrun.go && go build ./...
+[?2004lbash: gofmt: command not found
+[?2004hroot@7168c4632dad:/app# sed -n '1,120p' dagrun.go
+[?2004lpackage dagrun
+
+import (
+go.mod "context"
+go.mod "errors"
+go.mod "fmt"
+go.mod "sort"
+go.mod "sync"
+)
+
+type Status int
+
+const (
+go.mod Succeeded Status = iota + 1
+go.mod Failed
+go.mod Skipped
+go.mod Canceled
+)
+
+func (s Status) String() string {
+go.mod switch s {
+go.mod case Succeeded:
+go.mod go.mod return "succeeded"
+go.mod case Failed:
+go.mod go.mod return "failed"
+go.mod case Skipped:
+go.mod go.mod return "skipped"
+go.mod case Canceled:
+go.mod go.mod return "canceled"
+go.mod default:
+go.mod go.mod return "unknown"
+go.mod }
+}
+
+type Task struct {
+go.mod Name string
+go.mod Deps []string
+go.mod Run  func(ctx context.Context) error
+}
+
+type Options struct {
+go.mod Parallelism int
+go.mod FailFast    bool
+}
+
+type Report struct {
+go.mod Status map[string]Status
+go.mod Errors map[string]error
+go.mod Order  []string
+}
+
+var (
+go.mod ErrInvalid    = errors.New("dagrun: invalid task graph")
+go.mod ErrCycle      = errors.New("dagrun: cycle")
+go.mod ErrTaskFailed = errors.New("dagrun: task failed")
+)
+
+type taskNode struct {
+go.mod task      Task
+go.mod deps      []string
+go.mod dependents []string
+}
+
+func Execute(ctx context.Context, tasks []Task, opts Options) (*Report, error) {
+go.mod if err := validate(tasks); err != nil {
+go.mod go.mod return nil, err
+go.mod }
+
+go.mod nodes := make(map[string]*taskNode, len(tasks))
+go.mod for _, t := range tasks {
+go.mod go.mod nodes[t.Name] = &taskNode{task: t}
+go.mod }
+go.mod for _, t := range tasks {
+go.mod go.mod n := nodes[t.Name]
+go.mod go.mod seen := make(map[string]struct{}, len(t.Deps))
+go.mod go.mod for _, dep := range t.Deps {
+go.mod go.mod go.mod if _, ok := seen[dep]; ok {
+go.mod go.mod go.mod go.mod continue
+go.mod go.mod go.mod }
+go.mod go.mod go.mod seen[dep] = struct{}{}
+go.mod go.mod go.mod n.deps = append(n.deps, dep)
+go.mod go.mod go.mod nodes[dep].dependents = append(nodes[dep].dependents, t.Name)
+go.mod go.mod }
+go.mod }
+
+go.mod for _, n := range nodes {
+go.mod go.mod sort.Strings(n.dependents)
+go.mod }
+
+go.mod report := &Report{
+go.mod go.mod Status: make(map[string]Status, len(tasks)),
+go.mod go.mod Errors: make(map[string]error),
+go.mod go.mod Order:  make([]string, 0, len(tasks)),
+go.mod }
+
+go.mod if len(tasks) == 0 {
+go.mod go.mod return report, nil
+go.mod }
+
+go.mod runCtx, cancel := context.WithCancel(ctx)
+go.mod defer cancel()
+
+go.mod const (
+go.mod go.mod statePending = iota
+go.mod go.mod stateRunning
+go.mod go.mod stateSucceeded
+go.mod go.mod stateFailed
+go.mod go.mod stateSkipped
+go.mod go.mod stateCanceled
+go.mod )
+
+go.mod state := make(map[string]int, len(tasks))
+go.mod for _, t := range tasks {
+go.mod go.mod state[t.Name] = statePending
+go.mod }
+
+go.mod doneCh := make(chan taskResult, len(tasks))
+go.mod running := 0
+go.mod started := 0
+go.mod stopped := ctx.Err() != nil
+[?2004hroot@7168c4632dad:/app# command -v go; type go; ls /usr/local/go/bin 2>/dev/null || true
+[?2004lbash: type: go: not found
+go  gofmt
+[?2004hroot@7168c4632dad:/app# cat > dagrun.go <<'EOF'
+[?2004l[?2004h> package dagrun
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004ls []Task) [?2004h> "context"
+[?2004l[?2004h> "errors"
+[?2004l[?2004h> "fmt"
+[?2004l[?2004h> "sort"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type Status int
+[?2004l[?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h> Succeeded Status = iota + 1
+[?2004l[?2004h> Failed
+[?2004l[?2004h> Skipped
+[?2004l
+			retur[?2004h> Canceled
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l([?2004h> func (s Status) String() string {
+[?2004l[?2004h> switch s {
+[?2004l[?2004h> case Succeeded:
+[?2004l= seen[t.Nam[?2004h> 
+dagrun.go  go.mod     
+> return "succeeded"
+[?2004l[?2004h> case Failed:
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> return "failed"
+[?2004l[?2004h> case Skipped:
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> return "skipped"
+[?2004l[?2004h> case Canceled:
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> return "canceled"
+[?2004l ni[?2004h> default:
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> return "unknown"
+[?2004l[?2004h> }
+[?2004l ta[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type Task struct {
+[?2004l[?2004h> Name string
+[?2004l[?2004h> Deps []string
+[?2004l[?2004h> Run  func(ctx context.Context) error
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type Options struct {
+[?2004l o[?2004h> Parallelism int
+[?2004l[?2004h> FailFast    bool
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type Report struct {
+[?2004l[?2004h> Status map[string]Status
+[?2004l[?2004h> Errors map[string]error
+[?2004l[?2004h> Order  []string
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> var (
+[?2004l[?2004h> ErrInvalid    = errors.New("dagrun: invalid task graph")
+[?2004l[?2004h> ErrCycle      = errors.New("dagrun: cycle")
+[?2004l[?2004h> ErrTaskFailed = errors.New("dagrun: task failed")
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> func Execute(ctx context.Context, tasks []Task, opts Options) (*Report, error) {
+[?2004l[?2004h> if err := validate(tasks); err != nil {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> return nil, err
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004lgs(a[?2004h> report := &Report{
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> Status: make(map[string]Status, len(tasks)),
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> Errors: make(map[string]error),
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> Order:  make([]string, 0, len(tasks)),
+[?2004l[?2004h> }
+[?2004l]s[?2004h> 
+[?2004l[?2004h> if len(tasks) == 0 {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> return report, nil
+[?2004l[?2004h> }
+[?2004lcol[?2004h> 
+[?2004l[?2004h> deps := make(map[string][]string, len(tasks))
+[?2004l[?2004h> dependents := make(map[string][]string, len(tasks))
+[?2004l[?2004h> for _, t := range tasks {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> seen := make(map[string]struct{}, len(t.Deps))
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> for _, d := range t.Deps {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if _, ok := seen[d]; ok {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> continue
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> seen[d] = struct{}{}
+[?2004lpen[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> deps[t.Name] = append(deps[t.Name], d)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> dependents[d] = append(dependents[d], t.Name)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004lnext[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> pending = iota
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> running
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> succeeded
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> failed
+[?2004lr[?2004h> 
+dagrun.go  go.mod     
+> skipped
+[?2004lturn cycl[?2004h> 
+dagrun.go  go.mod     
+> canceled
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> state := make(map[string]int, len(tasks))
+[?2004l[?2004h> for _, t := range tasks {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> state[t.Name] = pending
+[?2004ls[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type result struct {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> name string
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> err  error
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> runCtx, cancel := context.WithCancel(ctx)
+[?2004l[?2004h> defer cancel()
+[?2004l[?2004h> 
+[?2004l[?2004h> results := make(chan result, len(tasks))
+[?2004l[?2004h> nodeByTask := make(map[string]*Task, len(tasks))
+[?2004l[?2004h> for i := range tasks {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> nodeByTask[tasks[i].Name] = &tasks[i]
+[?2004l[?2004h> }
+[?2004l}
+	[?2004h> 
+[?2004l[?2004h> runningCount := 0
+[?2004l[?2004h> stopStarting := ctx.Err() != nil
+[?2004l[?2004h> 
+[?2004l[?2004h> startTask := func(name string) {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> state[name] = running
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> report.Order = append(report.Order, name)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> runningCount++
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> t := nodeByTask[name]
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> go func() {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> defer func() {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if r := recover(); r != nil {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> results <- result{name: name, err: fmt.Errorf("dagrun: task %q panicked: %v", name, r)}
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }()
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> err := t.Run(runCtx)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> results <- result{name: name, err: err}
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }()
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> readyTasks := func() []string {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> var ready []string
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> for _, t := range tasks {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if state[t.Name] != pending {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> continue
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> all := true
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> for _, d := range deps[t.Name] {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if state[d] != succeeded {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> all = false
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> break
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if all {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> ready = append(ready, t.Name)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> sort.Strings(ready)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> return ready
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> for {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> if !stopStarting && ctx.Err() != nil {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> stopStarting = true
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> for !stopStarting {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if opts.Parallelism > 0 && runningCount >= opts.Parallelism {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> break
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> ready := readyTasks()
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if len(ready) == 0 {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> break
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if ctx.Err() != nil {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> stopStarting = true
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> break
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> startTask(ready[0])
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> if runningCount == 0 {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> break
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> r := <-results
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> runningCount--
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> if r.err != nil {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> state[r.name] = failed
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> report.Errors[r.name] = r.err
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if opts.FailFast {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> stopStarting = true
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> cancel()
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> } else {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> state[r.name] = succeeded
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> changed := true
+[?2004l[?2004h> for changed {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> changed = false
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> for _, t := range tasks {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if state[t.Name] != pending {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> continue
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> for _, d := range deps[t.Name] {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if state[d] == failed || state[d] == skipped {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> state[t.Name] = skipped
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> changed = true
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> break
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> for _, t := range tasks {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> switch state[t.Name] {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> case succeeded:
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> report.Status[t.Name] = Succeeded
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> case failed:
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> report.Status[t.Name] = Failed
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> case skipped:
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> report.Status[t.Name] = Skipped
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> default:
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> report.Status[t.Name] = Canceled
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> if len(report.Errors) > 0 {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> return report, fmt.Errorf("%w: %d task(s) failed", ErrTaskFailed, len(report.Errors))
+[?2004l[?2004h> }
+[?2004l[?2004h> if err := ctx.Err(); err != nil {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> return report, err
+[?2004l[?2004h> }
+[?2004l[?2004h> return report, nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func validate(tasks []Task) error {
+[?2004l[?2004h> seen := make(map[string]struct{}, len(tasks))
+[?2004l[?2004h> for _, t := range tasks {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> if t.Name == "" {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> return fmt.Errorf("%w: empty task name", ErrInvalid)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> if _, ok := seen[t.Name]; ok {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> return fmt.Errorf("%w: duplicate task %q", ErrInvalid, t.Name)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> seen[t.Name] = struct{}{}
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> if t.Run == nil {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> return fmt.Errorf("%w: task %q has nil Run", ErrInvalid, t.Name)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> for _, t := range tasks {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> for _, d := range t.Deps {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if _, ok := seen[d]; !ok {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> return fmt.Errorf("%w: task %q depends on unknown task %q", ErrInvalid, t.Name, d)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> adj := make(map[string][]string, len(tasks))
+[?2004l[?2004h> for _, t := range tasks {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> seenDeps := make(map[string]struct{}, len(t.Deps))
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> for _, d := range t.Deps {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if _, ok := seenDeps[d]; ok {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> continue
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> seenDeps[d] = struct{}{}
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> adj[d] = append(adj[d], t.Name)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> for name := range adj {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> sort.Strings(adj[name])
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> const (
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> white = iota
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> gray
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> black
+[?2004l[?2004h> )
+[?2004l[?2004h> color := make(map[string]int, len(tasks))
+[?2004l[?2004h> var stack []string
+[?2004l[?2004h> 
+[?2004l[?2004h> var dfs func(string) []string
+[?2004l[?2004h> dfs = func(name string) []string {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> color[name] = gray
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> stack = append(stack, name)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> for _, next := range adj[name] {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if color[next] == gray {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> idx := 0
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> for i, s := range stack {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if s == next {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> idx = i
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> break
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> cycle := make([]string, 0, len(stack)-idx+1)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> cycle = append(cycle, stack[idx:]...)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> cycle = append(cycle, next)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> return cycle
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if color[next] == white {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if cycle := dfs(next); cycle != nil {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> return cycle
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> stack = stack[:len(stack)-1]
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> color[name] = black
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> for _, t := range tasks {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> if color[t.Name] == white {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> stack = stack[:0]
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if cycle := dfs(t.Name); cycle != nil {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> msg := "dagrun: cycle: "
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> for i, n := range cycle {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> if i > 0 {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> msg += " -> "
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> msg += n
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> return fmt.Errorf("%w: %s", ErrCycle, msg)
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> return nil
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@7168c4632dad:/app# /usr/local/go/bin/gofmt -w dagrun.go && /usr/local/go/bin/go build ./...
+[?2004l[?2004hroot@7168c4632dad:/app# sed -n '1,80p' dagrun.go
+[?2004lpackage dagrun
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+)
+
+type Status int
+
+const (
+	Succeeded Status = iota + 1
+	Failed
+	Skipped
+	Canceled
+)
+
+func (s Status) String() string {
+	switch s {
+	case Succeeded:
+		return "succeeded"
+	case Failed:
+		return "failed"
+	case Skipped:
+		return "skipped"
+	case Canceled:
+		return "canceled"
+	default:
+		return "unknown"
+	}
+}
+
+type Task struct {
+	Name string
+	Deps []string
+	Run  func(ctx context.Context) error
+}
+
+type Options struct {
+	Parallelism int
+	FailFast    bool
+}
+
+type Report struct {
+	Status map[string]Status
+	Errors map[string]error
+	Order  []string
+}
+
+var (
+	ErrInvalid    = errors.New("dagrun: invalid task graph")
+	ErrCycle      = errors.New("dagrun: cycle")
+	ErrTaskFailed = errors.New("dagrun: task failed")
+)
+
+func Execute(ctx context.Context, tasks []Task, opts Options) (*Report, error) {
+	if err := validate(tasks); err != nil {
+		return nil, err
+	}
+
+	report := &Report{
+		Status: make(map[string]Status, len(tasks)),
+		Errors: make(map[string]error),
+		Order:  make([]string, 0, len(tasks)),
+	}
+
+	if len(tasks) == 0 {
+		return report, nil
+	}
+
+	deps := make(map[string][]string, len(tasks))
+	dependents := make(map[string][]string, len(tasks))
+	for _, t := range tasks {
+		seen := make(map[string]struct{}, len(t.Deps))
+		for _, d := range t.Deps {
+			if _, ok := seen[d]; ok {
+				continue
+			}
+			seen[d] = struct{}{}
+[?2004hroot@7168c4632dad:/app# sed -n '80,200p' dagrun.go
+[?2004l			seen[d] = struct{}{}
+			deps[t.Name] = append(deps[t.Name], d)
+			dependents[d] = append(dependents[d], t.Name)
+		}
+	}
+
+	const (
+		pending = iota
+		running
+		succeeded
+		failed
+		skipped
+		canceled
+	)
+
+	state := make(map[string]int, len(tasks))
+	for _, t := range tasks {
+		state[t.Name] = pending
+	}
+
+	type result struct {
+		name string
+		err  error
+	}
+
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	results := make(chan result, len(tasks))
+	nodeByTask := make(map[string]*Task, len(tasks))
+	for i := range tasks {
+		nodeByTask[tasks[i].Name] = &tasks[i]
+	}
+
+	runningCount := 0
+	stopStarting := ctx.Err() != nil
+
+	startTask := func(name string) {
+		state[name] = running
+		report.Order = append(report.Order, name)
+		runningCount++
+		t := nodeByTask[name]
+		go func() {
+			defer func() {
+				if r := recover(); r != nil {
+					results <- result{name: name, err: fmt.Errorf("dagrun: task %q panicked: %v", name, r)}
+				}
+			}()
+			err := t.Run(runCtx)
+			results <- result{name: name, err: err}
+		}()
+	}
+
+	readyTasks := func() []string {
+		var ready []string
+		for _, t := range tasks {
+			if state[t.Name] != pending {
+				continue
+			}
+			all := true
+			for _, d := range deps[t.Name] {
+				if state[d] != succeeded {
+					all = false
+					break
+				}
+			}
+			if all {
+				ready = append(ready, t.Name)
+			}
+		}
+		sort.Strings(ready)
+		return ready
+	}
+
+	for {
+		if !stopStarting && ctx.Err() != nil {
+			stopStarting = true
+		}
+
+		for !stopStarting {
+			if opts.Parallelism > 0 && runningCount >= opts.Parallelism {
+				break
+			}
+			ready := readyTasks()
+			if len(ready) == 0 {
+				break
+			}
+			if ctx.Err() != nil {
+				stopStarting = true
+				break
+			}
+			startTask(ready[0])
+		}
+
+		if runningCount == 0 {
+			break
+		}
+
+		r := <-results
+		runningCount--
+		if r.err != nil {
+			state[r.name] = failed
+			report.Errors[r.name] = r.err
+			if opts.FailFast {
+				stopStarting = true
+				cancel()
+			}
+		} else {
+			state[r.name] = succeeded
+		}
+	}
+
+	changed := true
+	for changed {
+		changed = false
+		for _, t := range tasks {
+			if state[t.Name] != pending {
+				continue
+			}
+			for _, d := range deps[t.Name] {
+				if state[d] == failed || state[d] == skipped {
+[?2004hroot@7168c4632dad:/app# grep -n "cycle:\|ctx.Err" dagrun.go
+[?2004l115:	stopStarting := ctx.Err() != nil
+155:		if !stopStarting && ctx.Err() != nil {
+167:			if ctx.Err() != nil {
+225:	if err := ctx.Err(); err != nil {
+309:				msg := "dagrun: cycle: "
+[?2004hroot@7168c4632dad:/app# sed -n '210,235p' dagrun.go
+[?2004l		switch state[t.Name] {
+		case succeeded:
+			report.Status[t.Name] = Succeeded
+		case failed:
+			report.Status[t.Name] = Failed
+		case skipped:
+			report.Status[t.Name] = Skipped
+		default:
+			report.Status[t.Name] = Canceled
+		}
+	}
+
+	if len(report.Errors) > 0 {
+		return report, fmt.Errorf("%w: %d task(s) failed", ErrTaskFailed, len(report.Errors))
+	}
+	if err := ctx.Err(); err != nil {
+		return report, err
+	}
+	return report, nil
+}
+
+func validate(tasks []Task) error {
+	seen := make(map[string]struct{}, len(tasks))
+	for _, t := range tasks {
+		if t.Name == "" {
+			return fmt.Errorf("%w: empty task name", ErrInvalid)
+[?2004hroot@7168c4632dad:/app# sed -n '300,322p' dagrun.go
+[?2004l		stack = stack[:len(stack)-1]
+		color[name] = black
+		return nil
+	}
+
+	for _, t := range tasks {
+		if color[t.Name] == white {
+			stack = stack[:0]
+			if cycle := dfs(t.Name); cycle != nil {
+				msg := "dagrun: cycle: "
+				for i, n := range cycle {
+					if i > 0 {
+						msg += " -> "
+					}
+					msg += n
+				}
+				return fmt.Errorf("%w: %s", ErrCycle, msg)
+			}
+		}
+	}
+	return nil
+}
+[?2004hroot@7168c4632dad:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p = Path('dagrun.go')
+[?2004l[?2004h> s = p.read_text()
+[?2004l[?2004h> old = '''\tfor _, t := range tasks {
+[?2004l[?2004h> \t\tswitch state[t.Name] {
+[?2004l[?2004h> \t\tcase succeeded:
+[?2004l[?2004h> \t\t\treport.Status[t.Name] = Succeeded
+[?2004l[?2004h> \t\tcase failed:
+[?2004l[?2004h> \t\t\treport.Status[t.Name] = Failed
+[?2004l[?2004h> \t\tcase skipped:
+[?2004l[?2004h> \t\t\treport.Status[t.Name] = Skipped
+[?2004l[?2004h> \t\tdefault:
+[?2004l[?2004h> \t\t\treport.Status[t.Name] = Canceled
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t}
+[?2004l[?2004h> 
+[?2004l[?2004h> \tif len(report.Errors) > 0 {
+[?2004l[?2004h> \t\treturn report, fmt.Errorf("%w: %d task(s) failed", ErrTaskFailed, len(report.Errors))
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tif err := ctx.Err(); err != nil {
+[?2004l[?2004h> \t\treturn report, err
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \treturn report, nil
+[?2004l[?2004h> '''
+[?2004l[?2004h> new = '''\tanyCanceled := false
+[?2004l[?2004h> \tfor _, t := range tasks {
+[?2004l[?2004h> \t\tswitch state[t.Name] {
+[?2004l[?2004h> \t\tcase succeeded:
+[?2004l[?2004h> \t\t\treport.Status[t.Name] = Succeeded
+[?2004l[?2004h> \t\tcase failed:
+[?2004l[?2004h> \t\t\treport.Status[t.Name] = Failed
+[?2004l[?2004h> \t\tcase skipped:
+[?2004l[?2004h> \t\t\treport.Status[t.Name] = Skipped
+[?2004l[?2004h> \t\tdefault:
+[?2004l[?2004h> \t\t\treport.Status[t.Name] = Canceled
+[?2004l[?2004h> \t\t\tanyCanceled = true
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t}
+[?2004l[?2004h> 
+[?2004l[?2004h> \tif len(report.Errors) > 0 {
+[?2004l[?2004h> \t\treturn report, fmt.Errorf("%w: %d task(s) failed", ErrTaskFailed, len(report.Errors))
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \tif anyCanceled {
+[?2004l[?2004h> \t\tif err := ctx.Err(); err != nil {
+[?2004l[?2004h> \t\t\treturn report, err
+[?2004l[?2004h> \t\t}
+[?2004l[?2004h> \t}
+[?2004l[?2004h> \treturn report, nil
+[?2004l[?2004h> '''
+[?2004l[?2004h> if old not in s:
+[?2004l[?2004h>     raise SystemExit('old status/return block not found')
+[?2004l[?2004h> s = s.replace(old, new)
+[?2004l[?2004h> old2 = '''\t\t\tif cycle := dfs(t.Name); cycle != nil {
+[?2004l[?2004h> \t\t\t\tmsg := "dagrun: cycle: "
+[?2004l[?2004h> \t\t\t\tfor i, n := range cycle {
+[?2004l[?2004h> \t\t\t\t\tif i > 0 {
+[?2004l[?2004h> \t\t\t\t\t\tmsg += " -> "
+[?2004l[?2004h> \t\t\t\t\t}
+[?2004l[?2004h> \t\t\t\t\tmsg += n
+[?2004l[?2004h> \t\t\t\t}
+[?2004l[?2004h> \t\t\t\treturn fmt.Errorf("%w: %s", ErrCycle, msg)
+[?2004l[?2004h> \t\t\t}
+[?2004l[?2004h> '''
+[?2004l[?2004h> new2 = '''\t\t\tif cycle := dfs(t.Name); cycle != nil {
+[?2004l[?2004h> \t\t\t\tmsg := ""
+[?2004l[?2004h> \t\t\t\tfor i, n := range cycle {
+[?2004l[?2004h> \t\t\t\t\tif i > 0 {
+[?2004l[?2004h> \t\t\t\t\t\tmsg += " -> "
+[?2004l[?2004h> \t\t\t\t\t}
+[?2004l[?2004h> \t\t\t\t\tmsg += n
+[?2004l[?2004h> \t\t\t\t}
+[?2004l[?2004h> \t\t\t\treturn fmt.Errorf("%w: %s", ErrCycle, msg)
+[?2004l[?2004h> \t\t\t}
+[?2004l[?2004h> '''
+[?2004l[?2004h> if old2 not in s:
+[?2004l[?2004h>     raise SystemExit('old cycle block not found')
+[?2004l[?2004h> s = s.replace(old2, new2)
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> print('patched')
+[?2004l[?2004h> PY
+[?2004lpatched
+[?2004hroot@7168c4632dad:/app# /usr/local/go/bin/gofmt -w dagrun.go && /usr/local/go/bin/go build ./...
+[?2004l[?2004hroot@7168c4632dad:/app# cat > dagrun_smoke_test.go <<'EOF'
+[?2004l[?2004h> package dagrun
+[?2004l[?2004h> 
+[?2004lrs["a"] == nil {[?2004h> import (
+[?2004l[?2004h> "context"
+[?2004l[?2004h> "errors"
+[?2004l", r.Erro[?2004h> "fmt"
+[?2004l[?2004h> "reflect"
+[?2004l[?2004h> "sort"
+[?2004l[?2004h> "sync"
+[?2004l[?2004h> "testing"
+[?2004l[?2004h> "time"
+[?2004l[?2004h> )
+[?2004lransitive(t *testing[?2004h> 
+[?2004l[?2004h> func TestEmpty(t *testing.T) {
+[?2004l[?2004h> r, err := Execute(context.Background(), nil, Options{})
+[?2004l[?2004h> if err != nil || r == nil || len(r.Status) != 0 || len(r.Errors) != 0 || len(r.Order) != 0 {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> t.Fatalf("bad empty: %#v %v", r, err)
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestValidationOrder(t *testing.T) {
+[?2004l[?2004h> _, err := Execute(context.Background(), []Task{{Name: ""}}, Options{})
+[?2004l[?2004h> if !errors.Is(err, ErrInvalid) || err.Error() != "dagrun: invalid task graph: empty task name" {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> t.Fatalf("empty: %v", err)
+[?2004l[?2004h> }
+[?2004l[?2004h> _, err = Execute(context.Background(), []Task{{Name: "a", Run: func(context.Context) error { return nil }}, {Name: "a", Run: func(context.Context) error { retuurn nil }}}, Options{})
+[?2004l[?2004h> if !errors.Is(err, ErrInvalid) || err.Error() != `dagrun: invalid task graph: duplicate task "a"` {
+[?2004ltalf("errors: %v", r.Errors) }
+}
+
+func TestContextCancel(t *testing.T) {
+	ctx, cancel := context.WithC[?2004h> 
+dagrun.go  go.mod     
+> t.Fatalf("dup: %v", err)
+[?2004l)[?2004h> }
+[?2004l
+	g[?2004h> _, err = Execute(context.Background(), []Task{{Name: "a"}}, Options{})
+[?2004l[?2004h> if !errors.Is(err, ErrInvalid) || err.Error() != `dagrun: invalid task graph: task "a" has nil Run` {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> t.Fatalf("nil: %v", err)
+[?2004l[?2004h> }
+[?2004l[?2004h> _, err = Execute(context.Background(), []Task{{Name: "a", Deps: []string{"b"}, Run: func(context.Context) error { return nil }}}, Options{})
+[?2004l[?2004h> if !errors.Is(err, ErrInvalid) || err.Error() != `dagrun: invalid task graph: task "a" depends on unknown task "b"` {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> t.Fatalf("unknown: %v", err)
+[?2004l[?2004h> }
+[?2004l[?2004h> _, err = Execute(context.Background(), []Task{{Name: "a", Deps: []string{"a"}, Run: func(context.Context) error { return nil }}}, Options{})
+[?2004l[?2004h> if !errors.Is(err, ErrCycle) || err.Error() != "dagrun: cycle: a -> a" {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> t.Fatalf("self-cycle: %v", err)
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestParallelismAndOrder(t *testing.T) {
+[?2004l[?2004h> gates := map[string]chan struct{}{
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> "a": make(chan struct{}), "b": make(chan struct{}), "c": make(chan struct{}), "d": make(chan struct{}), "e": make(chan struct{}), "f": make(chan struct{}),
+[?2004l[?2004h> }
+[?2004l[?2004h> tasks := []Task{
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "a", Deps: []string{"c"}, Run: func(ctx context.Context) error { <-gates["a"]; return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "b", Run: func(ctx context.Context) error { <-gates["b"]; return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "c", Run: func(ctx context.Context) error { <-gates["c"]; return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "d", Deps: []string{"a", "b"}, Run: func(ctx context.Context) error { <-gates["d"]; return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "e", Deps: []string{"d"}, Run: func(ctx context.Context) error { <-gates["e"]; return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "f", Run: func(ctx context.Context) error { <-gates["f"]; return nil }},
+[?2004l[?2004h> }
+[?2004l[?2004h> done := make(chan *Report)
+[?2004l[?2004h> go func() {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> r, err := Execute(context.Background(), tasks, Options{Parallelism: 1})
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> if err != nil { t.Errorf("err: %v", err) }
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> done <- r
+[?2004l[?2004h> }()
+[?2004l[?2004h> 
+[?2004l[?2004h> close(gates["b"])
+[?2004l[?2004h> time.Sleep(10 * time.Millisecond)
+[?2004l[?2004h> close(gates["c"])
+[?2004l[?2004h> time.Sleep(10 * time.Millisecond)
+[?2004l[?2004h> close(gates["a"])
+[?2004l->[?2004h> time.Sleep(10 * time.Millisecond)
+[?2004l[?2004h> close(gates["d"])
+[?2004l[?2004h> time.Sleep(10 * time.Millisecond)
+[?2004l[?2004h> close(gates["e"])
+[?2004l[?2004h> time.Sleep(10 * time.Millisecond)
+[?2004l[?2004h> close(gates["f"])
+[?2004l[?2004h> 
+[?2004l[?2004h> r := <-done
+[?2004l[?2004h> wantOrder := []string{"b", "c", "a", "d", "e", "f"}
+[?2004l[?2004h> if !reflect.DeepEqual(r.Order, wantOrder) {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> t.Fatalf("order=%v want=%v", r.Order, wantOrder)
+[?2004l[?2004h> }
+[?2004l[?2004h> if len(r.Errors) != 0 { t.Fatalf("errors: %v", r.Errors) }
+[?2004l[?2004h> for n, s := range r.Status { if s != Succeeded { t.Fatalf("status %s=%v", n, s) } }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestFailFast(t *testing.T) {
+[?2004l[?2004h> aGate := make(chan struct{})
+[?2004l[?2004h> var aStarted, bStarted bool
+[?2004l[?2004h> var mu sync.Mutex
+[?2004l[?2004h> tasks := []Task{
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "a", Run: func(ctx context.Context) error {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> mu.Lock(); aStarted = true; mu.Unlock()
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> <-aGate
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> return errors.New("boom")
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "b", Run: func(ctx context.Context) error {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> mu.Lock(); bStarted = true; mu.Unlock()
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> 
+dagrun.go  go.mod     
+> return nil
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "c", Run: func(ctx context.Context) error { return nil }},
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> r, err := Execute(context.Background(), tasks, Options{Parallelism: 1, FailFast: true})
+[?2004l[?2004h> if !errors.Is(err, ErrTaskFailed) { t.Fatalf("err: %v", err) }
+[?2004l[?2004h> if !aStarted || bStarted { t.Fatalf("started a=%v b=%v", aStarted, bStarted) }
+[?2004l[?2004h> if r.Status["a"] != Failed || r.Status["b"] != Canceled || r.Status["c"] != Canceled { t.Fatalf("status: %v", r.Status) }
+[?2004l[?2004h> if len(r.Errors) != 1 || r.Errors["a"] == nil { t.Fatalf("errors: %v", r.Errors) }
+[?2004l[?2004h> _ = aGate
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestSkipsTransitive(t *testing.T) {
+[?2004l[?2004h> tasks := []Task{
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "a", Run: func(context.Context) error { return errors.New("x") }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "b", Deps: []string{"a"}, Run: func(context.Context) error { return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "c", Deps: []string{"b"}, Run: func(context.Context) error { return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "d", Run: func(context.Context) error { return nil }},
+[?2004l[?2004h> }
+[?2004l[?2004h> r, err := Execute(context.Background(), tasks, Options{Parallelism: 2})
+[?2004l[?2004h> if !errors.Is(err, ErrTaskFailed) { t.Fatalf("err: %v", err) }
+[?2004l[?2004h> if r.Status["a"] != Failed || r.Status["b"] != Skipped || r.Status["c"] != Skipped || r.Status["d"] != Succeeded { t.Fatalf("status: %v", r.Status) }
+[?2004l[?2004h> if len(r.Errors) != 1 { t.Fatalf("errors: %v", r.Errors) }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestContextCancel(t *testing.T) {
+[?2004l[?2004h> ctx, cancel := context.WithCancel(context.Background())
+[?2004l[?2004h> gate := make(chan struct{})
+[?2004l[?2004h> tasks := []Task{
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "a", Run: func(ctx context.Context) error { <-gate; return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "b", Run: func(ctx context.Context) error { return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "c", Deps: []string{"a"}, Run: func(context.Context) error { return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "d", Deps: []string{"a"}, Run: func(context.Context) error { return nil }},
+[?2004l[?2004h> }
+[?2004l[?2004h> done := make(chan struct{})
+[?2004l[?2004h> var r *Report
+[?2004l[?2004h> var err error
+[?2004l[?2004h> go func() { r, err = Execute(ctx, tasks, Options{Parallelism: 1}); close(done) }()
+[?2004l[?2004h> time.Sleep(20 * time.Millisecond)
+[?2004l[?2004h> cancel()
+[?2004l[?2004h> close(gate)
+[?2004l[?2004h> <-done
+[?2004l[?2004h> if err == nil { t.Fatalf("expected ctx err") }
+[?2004l[?2004h> var names []string
+[?2004l[?2004h> for n, s := range r.Status { if s == Canceled { names = append(names, n) } }
+[?2004l[?2004h> sort.Strings(names)
+[?2004l[?2004h> if !reflect.DeepEqual(names, []string{"b", "c", "d"}) || r.Status["a"] != Succeeded { t.Fatalf("status: %v", r.Status) }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestPanicRecovery(t *testing.T) {
+[?2004l[?2004h> tasks := []Task{{Name: "x", Run: func(context.Context) error { panic("oops") }}}
+[?2004l[?2004h> r, err := Execute(context.Background(), tasks, Options{})
+[?2004l[?2004h> if !errors.Is(err, ErrTaskFailed) { t.Fatalf("err: %v", err) }
+[?2004l[?2004h> if r.Status["x"] != Failed { t.Fatalf("status: %v", r.Status) }
+[?2004l[?2004h> if got := r.Errors["x"].Error(); got != `dagrun: task "x" panicked: oops` { t.Fatalf("err text %q", got) }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestStatusString(t *testing.T) {
+[?2004l[?2004h> if Succeeded.String() != "succeeded" || Failed.String() != "failed" || Skipped.String() != "skipped" || Canceled.String() != "canceled" || Status(99).String()  != "unknown" {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> t.Fatalf("bad string")
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func TestCycleMessage(t *testing.T) {
+[?2004l[?2004h> tasks := []Task{
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "a", Deps: []string{"b"}, Run: func(context.Context) error { return nil }},
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> {Name: "b", Deps: []string{"a"}, Run: func(context.Context) error { return nil }},
+[?2004l[?2004h> }
+[?2004l[?2004h> _, err := Execute(context.Background(), tasks, Options{})
+[?2004l[?2004h> if !errors.Is(err, ErrCycle) || (err.Error() != "dagrun: cycle: a -> b -> a" && err.Error() != "dagrun: cycle: b -> a -> b") {
+[?2004l[?2004h> 
+dagrun.go  go.mod     
+> t.Fatalf("cycle err: %v", err)
+[?2004l[?2004h> }
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> var _ = fmt.Sprintf
+[?2004l[?2004h> var _ = sort.Strings
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@7168c4632dad:/app# /usr/local/go/bin/go test -race ./...
+[?2004l^C[?2004hroot@7168c4632dad:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p = Path('dagrun_smoke_test.go')
+[?2004l[?2004h> s = p.read_text()
+[?2004l[?2004h> old = '''func TestFailFast(t *testing.T) {
+[?2004l[?2004h> aGate := make(chan struct{})
+[?2004l[?2004h> var aStarted, bStarted bool
+[?2004l[?2004h> var mu sync.Mutex
+[?2004l[?2004h> tasks := []Task{
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> {Name: "a", Run: func(ctx context.Context) error {
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> mu.Lock(); aStarted = true; mu.Unlock()
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> <-aGate
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> return errors.New("boom")
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> }},
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> {Name: "b", Run: func(ctx context.Context) error {
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> mu.Lock(); bStarted = true; mu.Unlock()
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> return nil
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> }},
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> {Name: "c", Run: func(ctx context.Context) error { return nil }},
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> r, err := Execute(context.Background(), tasks, Options{Parallelism: 1, FailFast: true})
+[?2004l[?2004h> if !errors.Is(err, ErrTaskFailed) { t.Fatalf("err: %v", err) }
+[?2004l[?2004h> if !aStarted || bStarted { t.Fatalf("started a=%v b=%v", aStarted, bStarted) }
+[?2004l[?2004h> if r.Status["a"] != Failed || r.Status["b"] != Canceled || r.Status["c"] != Canceled { t.Fatalf("status: %v", r.Status) }
+[?2004l[?2004h> if len(r.Errors) != 1 || r.Errors["a"] == nil { t.Fatalf("errors: %v", r.Errors) }
+[?2004l[?2004h> _ = aGate
+[?2004l[?2004h> }
+[?2004l[?2004h> '''
+[?2004l[?2004h> new = '''func TestFailFast(t *testing.T) {
+[?2004l[?2004h> aGate := make(chan struct{})
+[?2004l[?2004h> var aStarted, bStarted bool
+[?2004l[?2004h> var mu sync.Mutex
+[?2004l[?2004h> tasks := []Task{
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> {Name: "a", Run: func(ctx context.Context) error {
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> mu.Lock(); aStarted = true; mu.Unlock()
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> <-aGate
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> return errors.New("boom")
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> }},
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> {Name: "b", Run: func(ctx context.Context) error {
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> mu.Lock(); bStarted = true; mu.Unlock()
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> return nil
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> }},
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> {Name: "c", Run: func(ctx context.Context) error { return nil }},
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type out struct { r *Report; err error }
+[?2004l[?2004h> ch := make(chan out, 1)
+[?2004l[?2004h> go func() { r, err := Execute(context.Background(), tasks, Options{Parallelism: 1, FailFast: true}); ch <- out{r, err} }()
+[?2004l[?2004h> defer close(aGate)
+[?2004l[?2004h> for {
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> mu.Lock(); started := aStarted; mu.Unlock()
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> if started { break }
+[?2004l[?2004h> 
+dagrun.go             dagrun_smoke_test.go  go.mod                
+> time.Sleep(time.Millisecond)
+[?2004l[?2004h> }
+[?2004l[?2004h> close(aGate)
+[?2004l[?2004h> o := <-ch
+[?2004l[?2004h> if !errors.Is(o.err, ErrTaskFailed) { t.Fatalf("err: %v", o.err) }
+[?2004l[?2004h> if !aStarted || bStarted { t.Fatalf("started a=%v b=%v", aStarted, bStarted) }
+[?2004l[?2004h> r := o.r
+[?2004l[?2004h> if r.Status["a"] != Failed || r.Status["b"] != Canceled || r.Status["c"] != Canceled { t.Fatalf("status: %v", r.Status) }
+[?2004l[?2004h> if len(r.Errors) != 1 || r.Errors["a"] == nil { t.Fatalf("errors: %v", r.Errors) }
+[?2004l[?2004h> }
+[?2004l[?2004h> '''
+[?2004l[?2004h> if old not in s:
+[?2004l[?2004h>     raise SystemExit('TestFailFast block not found')
+[?2004l[?2004h> s = s.replace(old, new)
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> print('patched test')
+[?2004l[?2004h> PY
+[?2004lpatched test
+[?2004hroot@7168c4632dad:/app# /usr/local/go/bin/go test -race -timeout 20s ./...
+[?2004l--- FAIL: TestFailFast (0.00s)
+panic: close of closed channel [recovered, repanicked]
+
+goroutine 11 [running]:
+testing.tRunner.func1.2({0x7df6f8, 0x64cf70})
+	/usr/local/go/src/testing/testing.go:2125 +0x419
+testing.tRunner.func1()
+	/usr/local/go/src/testing/testing.go:2128 +0x65f
+panic({0x7df6f8?, 0x64cf70?})
+	/usr/local/go/src/runtime/panic.go:859 +0x125
+dagrun.TestFailFast(0xc000108008)
+	/app/dagrun_smoke_test.go:117 +0xac5
+testing.tRunner(0xc000108008, 0x7ff718)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2260 +0xb13
+FAIL	dagrun	0.063s
+FAIL
+[?2004hroot@7168c4632dad:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p = Path('dagrun_smoke_test.go')
+[?2004l[?2004h> s = p.read_text()
+[?2004l[?2004h> s = s.replace('\tdefer close(aGate)\n', '')
+[?2004l[?2004h> p.write_text(s)
+[?2004l[?2004h> print('removed defer')
+[?2004l[?2004h> PY
+[?2004lremoved defer
+[?2004hroot@7168c4632dad:/app# /usr/local/go/bin/go test -race -timeout 20s ./...
+[?2004l--- FAIL: TestFailFast (0.00s)
+panic: close of closed channel [recovered, repanicked]
+
+goroutine 15 [running]:
+testing.tRunner.func1.2({0x7df6f8, 0x64cf70})
+	/usr/local/go/src/testing/testing.go:2125 +0x419
+testing.tRunner.func1()
+	/usr/local/go/src/testing/testing.go:2128 +0x65f
+panic({0x7df6f8?, 0x64cf70?})
+	/usr/local/go/src/runtime/panic.go:859 +0x125
+dagrun.TestFailFast(0xc00013a908)
+	/app/dagrun_smoke_test.go:117 +0xac5
+testing.tRunner(0xc00013a908, 0x7ff718)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2260 +0xb13
+FAIL	dagrun	0.064s
+FAIL
+[?2004hroot@7168c4632dad:/app# sed -n '95,122p' dagrun_smoke_test.go
+[?2004lmu.Lock(); bStarted = true; mu.Unlock()
+return nil
+}},
+{Name: "c", Run: func(ctx context.Context) error { return nil }},
+}
+
+type out struct { r *Report; err error }
+ch := make(chan out, 1)
+go func() { r, err := Execute(context.Background(), tasks, Options{Parallelism: 1, FailFast: true}); ch <- out{r, err} }()
+defer close(aGate)
+for {
+mu.Lock(); started := aStarted; mu.Unlock()
+if started { break }
+time.Sleep(time.Millisecond)
+}
+close(aGate)
+o := <-ch
+if !errors.Is(o.err, ErrTaskFailed) { t.Fatalf("err: %v", o.err) }
+if !aStarted || bStarted { t.Fatalf("started a=%v b=%v", aStarted, bStarted) }
+r := o.r
+if r.Status["a"] != Failed || r.Status["b"] != Canceled || r.Status["c"] != Canceled { t.Fatalf("status: %v", r.Status) }
+if len(r.Errors) != 1 || r.Errors["a"] == nil { t.Fatalf("errors: %v", r.Errors) }
+}
+
+func TestSkipsTransitive(t *testing.T) {
+tasks := []Task{
+{Name: "a", Run: func(context.Context) error { return errors.New("x") }},
+{Name: "b", Deps: []string{"a"}, Run: func(context.Context) error { return nil }},
+[?2004hroot@7168c4632dad:/app# python3 - <<'PY'
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> p = Path('dagrun_smoke_test.go')
+[?2004l[?2004h> lines = p.read_text().splitlines(True)
+[?2004l[?2004h> lines = [line for line in lines if 'defer close(aGate)' not in line]
+[?2004l[?2004h> p.write_text(''.join(lines))
+[?2004l[?2004h> print('filtered')
+[?2004l[?2004h> PY
+[?2004lfiltered
+[?2004hroot@7168c4632dad:/app# /usr/local/go/bin/go test -race -timeout 20s ./...
+[?2004lok  	dagrun	1.083s
+[?2004hroot@7168c4632dad:/app# rm -f dagrun_smoke_test.go
+[?2004l[?2004hroot@7168c4632dad:/app# /usr/local/go/bin/go build ./... && ls -la
+[?2004ltotal 20
+drwxr-xr-x 1 root root 4096 Nov  2 09:21 .
+drwxr-xr-x 1 root root 4096 Nov  2 09:03 ..
+-rw-rw-rw- 1 root root 6102 Nov  2 09:14 dagrun.go
+-rw-r--r-- 1 1001 1001   23 Oct 27 05:23 go.mod
+[?2004hroot@7168c4632dad:/app# 

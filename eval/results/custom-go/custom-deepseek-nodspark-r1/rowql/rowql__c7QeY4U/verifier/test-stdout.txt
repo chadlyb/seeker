@@ -1,0 +1,5 @@
+{"Time":"2026-11-02T10:38:40.524307296Z","Action":"output","Package":"rowql","Test":"TestDrop","Output":"    rowql_test.go:187: query \"from customers | drop name, tier, active | take 2\": result must be non-nil with non-nil Columns and Rows: \u0026{Columns:[] Rows:[[] []]}\n","OutputType":"error"}
+{"Time":"2026-11-02T10:38:40.524329673Z","Action":"output","Package":"rowql","Test":"TestDrop","Output":"--- FAIL: TestDrop (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T10:38:40.527051803Z","Action":"output","Package":"rowql","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-02T10:38:40.52807769Z","Action":"output","Package":"rowql","Output":"FAIL\trowql\t0.011s\n","OutputType":"frame"}
+PASSED 22/23

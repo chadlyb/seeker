@@ -1,0 +1,7 @@
+{"Time":"2026-11-02T11:41:07.796458759Z","Action":"output","Package":"tagrle","Test":"TestDecodeNonCanonical","Output":"    tagrle_test.go:115: Decode(\"~999:41\") error: tagrle: bad run at offset 0\n","OutputType":"error"}
+{"Time":"2026-11-02T11:41:07.796482616Z","Action":"output","Package":"tagrle","Test":"TestDecodeNonCanonical","Output":"--- FAIL: TestDecodeNonCanonical (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796853Z","Action":"output","Package":"tagrle","Test":"TestRoundTripRandom","Output":"    tagrle_test.go:224: iter 2: Decode(Encode(x)) error: tagrle: bad run at offset 13 (enc=\"~4:7EZZZ~8:25~999:92~999:92~4:92\")\n","OutputType":"error"}
+{"Time":"2026-11-02T11:41:07.796872998Z","Action":"output","Package":"tagrle","Test":"TestRoundTripRandom","Output":"--- FAIL: TestRoundTripRandom (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.796902382Z","Action":"output","Package":"tagrle","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:41:07.797588467Z","Action":"output","Package":"tagrle","Output":"FAIL\ttagrle\t0.007s\n","OutputType":"frame"}
+PASSED 7/9

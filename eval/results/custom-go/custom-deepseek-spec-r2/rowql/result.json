@@ -1,0 +1,39 @@
+{
+    "id": "f242f53e-cc3a-4a6b-97ab-ac3288fd66e0",
+    "started_at": "2026-11-02T08:21:07.942046",
+    "updated_at": "2026-11-02T09:03:29.504474",
+    "finished_at": "2026-11-02T09:03:29.504474",
+    "n_total_trials": 1,
+    "stats": {
+        "n_completed_trials": 1,
+        "n_errored_trials": 0,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "terminus-2__deepseek-flash-mac__adhoc": {
+                "n_trials": 1,
+                "n_errors": 0,
+                "metrics": [
+                    {
+                        "mean": 0.0
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "0.0": [
+                            "rowql__fXJAQNk"
+                        ]
+                    }
+                },
+                "exception_stats": {}
+            }
+        },
+        "n_input_tokens": 2713443,
+        "n_cache_tokens": 2679575,
+        "n_output_tokens": 27479,
+        "cost_usd": null
+    }
+}

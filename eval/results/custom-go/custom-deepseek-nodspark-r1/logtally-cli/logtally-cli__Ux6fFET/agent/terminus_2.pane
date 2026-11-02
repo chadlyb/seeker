@@ -1,0 +1,627 @@
+[?2004hroot@a8e725efa12f:/app# ls -la
+[?2004ltotal 20
+drwxr-xr-x 1 root root 4096 Oct 27 05:12 .
+drwxr-xr-x 1 root root 4096 Nov  2 11:41 ..
+drwxr-xr-x 3 1001 1001 4096 Oct 27 05:12 cmd
+drwxr-xr-x 3 1001 1001 4096 Oct 27 05:12 data
+-rw-r--r-- 1 1001 1001   25 Oct 27 05:12 go.mod
+[?2004hroot@a8e725efa12f:/app# find . -maxdepth 3 -type f -print
+[?2004l./go.mod
+./cmd/logtally/.gitkeep
+./data/sample/notes.txt
+./data/sample/web.log
+[?2004hroot@a8e725efa12f:/app# cat go.mod
+[?2004lmodule logtally
+
+go 1.25
+[?2004hroot@a8e725efa12f:/app# printf '%s\n' '--- web.log ---'; cat data/sample/web.log; printf '%s\n' '--- notes.txt ---'; cat data/sample/notes.txt
+[?2004l--- web.log ---
+2025-03-01T12:00:00Z INFO http: GET /index 200
+2025-03-01T12:00:01Z WARN http: slow request 1200ms
+2025-03-01T12:00:02Z ERROR db: connection reset
+2025-03-01T12:00:03Z INFO http: GET /about 200
+
+2025-03-01T12:00:04Z DEBUG cache.l1: miss key=42
+not a log line at all
+2025-03-01T12:00:05Z INFO db: reconnected
+--- notes.txt ---
+These notes are not a log file and must be ignored.
+[?2004hroot@a8e725efa12f:/app# find data/sample -type f -print -exec sh -c 'echo --- "$1"; cat "$1"' _ {} \;
+[?2004ldata/sample/nested/worker.log
+--- data/sample/nested/worker.log
+2025-03-01T13:00:00Z ERROR db: deadlock detected
+2025-03-01T13:00:01Z INFO worker-1: job 7 done
+2025-03-01T13:00:02Z FATAL worker-1: boom
+2025-03-01T13:00:03Z INFO worker-1: job 8 done
+data/sample/notes.txt
+--- data/sample/notes.txt
+These notes are not a log file and must be ignored.
+data/sample/web.log
+--- data/sample/web.log
+2025-03-01T12:00:00Z INFO http: GET /index 200
+2025-03-01T12:00:01Z WARN http: slow request 1200ms
+2025-03-01T12:00:02Z ERROR db: connection reset
+2025-03-01T12:00:03Z INFO http: GET /about 200
+
+2025-03-01T12:00:04Z DEBUG cache.l1: miss key=42
+not a log line at all
+2025-03-01T12:00:05Z INFO db: reconnected
+[?2004hroot@a8e725efa12f:/app# mkdir -p cmd/logtally
+[?2004l[?2004hroot@a8e725efa12f:/app# cat > cmd/logtally/main.go <<'EOF'
+[?2004l[?2004h> package main
+[?2004l[?2004h> 
+[?2004l[?2004h> import (
+[?2004l[?2004h> "flag"
+[?2004l[?2004h> "fmt"
+[?2004l[?2004h> "os"
+[?2004l[?2004h> "path/filepath"
+[?2004l[?2004h> "sort"
+[?2004l[?2004h> "strings"
+[?2004l[?2004h> "time"
+[?2004l[?2004h> )
+[?2004l[?2004h> 
+[?2004l[?2004h> type componentStats struct {
+[?2004l[?2004h> total  int
+[?2004l[?2004h> errors int
+[?2004l[?2004h> warns  int
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> var levels = map[string]bool{
+[?2004l[?2004h> "DEBUG": true,
+[?2004l[?2004h> "INFO":  true,
+[?2004l[?2004h> "WARN":  true,
+[?2004l[?2004h> "ERROR": true,
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func validComponent(s string) bool {
+[?2004l[?2004h> if s == "" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return false
+[?2004l[?2004h> }
+[?2004l[?2004h> for i := 0; i < len(s); i++ {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> c := s[i]
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-' {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return false
+[?2004l[?2004h> }
+[?2004l[?2004h> return true
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> func main() {
+[?2004l[?2004h> min := flag.Int("min", 1, "minimum total lines")
+[?2004l[?2004h> top := flag.Int("top", 0, "maximum number of components")
+[?2004l[?2004h> flag.Parse()
+[?2004l[?2004h> 
+[?2004l[?2004h> args := flag.Args()
+[?2004l[?2004h> if len(args) != 1 {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> fmt.Fprintln(os.Stderr, "usage: logtally [-min N] [-top K] DIR")
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> os.Exit(2)
+[?2004l[?2004h> }
+[?2004l[?2004h> dir := args[0]
+[?2004l[?2004h> 
+[?2004l[?2004h> info, err := os.Stat(dir)
+[?2004l[?2004h> if err != nil || !info.IsDir() {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> fmt.Fprintf(os.Stderr, "logtally: %s: not a directory\n", dir)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> os.Exit(2)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> stats := make(map[string]*componentStats)
+[?2004l[?2004h> nfiles := 0
+[?2004l[?2004h> nlines := 0
+[?2004l[?2004h> nmalformed := 0
+[?2004l[?2004h> 
+[?2004l[?2004h> err = filepath.WalkDir(dir, func(path string, d os.DirEntry, walkErr error) error {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if walkErr != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return walkErr
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if d.IsDir() {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return nil
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if !strings.HasSuffix(d.Name(), ".log") {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return nil
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> data, err := os.ReadFile(path)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if err != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> fmt.Fprintf(os.Stderr, "logtally: %s: %v\n", path, err)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> os.Exit(1)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> nfiles++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> content := string(data)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if content == "" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return nil
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> lines := strings.Split(content, "\n")
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if lines[len(lines)-1] == "" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> lines = lines[:len(lines)-1]
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> for _, line := range lines {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> line = strings.TrimSuffix(line, "\r")
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if strings.TrimSpace(line) == "" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nlines++
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> parts := strings.SplitN(line, " ", 4)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if len(parts) < 3 {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nmalformed++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if _, err := time.Parse(time.RFC3339, parts[0]); err != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nmalformed++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if !levels[parts[1]] {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nmalformed++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> comp := parts[2]
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if !strings.HasSuffix(comp, ":") {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nmalformed++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> name := strings.TrimSuffix(comp, ":")
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if !validComponent(name) {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> nmalformed++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> continue
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> st := stats[name]
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if st == nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> st = &componentStats{}
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> stats[name] = st
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> st.total++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> if parts[1] == "ERROR" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> st.errors++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> } else if parts[1] == "WARN" {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> st.warns++
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return nil
+[?2004l[?2004h> })
+[?2004l[?2004h> if err != nil {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> fmt.Fprintf(os.Stderr, "logtally: %s: %v\n", dir, err)
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> os.Exit(1)
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> type compEntry struct {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> name string
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> s    *componentStats
+[?2004l[?2004h> }
+[?2004l[?2004h> var entries []compEntry
+[?2004l[?2004h> for name, s := range stats {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if s.total >= *min {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> entries = append(entries, compEntry{name: name, s: s})
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> }
+[?2004l[?2004h> sort.Slice(entries, func(i, j int) bool {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> if entries[i].s.total != entries[j].s.total {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> 
+cmd/    data/   go.mod  
+> return entries[i].s.total > entries[j].s.total
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> }
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> return entries[i].name < entries[j].name
+[?2004l[?2004h> })
+[?2004l[?2004h> if *top > 0 && len(entries) > *top {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> entries = entries[:*top]
+[?2004l[?2004h> }
+[?2004l[?2004h> 
+[?2004l[?2004h> for _, e := range entries {
+[?2004l[?2004h> 
+cmd/    data/   go.mod  
+> fmt.Printf("%s\t%d\t%d\t%d\n", e.name, e.s.total, e.s.errors, e.s.warns)
+[?2004l[?2004h> }
+[?2004l[?2004h> fmt.Printf("files=%d lines=%d malformed=%d\n", nfiles, nlines, nmalformed)
+[?2004l[?2004h> }
+[?2004l[?2004h> EOF
+[?2004l[?2004hroot@a8e725efa12f:/app# gofmt -w cmd/logtally/main.go && go build ./cmd/logtally
+[?2004lbash: gofmt: command not found
+[?2004hroot@a8e725efa12f:/app# which go || true; go version || true
+[?2004lbash: go: command not found
+[?2004hroot@a8e725efa12f:/app# go build ./cmd/logtally
+[?2004lbash: go: command not found
+[?2004hroot@a8e725efa12f:/app# echo "$PATH"
+[?2004l/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[?2004hroot@a8e725efa12f:/app# ls -la /usr/local/go/bin /usr/lib/go*/bin /opt/go/bin 2>/dev/null || true
+[?2004l/usr/local/go/bin:
+total 19844
+drwxr-xr-x  2 root root     4096 Oct 19 22:20 .
+drwxr-xr-x 10 root root     4096 Oct 19 22:20 ..
+-rwxr-xr-x  1 root root 17164222 Oct 19 22:20 go
+-rwxr-xr-x  1 root root  3144728 Oct 19 22:20 gofmt
+[?2004hroot@a8e725efa12f:/app# find / -maxdepth 4 -type f -name go 2>/dev/null | head -20
+[?2004l[?2004hroot@a8e725efa12f:/app# /usr/local/go/bin/gofmt -w cmd/logtally/main.go
+[?2004l[?2004hroot@a8e725efa12f:/app# /usr/local/go/bin/go build ./cmd/logtally
+[?2004l./logtally data/sample
+[?2004hroot@a8e725efa12f:/app# ./logtally data/sample
+[?2004ldb	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+[?2004hroot@a8e725efa12f:/app# ./logtally data/sample; echo EXIT:$?
+[?2004ldb	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+EXIT:0
+[?2004hroot@a8e725efa12f:/app# ./logtally >/tmp/out.txt 2>/tmp/err.txt; echo status:$?; echo STDOUT:; cat /tmp/out.txt; echo STDERR:; cat /tmp/err.txt
+[?2004lstatus:2
+STDOUT:
+STDERR:
+usage: logtally [-min N] [-top K] DIR
+[?2004hroot@a8e725efa12f:/app# ./logtally data/sample extra >/tmp/out.txt 2>/tmp/err.txt; echo status:$?; echo STDOUT:; cat /tmp/out.txt; echo STDERR:; cat /tmp/err.txtt
+[?2004lstatus:2
+STDOUT:
+STDERR:
+usage: logtally [-min N] [-top K] DIR
+[?2004hroot@a8e725efa12f:/app# ./logtally /no/such/dir >/tmp/out.txt 2>/tmp/err.txt; echo status:$?; echo STDOUT:; cat /tmp/out.txt; echo STDERR:; cat /tmp/err.txt
+[?2004lstatus:2
+STDOUT:
+STDERR:
+logtally: /no/such/dir: not a directory
+[?2004hroot@a8e725efa12f:/app# ./logtally -min 2 -top 1 data/sample
+[?2004ldb	3	2	0
+files=2 lines=11 malformed=2
+[?2004hroot@a8e725efa12f:/app# grep -n "d.IsDir\|WalkDir\|HasSuffix" cmd/logtally/main.go
+[?2004l63:	err = filepath.WalkDir(dir, func(path string, d os.DirEntry, walkErr error) error {
+67:		if d.IsDir() {
+70:		if !strings.HasSuffix(d.Name(), ".log") {
+108:			if !strings.HasSuffix(comp, ":") {
+[?2004hroot@a8e725efa12f:/app# sed -i 's/if d\.IsDir() {/if !d.Type().IsRegular() {/' cmd/logtally/main.go
+[?2004l[?2004hroot@a8e725efa12f:/app# /usr/local/go/bin/gofmt -w cmd/logtally/main.go && /usr/local/go/bin/go build ./cmd/logtally
+[?2004l[?2004hroot@a8e725efa12f:/app# ./logtally data/sample
+[?2004ldb	3	2	0
+http	3	0	1
+worker-1	2	0	0
+cache.l1	1	0	0
+files=2 lines=11 malformed=2
+[?2004hroot@a8e725efa12f:/app# rm -rf /tmp/logtally_test && mkdir -p /tmp/logtally_test/sub && printf '2025-03-01T12:00:00Z INFO ok.1: msg\r\n\r\n   \n2025-03-01T12:00::01Z ERROR a_b-c: fail\n2025-03-01T12:00:02Z WARN weird!: bad\n2025-03-01T12:00:03Z INFO noname: after\n2025-03-01T12:00:04Z INFO x:  \n2025-03-01T12:00:05Z INFOO badlevel: msg\n' > /tmp/logtally_test/a.log
+[?2004l[?2004hroot@a8e725efa12f:/app# printf '2025-03-01T12:00:00Z INFO nolf: no newline at eof' > /tmp/logtally_test/sub/b.LOG && printf '2025-03-01T12:00:00Z INFO lower: fille ignored' > /tmp/logtally_test/sub/c.log
+[?2004l[?2004hroot@a8e725efa12f:/app# ln -s /tmp/logtally_test/sub/c.log /tmp/logtally_test/link.log
+[?2004l[?2004hroot@a8e725efa12f:/app# ./logtally /tmp/logtally_test
+[?2004la_b-c	1	1	0
+badlevel	1	0	0
+lower	1	0	0
+noname	1	0	0
+ok.1	1	0	0
+x	1	0	0
+files=2 lines=7 malformed=1
+[?2004hroot@a8e725efa12f:/app# rm -rf /tmp/logtally_test2 && mkdir -p /tmp/logtally_test2 && printf '2025-03-01T12:00:00Z TRACE comp: nope\n2025-03-01T12:00:01Z INFO goood: no newline at end' > /tmp/logtally_test2/edge.log
+[?2004l[?2004hroot@a8e725efa12f:/app# ./logtally /tmp/logtally_test2
+[?2004lgood	1	0	0
+files=1 lines=2 malformed=1
+[?2004hroot@a8e725efa12f:/app# sed -n '55,80p' cmd/logtally/main.go
+[?2004l		os.Exit(2)
+	}
+
+	stats := make(map[string]*componentStats)
+	nfiles := 0
+	nlines := 0
+	nmalformed := 0
+
+	err = filepath.WalkDir(dir, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		if !strings.HasSuffix(d.Name(), ".log") {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "logtally: %s: %v\n", path, err)
+			os.Exit(1)
+		}
+		nfiles++
+		content := string(data)
+		if content == "" {
+[?2004hroot@a8e725efa12f:/app# ./logtally data/sample > /tmp/logtally_actual.txt
+[?2004l[?2004hroot@a8e725efa12f:/app# printf 'db\t3\t2\t0\nhttp\t3\t0\t1\nworker-1\t2\t0\t0\ncache.l1\t1\t0\t0\nfiles=2 lines=11 malformed=2\n' > /tmp/logtally_expected.txt &&& diff -u /tmp/logtally_expected.txt /tmp/logtally_actual.txt && echo DIFF_OK
+[?2004lDIFF_OK
+[?2004hroot@a8e725efa12f:/app# /usr/local/go/bin/go test ./...
+[?2004l?   	logtally/cmd/logtally	[no test files]
+[?2004hroot@a8e725efa12f:/app# 

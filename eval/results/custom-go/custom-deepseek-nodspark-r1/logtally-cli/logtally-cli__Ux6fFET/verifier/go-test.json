@@ -1,0 +1,40 @@
+{"Time":"2026-11-02T11:55:02.010997125Z","Action":"start","Package":"logtally/cmd/logtally"}
+{"Time":"2026-11-02T11:55:02.104122774Z","Action":"run","Package":"logtally/cmd/logtally","Test":"TestSampleData"}
+{"Time":"2026-11-02T11:55:02.104189985Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestSampleData","Output":"=== RUN   TestSampleData\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.105311143Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestSampleData","Output":"--- PASS: TestSampleData (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.105326222Z","Action":"pass","Package":"logtally/cmd/logtally","Test":"TestSampleData","Elapsed":0}
+{"Time":"2026-11-02T11:55:02.105331794Z","Action":"run","Package":"logtally/cmd/logtally","Test":"TestBasicAggregation"}
+{"Time":"2026-11-02T11:55:02.105332928Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestBasicAggregation","Output":"=== RUN   TestBasicAggregation\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.106864564Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestBasicAggregation","Output":"--- PASS: TestBasicAggregation (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.106891095Z","Action":"pass","Package":"logtally/cmd/logtally","Test":"TestBasicAggregation","Elapsed":0}
+{"Time":"2026-11-02T11:55:02.106894577Z","Action":"run","Package":"logtally/cmd/logtally","Test":"TestSortingTiesByName"}
+{"Time":"2026-11-02T11:55:02.106895711Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestSortingTiesByName","Output":"=== RUN   TestSortingTiesByName\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.108027137Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestSortingTiesByName","Output":"--- PASS: TestSortingTiesByName (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.108040988Z","Action":"pass","Package":"logtally/cmd/logtally","Test":"TestSortingTiesByName","Elapsed":0}
+{"Time":"2026-11-02T11:55:02.108044676Z","Action":"run","Package":"logtally/cmd/logtally","Test":"TestMalformedLines"}
+{"Time":"2026-11-02T11:55:02.108045814Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestMalformedLines","Output":"=== RUN   TestMalformedLines\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.109119836Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestMalformedLines","Output":"--- PASS: TestMalformedLines (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.109145589Z","Action":"pass","Package":"logtally/cmd/logtally","Test":"TestMalformedLines","Elapsed":0}
+{"Time":"2026-11-02T11:55:02.109147912Z","Action":"run","Package":"logtally/cmd/logtally","Test":"TestCRLFAndEmptyFiles"}
+{"Time":"2026-11-02T11:55:02.109149297Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestCRLFAndEmptyFiles","Output":"=== RUN   TestCRLFAndEmptyFiles\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.110427862Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestCRLFAndEmptyFiles","Output":"--- PASS: TestCRLFAndEmptyFiles (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.110438568Z","Action":"pass","Package":"logtally/cmd/logtally","Test":"TestCRLFAndEmptyFiles","Elapsed":0}
+{"Time":"2026-11-02T11:55:02.110440873Z","Action":"run","Package":"logtally/cmd/logtally","Test":"TestEmptyDirectory"}
+{"Time":"2026-11-02T11:55:02.110442113Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestEmptyDirectory","Output":"=== RUN   TestEmptyDirectory\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.111528288Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestEmptyDirectory","Output":"--- PASS: TestEmptyDirectory (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.111539791Z","Action":"pass","Package":"logtally/cmd/logtally","Test":"TestEmptyDirectory","Elapsed":0}
+{"Time":"2026-11-02T11:55:02.111544131Z","Action":"run","Package":"logtally/cmd/logtally","Test":"TestMinAndTopFlags"}
+{"Time":"2026-11-02T11:55:02.111545276Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestMinAndTopFlags","Output":"=== RUN   TestMinAndTopFlags\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.115925026Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestMinAndTopFlags","Output":"--- PASS: TestMinAndTopFlags (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.115936708Z","Action":"pass","Package":"logtally/cmd/logtally","Test":"TestMinAndTopFlags","Elapsed":0}
+{"Time":"2026-11-02T11:55:02.115939353Z","Action":"run","Package":"logtally/cmd/logtally","Test":"TestUsageErrors"}
+{"Time":"2026-11-02T11:55:02.115940525Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestUsageErrors","Output":"=== RUN   TestUsageErrors\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.11772908Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestUsageErrors","Output":"--- PASS: TestUsageErrors (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.117740077Z","Action":"pass","Package":"logtally/cmd/logtally","Test":"TestUsageErrors","Elapsed":0}
+{"Time":"2026-11-02T11:55:02.117742975Z","Action":"run","Package":"logtally/cmd/logtally","Test":"TestNotADirectory"}
+{"Time":"2026-11-02T11:55:02.117747214Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestNotADirectory","Output":"=== RUN   TestNotADirectory\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.119666358Z","Action":"output","Package":"logtally/cmd/logtally","Test":"TestNotADirectory","Output":"--- PASS: TestNotADirectory (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:02.119676828Z","Action":"pass","Package":"logtally/cmd/logtally","Test":"TestNotADirectory","Elapsed":0}
+{"Time":"2026-11-02T11:55:02.11967928Z","Action":"output","Package":"logtally/cmd/logtally","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-02T11:55:03.12415418Z","Action":"output","Package":"logtally/cmd/logtally","Output":"ok  \tlogtally/cmd/logtally\t1.113s\n"}
+{"Time":"2026-11-02T11:55:03.124252219Z","Action":"pass","Package":"logtally/cmd/logtally","Elapsed":1.113}

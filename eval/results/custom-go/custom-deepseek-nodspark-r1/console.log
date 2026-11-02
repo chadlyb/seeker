@@ -1,0 +1,130 @@
+=== rowql
+09:46:08 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+  1/1 Mean: 0.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:52:45 0:00:00
+
+adhoc • terminus-2 • deepseek-flash-mac
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      1 │          0 │ 0.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 0.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 52m 45s
+Results written to 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/rowql/result.json
+Inspect results by running `harbor view 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1`
+Share results by running `harbor upload 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/rowql`
+
+=== dagrun
+10:38:54 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+  1/1 Mean: 1.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:40:45 0:00:00
+
+adhoc • terminus-2 • deepseek-flash-mac
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      1 │          0 │ 1.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 1.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 40m 45s
+Results written to 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/dagrun/result.json
+Inspect results by running `harbor view 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1`
+Share results by running `harbor upload 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/dagrun`
+
+=== tagrle-codec
+11:19:40 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+  1/1 Mean: 0.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:21:39 0:00:00
+
+adhoc • terminus-2 • deepseek-flash-mac
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      1 │          0 │ 0.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 0.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 21m 39s
+Results written to 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/tagrle-codec/result.json
+Inspect results by running `harbor view 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1`
+Share results by running `harbor upload 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/tagrle-codec`
+
+=== logtally-cli
+11:41:20 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+  1/1 Mean: 1.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:13:54 0:00:00
+
+adhoc • terminus-2 • deepseek-flash-mac
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      1 │          0 │ 1.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 1.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 13m 54s
+Results written to 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/result.json
+Inspect results by running `harbor view 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1`
+Share results by running `harbor upload 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli`
+
+=== agenda-bugfix
+11:55:15 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+  1/1 Mean: 1.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:06:01 0:00:00
+
+adhoc • terminus-2 • deepseek-flash-mac
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      1 │          0 │ 1.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 1.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 6m 1s
+Results written to 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix/result.json
+Inspect results by running `harbor view 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1`
+Share results by running `harbor upload 
+/home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/agenda-bugfix`
+

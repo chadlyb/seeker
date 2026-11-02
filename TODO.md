@@ -8,9 +8,10 @@ Reach 20–25 tok/s in real decode, with reads still real and no loss of quality
 
 ## Imminent
 
-- Decide the server defaults. Only the one-kernel Sinkhorn is on by default. DSpark and the three speed patches passed a five-task Go run and a quality check, but are still set by environment variables ([review](eval/results/custom-go/custom-deepseek-spec-r1/REVIEW.md)).
-- Raise the server's default `max_tokens` from 4096, or document it. Terminus-2 sends none, and each response that hits the limit is thrown away. One Go run lost 68 decode minutes this way.
-- Repeat the `DEEPINFER_SPEC_BATCH=1` test with more runs. One clean pair showed about 4% ([results](PERFORMANCE.md#expert-guesses-little-room-left)).
+- Turn on `DEEPINFER_SPEC_BATCH=1` by default in `run-server.sh`. Three repeats gave about +5% with identical output ([report](eval/results/custom-go/OVERNIGHT-2026-11-02.md#spec_batch-repeat)).
+- Raise the server's default `max_tokens` from 4096, or document it. Terminus-2 sends none, and each response that hits the limit is thrown away. The baseline Go runs lost 74.6 decode minutes this way, and the overnight runs 2.8–22.3 each.
+- Run each Go task several times per setting. One run per task at temperature 1.0 gave 3/5 to 5/5 with the same settings, so quality differences between settings can't show ([report](eval/results/custom-go/OVERNIGHT-2026-11-02.md)).
+- Log DSpark acceptance per request, to explain slow spots such as 10–20K prompts on the hard pair.
 - Try segmented LRU in the real store: about 1 fewer decode miss per token, and about a fifth fewer prefill misses in simulation ([results](PERFORMANCE.md#cache-policies)).
 - Fix DSpark's partial-accept re-feed.
 - Find out why sampled speculative runs don't repeat with the same seed.

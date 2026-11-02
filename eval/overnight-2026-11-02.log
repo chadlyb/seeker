@@ -1,0 +1,60 @@
+00:06:05 1. sweep-speed7
+sb-none-prose-a 0 sha=a799080122002fed steady=13.12 ssd=40.9
+sb-h1-prose-a 0 sha=a799080122002fed steady=13.69 ssd=35.5
+sb-none-code-a 0 sha=26caef33014170d4 steady=13.58 ssd=43.0
+sb-h1-code-a 0 sha=26caef33014170d4 steady=14.33 ssd=37.7
+sb-none-prose-b 0 sha=6b8639e20cafa51e steady=13.9 ssd=37.3
+sb-h1-prose-b 0 sha=a799080122002fed steady=13.77 ssd=35.2
+sb-none-code-b 0 sha=26caef33014170d4 steady=13.65 ssd=42.7
+sb-h1-code-b 0 sha=26caef33014170d4 steady=14.33 ssd=37.8
+sb-none-prose-c 0 sha=6b8639e20cafa51e steady=13.92 ssd=37.2
+sb-h1-prose-c 0 sha=a799080122002fed steady=13.87 ssd=34.8
+sb-none-code-c 0 sha=26caef33014170d4 steady=13.64 ssd=42.7
+sb-h1-code-c 0 sha=26caef33014170d4 steady=14.29 ssd=37.8
+ALLDONE
+00:20:51 2. custom-deepseek-spec-r2
+started
+00:21:07 server eval-spec-r2: {"event": "loaded", "load_s": 2.0, "cache_gb": 90.0, "dspark": true, "hc_kernel": true, "small_batch": 8, "spec_batch": false, "async_experts": true, "no_index_eval": true}
+started
+01:45:50 run custom-deepseek-spec-r2 finished
+### custom-deepseek-spec-r2: 4/5 solved
+
+| Task | reward | tests | agent min | output tokens | summarizations | exception |
+|---|---|---|---|---|---|---|
+| agenda-bugfix | 1 | 17/17 | 5 | 3,011 | 0 |  |
+| dagrun | 1 | 20/20 | 20 | 16,025 | 0 |  |
+| logtally-cli | 1 | 9/9 | 6 | 3,579 | 0 |  |
+| rowql | 0 | 19/23 | 42 | 27,479 | 0 |  |
+| tagrle-codec | 1 | 9/9 | 8 | 5,778 | 0 |  |
+
+vm.swapusage: total = 1024.00M  used = 36.56M  free = 987.44M  (encrypted)
+01:45:50 3. custom-deepseek-nodspark-r1
+started
+01:46:06 server eval-nodspark-r1: {"event": "loaded", "load_s": 2.1, "cache_gb": 90.0, "dspark": false, "hc_kernel": true, "small_batch": 8, "spec_batch": false, "async_experts": true, "no_index_eval": true}
+started
+04:02:57 run custom-deepseek-nodspark-r1 finished
+### custom-deepseek-nodspark-r1: 3/5 solved
+
+| Task | reward | tests | agent min | output tokens | summarizations | exception |
+|---|---|---|---|---|---|---|
+| agenda-bugfix | 1 | 17/17 | 6 | 2,480 | 0 |  |
+| dagrun | 1 | 20/20 | 40 | 19,464 | 0 |  |
+| logtally-cli | 1 | 9/9 | 14 | 7,500 | 0 |  |
+| rowql | 0 | 22/23 | 52 | 22,419 | 0 |  |
+| tagrle-codec | 0 | 7/9 | 21 | 8,840 | 0 |  |
+
+vm.swapusage: total = 1024.00M  used = 36.56M  free = 987.44M  (encrypted)
+04:02:58 4. custom-deepseek-spec-hard-r1
+started
+04:03:13 server eval-spec-hard-r1: {"event": "loaded", "load_s": 2.0, "cache_gb": 90.0, "dspark": true, "hc_kernel": true, "small_batch": 8, "spec_batch": false, "async_experts": true, "no_index_eval": true}
+started
+05:03:53 run custom-deepseek-spec-hard-r1 finished
+### custom-deepseek-spec-hard-r1: 2/2 solved
+
+| Task | reward | tests | agent min | output tokens | summarizations | exception |
+|---|---|---|---|---|---|---|
+| logkv-store | 1 | 36/36 | 17 | 9,806 | 0 |  |
+| stencil-bugfix | 1 | 30/30 | 41 | 20,839 | 0 |  |
+
+vm.swapusage: total = 1024.00M  used = 36.56M  free = 987.44M  (encrypted)
+05:03:59 ALLDONE

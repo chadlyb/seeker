@@ -1,0 +1,56 @@
+Registered custom model 'openai/deepseek-flash-mac' with info: {'max_input_tokens': 131072, 'max_output_tokens': 16384, 'input_cost_per_token': 0, 'output_cost_per_token': 0}
+Both tmux and asciinema are already installed
+Sending keys: ['ls -la\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['find . -maxdepth 3 -type f -print\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['cat go.mod\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: ["printf '%s\\n' '--- web.log ---'; cat data/sample/web.log; printf '%s\\n' '--- notes.txt ---'; cat data/sample/notes.txt\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: ['find data/sample -type f -print -exec sh -c \'echo --- "$1"; cat "$1"\' _ {} \\;\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: ['mkdir -p cmd/logtally\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['cat > cmd/logtally/main.go <<\'EOF\'\npackage main\n\nimport (\n\t"flag"\n\t"fmt"\n\t"os"\n\t"path/filepath"\n\t"sort"\n\t"strings"\n\t"time"\n)\n\ntype componentStats struct {\n\ttotal  int\n\terrors int\n\twarns  int\n}\n\nvar levels = map[string]bool{\n\t"DEBUG": true,\n\t"INFO":  true,\n\t"WARN":  true,\n\t"ERROR": true,\n}\n\nfunc validComponent(s string) bool {\n\tif s == "" {\n\t\treturn false\n\t}\n\tfor i := 0; i < len(s); i++ {\n\t\tc := s[i]\n\t\tif (c >= \'A\' && c <= \'Z\') || (c >= \'a\' && c <= \'z\') || (c >= \'0\' && c <= \'9\') || c == \'_\' || c == \'.\' || c == \'-\' {\n\t\t\tcontinue\n\t\t}\n\t\treturn false\n\t}\n\treturn true\n}\n\nfunc main() {\n\tmin := flag.Int("min", 1, "minimum total lines")\n\ttop := flag.Int("top", 0, "maximum number of components")\n\tflag.Parse()\n\n\targs := flag.Args()\n\tif len(args) != 1 {\n\t\tfmt.Fprintln(os.Stderr, "usage: logtally [-min N] [-top K] DIR")\n\t\tos.Exit(2)\n\t}\n\tdir := args[0]\n\n\tinfo, err := os.Stat(dir)\n\tif err != nil || !info.IsDir() {\n\t\tfmt.Fprintf(os.Stderr, "logtally: %s: not a directory\\n", dir)\n\t\tos.Exit(2)\n\t}\n\n\tstats := make(map[string]*componentStats)\n\tnfiles := 0\n\tnlines := 0\n\tnmalformed := 0\n\n\terr = filepath.WalkDir(dir, func(path string, d os.DirEntry, walkErr error) error {\n\t\tif walkErr != nil {\n\t\t\treturn walkErr\n\t\t}\n\t\tif d.IsDir() {\n\t\t\treturn nil\n\t\t}\n\t\tif !strings.HasSuffix(d.Name(), ".log") {\n\t\t\treturn nil\n\t\t}\n\t\tdata, err := os.ReadFile(path)\n\t\tif err != nil {\n\t\t\tfmt.Fprintf(os.Stderr, "logtally: %s: %v\\n", path, err)\n\t\t\tos.Exit(1)\n\t\t}\n\t\tnfiles++\n\t\tcontent := string(data)\n\t\tif content == "" {\n\t\t\treturn nil\n\t\t}\n\t\tlines := strings.Split(content, "\\n")\n\t\tif lines[len(lines)-1] == "" {\n\t\t\tlines = lines[:len(lines)-1]\n\t\t}\n\t\tfor _, line := range lines {\n\t\t\tline = strings.TrimSuffix(line, "\\r")\n\t\t\tif strings.TrimSpace(line) == "" {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tnlines++\n\n\t\t\tparts := strings.SplitN(line, " ", 4)\n\t\t\tif len(parts) < 3 {\n\t\t\t\tnmalformed++\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tif _, err := time.Parse(time.RFC3339, parts[0]); err != nil {\n\t\t\t\tnmalformed++\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tif !levels[parts[1]] {\n\t\t\t\tnmalformed++\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tcomp := parts[2]\n\t\t\tif !strings.HasSuffix(comp, ":") {\n\t\t\t\tnmalformed++\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tname := strings.TrimSuffix(comp, ":")\n\t\t\tif !validComponent(name) {\n\t\t\t\tnmalformed++\n\t\t\t\tcontinue\n\t\t\t}\n\n\t\t\tst := stats[name]\n\t\t\tif st == nil {\n\t\t\t\tst = &componentStats{}\n\t\t\t\tstats[name] = st\n\t\t\t}\n\t\t\tst.total++\n\t\t\tif parts[1] == "ERROR" {\n\t\t\t\tst.errors++\n\t\t\t} else if parts[1] == "WARN" {\n\t\t\t\tst.warns++\n\t\t\t}\n\t\t}\n\t\treturn nil\n\t})\n\tif err != nil {\n\t\tfmt.Fprintf(os.Stderr, "logtally: %s: %v\\n", dir, err)\n\t\tos.Exit(1)\n\t}\n\n\ttype compEntry struct {\n\t\tname string\n\t\ts    *componentStats\n\t}\n\tvar entries []compEntry\n\tfor name, s := range stats {\n\t\tif s.total >= *min {\n\t\t\tentries = append(entries, compEntry{name: name, s: s})\n\t\t}\n\t}\n\tsort.Slice(entries, func(i, j int) bool {\n\t\tif entries[i].s.total != entries[j].s.total {\n\t\t\treturn entries[i].s.total > entries[j].s.total\n\t\t}\n\t\treturn entries[i].name < entries[j].name\n\t})\n\tif *top > 0 && len(entries) > *top {\n\t\tentries = entries[:*top]\n\t}\n\n\tfor _, e := range entries {\n\t\tfmt.Printf("%s\\t%d\\t%d\\t%d\\n", e.name, e.s.total, e.s.errors, e.s.warns)\n\t}\n\tfmt.Printf("files=%d lines=%d malformed=%d\\n", nfiles, nlines, nmalformed)\n}\nEOF\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['gofmt -w cmd/logtally/main.go && go build ./cmd/logtally\n'] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: ['which go || true; go version || true\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['go build ./cmd/logtally\n'] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: ['echo "$PATH"\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['ls -la /usr/local/go/bin /usr/lib/go*/bin /opt/go/bin 2>/dev/null || true\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['find / -maxdepth 4 -type f -name go 2>/dev/null | head -20\n'] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: ['/usr/local/go/bin/gofmt -w cmd/logtally/main.go\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['/usr/local/go/bin/go build ./cmd/logtally\n'] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Sending keys: ['./logtally data/sample\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: [''] min_timeout_sec: 0.5 max_timeout_sec: 180.0
+Sending keys: ['./logtally data/sample; echo EXIT:$?\n'] min_timeout_sec: 0.5 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: ['./logtally >/tmp/out.txt 2>/tmp/err.txt; echo status:$?; echo STDOUT:; cat /tmp/out.txt; echo STDERR:; cat /tmp/err.txt\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['./logtally data/sample extra >/tmp/out.txt 2>/tmp/err.txt; echo status:$?; echo STDOUT:; cat /tmp/out.txt; echo STDERR:; cat /tmp/err.txt\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['./logtally /no/such/dir >/tmp/out.txt 2>/tmp/err.txt; echo status:$?; echo STDOUT:; cat /tmp/out.txt; echo STDERR:; cat /tmp/err.txt\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['./logtally -min 2 -top 1 data/sample\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Parser warnings: - No valid JSON object found
+Sending keys: ['grep -n "d.IsDir\\|WalkDir\\|HasSuffix" cmd/logtally/main.go\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ["sed -i 's/if d\\.IsDir() {/if !d.Type().IsRegular() {/' cmd/logtally/main.go\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['/usr/local/go/bin/gofmt -w cmd/logtally/main.go && /usr/local/go/bin/go build ./cmd/logtally\n'] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Sending keys: ['./logtally data/sample\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: ["rm -rf /tmp/logtally_test && mkdir -p /tmp/logtally_test/sub && printf '2025-03-01T12:00:00Z INFO ok.1: msg\\r\\n\\r\\n   \\n2025-03-01T12:00:01Z ERROR a_b-c: fail\\n2025-03-01T12:00:02Z WARN weird!: bad\\n2025-03-01T12:00:03Z INFO noname: after\\n2025-03-01T12:00:04Z INFO x:  \\n2025-03-01T12:00:05Z INFO badlevel: msg\\n' > /tmp/logtally_test/a.log\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ["printf '2025-03-01T12:00:00Z INFO nolf: no newline at eof' > /tmp/logtally_test/sub/b.LOG && printf '2025-03-01T12:00:00Z INFO lower: file ignored' > /tmp/logtally_test/sub/c.log\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['ln -s /tmp/logtally_test/sub/c.log /tmp/logtally_test/link.log\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['./logtally /tmp/logtally_test\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: ["rm -rf /tmp/logtally_test2 && mkdir -p /tmp/logtally_test2 && printf '2025-03-01T12:00:00Z TRACE comp: nope\\n2025-03-01T12:00:01Z INFO good: no newline at end' > /tmp/logtally_test2/edge.log\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['./logtally /tmp/logtally_test2\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ["sed -n '55,80p' cmd/logtally/main.go\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Sending keys: ['./logtally data/sample > /tmp/logtally_actual.txt\n'] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ["printf 'db\\t3\\t2\\t0\\nhttp\\t3\\t0\\t1\\nworker-1\\t2\\t0\\t0\\ncache.l1\\t1\\t0\\t0\\nfiles=2 lines=11 malformed=2\\n' > /tmp/logtally_expected.txt && diff -u /tmp/logtally_expected.txt /tmp/logtally_actual.txt && echo DIFF_OK\n"] min_timeout_sec: 0.1 max_timeout_sec: 180.0
+Sending keys: ['/usr/local/go/bin/go test ./...\n'] min_timeout_sec: 1.0 max_timeout_sec: 180.0
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Trajectory dumped to /home/agent/eval/runs/tb/custom-deepseek-nodspark-r1/logtally-cli/logtally-cli__Ux6fFET/agent/trajectory.json
+Collecting main service artifacts

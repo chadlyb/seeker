@@ -1,0 +1,11 @@
+{"Time":"2026-11-02T09:03:17.782484094Z","Action":"output","Package":"rowql","Test":"TestNumberFormatting","Output":"    rowql_test.go:156: query \"from weird | keep v\":\n","OutputType":"error"}
+{"Time":"2026-11-02T09:03:17.782520529Z","Action":"output","Package":"rowql","Test":"TestNumberFormatting","Output":"--- FAIL: TestNumberFormatting (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T09:03:17.784116751Z","Action":"output","Package":"rowql","Test":"TestSort","Output":"    rowql_test.go:202: query \"from mixed | sort v | keep k\":\n","OutputType":"error"}
+{"Time":"2026-11-02T09:03:17.78418101Z","Action":"output","Package":"rowql","Test":"TestSort","Output":"--- FAIL: TestSort (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T09:03:17.785359096Z","Action":"output","Package":"rowql","Test":"TestGroupAggregates","Output":"    rowql_test.go:235: query \"from mixed | group v agg n = count() | sort n desc, v\":\n","OutputType":"error"}
+{"Time":"2026-11-02T09:03:17.785390727Z","Action":"output","Package":"rowql","Test":"TestGroupAggregates","Output":"--- FAIL: TestGroupAggregates (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T09:03:17.785942802Z","Action":"output","Package":"rowql","Test":"TestUnknownTableAndColumns","Output":"    rowql_test.go:250: query \"from empty | where c = 1\": expected error rowql: unknown column, got \u0026{Columns:[a b] Rows:[]}\n","OutputType":"error"}
+{"Time":"2026-11-02T09:03:17.785969153Z","Action":"output","Package":"rowql","Test":"TestUnknownTableAndColumns","Output":"--- FAIL: TestUnknownTableAndColumns (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-02T09:03:17.78781545Z","Action":"output","Package":"rowql","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-02T09:03:17.78867939Z","Action":"output","Package":"rowql","Output":"FAIL\trowql\t0.012s\n","OutputType":"frame"}
+PASSED 19/23

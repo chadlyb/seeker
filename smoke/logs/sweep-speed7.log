@@ -1,0 +1,13 @@
+sb-none-prose-a 0 sha=a799080122002fed steady=13.12 ssd=40.9
+sb-h1-prose-a 0 sha=a799080122002fed steady=13.69 ssd=35.5
+sb-none-code-a 0 sha=26caef33014170d4 steady=13.58 ssd=43.0
+sb-h1-code-a 0 sha=26caef33014170d4 steady=14.33 ssd=37.7
+sb-none-prose-b 0 sha=6b8639e20cafa51e steady=13.9 ssd=37.3
+sb-h1-prose-b 0 sha=a799080122002fed steady=13.77 ssd=35.2
+sb-none-code-b 0 sha=26caef33014170d4 steady=13.65 ssd=42.7
+sb-h1-code-b 0 sha=26caef33014170d4 steady=14.33 ssd=37.8
+sb-none-prose-c 0 sha=6b8639e20cafa51e steady=13.92 ssd=37.2
+sb-h1-prose-c 0 sha=a799080122002fed steady=13.87 ssd=34.8
+sb-none-code-c 0 sha=26caef33014170d4 steady=13.64 ssd=42.7
+sb-h1-code-c 0 sha=26caef33014170d4 steady=14.29 ssd=37.8
+ALLDONE

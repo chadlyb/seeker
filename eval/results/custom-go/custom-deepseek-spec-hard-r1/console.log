@@ -1,0 +1,52 @@
+=== logkv-store
+12:03:15 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+  1/1 Mean: 1.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:17:36 0:00:00
+
+adhoc • terminus-2 • deepseek-flash-mac
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      1 │          0 │ 1.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 1.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 17m 36s
+Results written to 
+/home/agent/eval/runs/tb/custom-deepseek-spec-hard-r1/logkv-store/result.json
+Inspect results by running `harbor view 
+/home/agent/eval/runs/tb/custom-deepseek-spec-hard-r1`
+Share results by running `harbor upload 
+/home/agent/eval/runs/tb/custom-deepseek-spec-hard-r1/logkv-store`
+
+=== stencil-bugfix
+12:20:53 - LiteLLM:WARNING: utils.py:3262 - register_model: model=openai/deepseek-flash-mac has custom pricing but not in built-in cost map and no prefix/region variant matched; cache_creation_input_token_cost and cache_read_input_token_cost will default to 0 for this model (input/output cost tracking is unaffected). To track cache cost, add them to model_info
+  1/1 Mean: 1.000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:41:25 0:00:00
+
+adhoc • terminus-2 • deepseek-flash-mac
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━┓
+┃ Trials ┃ Exceptions ┃  Mean ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━┩
+│      1 │          0 │ 1.000 │
+└────────┴────────────┴───────┘
+
+┏━━━━━━━━┳━━━━━━━┓
+┃ Reward ┃ Count ┃
+┡━━━━━━━━╇━━━━━━━┩
+│ 1.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 41m 25s
+Results written to 
+/home/agent/eval/runs/tb/custom-deepseek-spec-hard-r1/stencil-bugfix/result.json
+Inspect results by running `harbor view 
+/home/agent/eval/runs/tb/custom-deepseek-spec-hard-r1`
+Share results by running `harbor upload 
+/home/agent/eval/runs/tb/custom-deepseek-spec-hard-r1/stencil-bugfix`
+
