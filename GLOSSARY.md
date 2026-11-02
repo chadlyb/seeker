@@ -15,7 +15,10 @@ Converter-only terms (stage, task, manifest, stride and others) are in [converte
 - **Expert record:** one routed expert's quantized weights, stored contiguously and page-aligned, so a single read loads it.
 - **Expert cache / slab:** preallocated GPU-visible memory holding recently used expert records, evicted least recently used first.
 - **Hit rate:** the share of a token's routed experts already in the cache.
-- **Speculation / lookahead:** reading likely next-layer experts while the current layer computes.
+- **Speculation / lookahead / expert guess:** reading likely next-layer experts while the current layer computes. Not the same as speculative decoding.
+- **Speculative decoding / DSpark:** drafting a few tokens with three small layers, then checking them with the full model in one batch. Enabled with `DEEPINFER_ENABLE_MTP_VARLEN=1`.
+- **Small-batch path:** our decode-style handling of forwards of up to 8 tokens (`DEEPINFER_SMALL_BATCH`). It makes speculative decoding pay off here.
+- **Speed patch:** an optional runtime change in [smoke/speed_patches.py](smoke/speed_patches.py), turned on by an environment variable.
 - **Prefill:** running the prompt through the model before the first output token.
 - **Decode:** generating output tokens, one at a time.
 - **Bounded replay:** a prefill shortcut. Layers 0–20 process the whole prompt, and layers 21–39 process only the last 140 tokens.
