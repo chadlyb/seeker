@@ -4,6 +4,14 @@ The goal: run **DeepSeek V4.1 Flash** on **a Mac with 128 GB of unified memory**
 
 A recent paper and its code show this working on a 24 GB MacBook Air. The plan is to **re-implement** the method for the Mac, with that code as a reference. The handoff plan is in [PLAN.md](PLAN.md).
 
+## Where it stands
+
+- **It runs, on the paper's own runtime,** reduced and sandboxed ([AUDIT.md](AUDIT.md)). Our own runtime port is parked.
+- **The build** keeps the original FP4 experts, losslessly: 398 GiB on the Mac's SSD, with a 90 GiB expert cache.
+- **Speed:** real agent sessions decode at about 15 tok/s, with DSpark speculative decoding and our speed patches on by default. The target is 20–25 ([PERFORMANCE.md](PERFORMANCE.md#speed-patches)).
+- **Coding:** 17/20 on our SWE-20 set, and all seven custom Go tasks passed at least once ([RESULTS.md](RESULTS.md), [Go runs](eval/results/custom-go/OVERNIGHT-2026-11-02.md)).
+- **Serving:** [dsserve](server/README.md) gives an OpenAI-compatible API on the Mac's loopback, used by agents in the eval VM through a relay on the PC.
+
 ## What's in this folder
 
 | Path | What it is |
@@ -13,8 +21,11 @@ A recent paper and its code show this working on a 24 GB MacBook Air. The plan i
 | [AUDIT.md](AUDIT.md) | Audit of the reference runtime, and the sandboxed smoke test: our build generates sensible text at 7–9 tok/s on short prompts |
 | [smoke/](smoke/smoke.py) | The test drivers, sandbox script and logs |
 | [server/](server/README.md) | `dsserve`: a sandboxed OpenAI-compatible server on `127.0.0.1`, built on the reference runtime |
-| [RESULTS.md](RESULTS.md) | Measured speed and memory: about 2 minutes to first token at 32K tokens, 2-second follow-ups, 8–11 tok/s decode |
-| [PERFORMANCE.md](PERFORMANCE.md) | Where decode time goes, the backend in use, and the options for going faster |
+| [RESULTS.md](RESULTS.md) | Coding results, and measured speed and memory before the speed work: about 2 minutes to first token at 32K tokens, 2-second follow-ups, 8–11 tok/s decode |
+| [PERFORMANCE.md](PERFORMANCE.md) | Where decode time goes, the speed patches and speculative decoding that brought it to about 15 tok/s, and what's left |
+| [docs/speed-brainstorm-fable.md](docs/speed-brainstorm-fable.md) | An independent analysis of the compute profile, with speed ideas we then tested |
+| [eval/](eval/README.md) | Coding runs, reviews, tasks and harness scripts |
+| [tools/](tools/) | Source of the relay (`m5relay`) and server probe (`m5probe`) |
 | [QUALITY.md](QUALITY.md) | Our build scored against official API output, and compared with ds4's Q2 and Q4 builds |
 | [converter/](converter/README.md) | Our local converter (Plan Phase 2). No network calls. The current 398 GiB build, with lossless FP4 experts, is on the Mac at `~/models/dsv41-mac` |
 | `paper/2610.36564v1.pdf`, `paper/2610.36564v1.html` | The paper, downloaded 2026-10-29 |
@@ -76,8 +87,7 @@ What it claims (from the paper's text and tables, as read on 2026-10-29):
   - `N:\ai-models\notes.md` is wrong on this: it calls the weights the same and maps this folder to the original repo at `314113f8a7da`.
   - **Only that one shard has been hash-checked.** The rest match by size.
 - **Why the Mac should beat the paper:** with ~95 GB of the 112 GB budget left for the expert cache, about half of the 208 GiB of experts stay in memory, against ~2% on the Air.
-  - A review agent's rough estimate: **2–6 tok/s** decode. That's its arithmetic, not a measurement.
-  - It assumes ~5 GB/s of sustained SSD reads, a figure that hasn't been measured.
+  - A review agent's early estimate was 2–6 tok/s decode. Measured decode is about 10 tok/s plain, and about 15 tok/s with speculative decoding ([PERFORMANCE.md](PERFORMANCE.md)).
 
 ## Working on this repo
 

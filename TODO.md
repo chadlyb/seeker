@@ -22,7 +22,7 @@ Reach 20–25 tok/s in real decode, with reads still real and no loss of quality
 - Rescore or discount earlier runs that had the image leak. The `flint` runs may have read the same copy ([review](eval/results/swe-round1/REVIEW-deepseek-1017-r1.md#4-the-leak-in-the-benchmark-image)).
 - Add `queryset_pickle` and similar wider modules to the review checklist. Hidden tests missed several real regressions.
 - Decide on a ds4 Q2 trial: it needs Command Line Tools and more disk. Its quality looks about equal to ours ([QUALITY.md](QUALITY.md)).
-- Before sharing this repo with [PAPER.md](PAPER.md): commit today's work, and remove private details such as NAS addresses and user paths from `README.md`, `PLAN.md` and the raw logs.
+- Before sharing this repo with [PAPER.md](PAPER.md): remove private details such as NAS addresses and user paths from `README.md`, `PLAN.md` and the raw logs.
 - Test whether read scheduling can win back speed. Reads take about 36 ms per token on the final build.
 - Test quality above 32K tokens, using ds4's 64K and 96K prompts with fresh Fireworks answers.
 - Add `--layer-bits` and the chosen scheme to `converter/README.md`.

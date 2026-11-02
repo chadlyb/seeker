@@ -90,6 +90,9 @@ Out of scope for now: images (the model's vision path), multi-machine setups, an
 3. **End to end:** greedy generations on fixed prompts, compared with the oracle where feasible. Then a small task eval, for example a few `mac-eval` probes and one coding task, before anyone trusts it.
 
 ### Phase 5: performance
+
+**Status:** done on the reference runtime. Real agent sessions decode at about 15 tok/s with speculative decoding and our speed patches, against 0.21–0.72 on the paper's Air. The current target is 20–25 tok/s ([PERFORMANCE.md](PERFORMANCE.md), [TODO.md](TODO.md#target)).
+
 1. **Sweep cache size** (for example 32 / 64 / 95 GB), lookahead and speculation. Record tok/s, hit rate, SSD bytes per token, time to first token and peak memory.
 2. **Compare** with the paper's Air numbers and with the Phase 0 estimate. Explain any gap.
 3. **Write a results doc** with raw logs kept separately.

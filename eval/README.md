@@ -5,7 +5,7 @@ This folder holds what you need to read, repeat or challenge the coding and qual
 | Path | What it is | Copied from |
 |---|---|---|
 | [results/swe-round1/](results/swe-round1/) | Both DeepSeek SWE-20 runs, their patch reviews and the gold patches | `local-llm-eval/eval/results/swe-round1/` |
-| [results/custom-go/](results/custom-go/) | DeepSeek runs on the custom Go tasks, with reviews and rebuilt code, and the [agent team test](results/custom-go/team-qwen-deepseek-r1/REPORT.md) | Written here |
+| [results/custom-go/](results/custom-go/) | DeepSeek runs on the custom Go tasks, with reviews and rebuilt code, the [speed comparison runs](results/custom-go/OVERNIGHT-2026-11-02.md), and the [agent team test](results/custom-go/team-qwen-deepseek-r1/REPORT.md) | Written here |
 | [custom-tasks/go/](custom-tasks/go/README.md) | The 12 Go tasks, including hidden tests and reference solutions | `local-llm-eval/eval/custom-tasks/go/` |
 | [harness/HANDOFF.md](harness/HANDOFF.md) | How the VM and harnesses work, with known gotchas | `local-llm-eval/eval/HANDOFF.md` |
 | [harness/PINS.md](harness/PINS.md) | Pinned images, tools and datasets | `local-llm-eval/eval/PINS.md` |
@@ -14,7 +14,9 @@ This folder holds what you need to read, repeat or challenge the coding and qual
 | [../tools/m5relay/](../tools/m5relay/README.md) | The relay between the VM and the Mac, source only | `mac-eval/m5relay/` |
 | [../tools/m5probe/](../tools/m5probe/) | The server probe and its past results, source only | `mac-eval/m5probe/` |
 
-The scripts directly in this folder are the ones the DeepSeek runs used. `harness/vm/run-swe.sh` is the earlier general version, and the VM holds the live copies under `~/eval/bin/`.
+The scripts directly in this folder are the ones the DeepSeek runs used. `harness/vm/run-swe.sh` is the earlier general version, and the VM holds the live copies under `~/eval/bin/`. [overnight-2026-11-02.sh](overnight-2026-11-02.sh) is a PC-side queue that restarts the server before each Go run. It's a good template for comparing server settings.
+
+[OVERNIGHT-HANDOFF.md](OVERNIGHT-HANDOFF.md) is the runbook for a SWE-20 run, written for `deepseek-fp4-r1`. That run is done ([RESULTS.md](../RESULTS.md)). The runbook still serves for the next one.
 
 ## Things to know
 

@@ -18,7 +18,10 @@ Converter-only terms (stage, task, manifest, stride and others) are in [converte
 - **Speculation / lookahead / expert guess:** reading likely next-layer experts while the current layer computes. Not the same as speculative decoding.
 - **Speculative decoding / DSpark:** drafting a few tokens with three small layers, then checking them with the full model in one batch. Enabled with `DEEPINFER_ENABLE_MTP_VARLEN=1`.
 - **Small-batch path:** our decode-style handling of forwards of up to 8 tokens (`DEEPINFER_SMALL_BATCH`). It makes speculative decoding pay off here.
-- **Speed patch:** an optional runtime change in [smoke/speed_patches.py](smoke/speed_patches.py), turned on by an environment variable.
+- **Speed patch:** a runtime change in [smoke/speed_patches.py](smoke/speed_patches.py), turned on by an environment variable. `run-server.sh` turns the tested ones on by default.
+- **Horizon:** how many layers ahead an expert guess looks (`DEEPINFER_SPEC_HORIZON`). The runtime's default is 1.
+- **Truncated response:** a reply that hit the server's 4096-token default for `max_tokens`. Terminus-2 throws it away and asks again, so its decode time is lost.
+- **Steady tok/s:** decode speed in a benchmark after its warmup tokens, as [dspark_speed.py](smoke/dspark_speed.py) reports it.
 - **Prefill:** running the prompt through the model before the first output token.
 - **Decode:** generating output tokens, one at a time.
 - **Bounded replay:** a prefill shortcut. Layers 0–20 process the whole prompt, and layers 21–39 process only the last 140 tokens.
@@ -27,6 +30,6 @@ Converter-only terms (stage, task, manifest, stride and others) are in [converte
 ## Project
 
 - **Reference runtime:** DeepInfer-Mac's engine, pinned at `a4df33c`. We run a reduced copy of it in a sandbox.
-- **Build:** the converter's 338 GiB output, at `~/models/dsv41-mac` on the Mac.
+- **Build:** the converter's output, at `~/models/dsv41-mac` on the Mac. The current one keeps the original FP4 experts, at 398 GiB. The earlier one used the paper's 2/3/4-bit scheme, at 338 GiB.
 - **dsserve:** our OpenAI-compatible server, in [server/](server/README.md).
 - **1017:** the `DeepSeek-V4.1-Flash-1017` release, the one we use. It has different weights from the original `DeepSeek-V4.1-Flash`.

@@ -1,6 +1,8 @@
 # Handoff: overnight SWE-20 run on the FP4 build
 
-You're taking over one job: run the 20-task coding benchmark on the final build of DeepSeek V4.1 Flash, score it, review the patches and write it up. Nothing has started. **Start only when the user tells you to.**
+You're taking over one job: run the 20-task coding benchmark on the final build of DeepSeek V4.1 Flash, score it, review the patches and write it up. **Start only when the user tells you to.**
+
+> **Status:** `deepseek-fp4-r1` ran on 2026-11-01 and is written up in [../RESULTS.md](../RESULTS.md). Use this file as the runbook for the next SWE-20 run, with a new run name. Since then, `run-server.sh` turns on DSpark and the speed patches by default. To repeat `deepseek-fp4-r1`'s exact setup, set each of them to empty ([../server/README.md](../server/README.md)). With them on, the run also tests the speed work.
 
 ## Read these first
 

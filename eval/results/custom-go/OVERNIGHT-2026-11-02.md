@@ -31,18 +31,21 @@ Server decode in tok/s, by prompt size. Only requests with a prompt over 200 tok
 
 ## Agent time and solve rate
 
+The baseline is [custom-deepseek-fp4-r1](custom-deepseek-fp4-r1/), with no speed changes.
+
 | Task | Baseline | spec-r1 | spec-r2 | nodspark-r1 |
 |---|---|---|---|---|
-| rowql | pass | 23/23, 51 min | **19/23**, 42 min | **22/23**, 52 min |
-| dagrun | pass | 20/20, 30 | 20/20, 20 | 20/20, 40 |
-| tagrle-codec | pass | 9/9, 12 | 9/9, 8 | **7/9**, 21 |
-| logtally-cli | pass | 9/9, 7 | 9/9, 6 | 9/9, 14 |
-| agenda-bugfix | pass | 17/17, 5 | 17/17, 5 | 17/17, 6 |
+| rowql | **22/23**, 75 min | 23/23, 51 min | **19/23**, 42 min | **22/23**, 52 min |
+| dagrun | 20/20, 50 | 20/20, 30 | 20/20, 20 | 20/20, 40 |
+| tagrle-codec | 9/9, 12 | 9/9, 12 | 9/9, 8 | **7/9**, 21 |
+| logtally-cli | 9/9, 30 | 9/9, 7 | 9/9, 6 | 9/9, 14 |
+| agenda-bugfix | 17/17, 9 | 17/17, 5 | 17/17, 5 | 17/17, 6 |
+| Solved | 4/5 | 5/5 | 4/5 | 3/5 |
 | Total agent minutes | 176 | 105 | 81 | 133 |
 
 Responses that hit the 4096-token default were thrown away: 74.6 decode minutes in the baseline, 19.5 in r1, 2.8 in r2, 22.3 in nodspark-r1 and 10.9 in the hard pair. Some of the time gap between runs comes from this, not from speed.
 
-**The failures look like chance, not DSpark.** r1 and r2 used identical settings and still split on rowql. Each task ran once at temperature 1.0. The failures:
+**The failures look like chance, not DSpark.** r1 and r2 used identical settings and still split on rowql. rowql also failed one test in the baseline. Each task ran once at temperature 1.0. The failures:
 - **spec-r2 rowql:** four tests on mixed-type columns and on an unknown column in an empty table (`TestNumberFormatting`, `TestSort`, `TestGroupAggregates`, `TestUnknownTableAndColumns`).
 - **nodspark-r1 rowql:** `TestDrop` got an empty result after dropping columns.
 - **nodspark-r1 tagrle-codec:** the decoder rejects runs its own encoder writes (`TestRoundTripRandom`), and rejects a long non-canonical run (`TestDecodeNonCanonical`).
