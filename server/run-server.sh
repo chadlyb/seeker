@@ -22,6 +22,14 @@ cat >"$profile" <<EOF
 (allow file-write* (literal "$model/engram_token_map.npy"))
 EOF
 
-# The one-kernel hc Sinkhorn: about 11% faster decode. Set DEEPINFER_HC_KERNEL= to turn it off. See PERFORMANCE.md.
+# Speed defaults, each turned off by setting it to empty, e.g. DEEPINFER_ENABLE_MTP_VARLEN= . See PERFORMANCE.md.
+# Together they decoded about 1.5x faster in real agent sessions.
+#   DEEPINFER_HC_KERNEL: the one-kernel hc Sinkhorn.
+#   DEEPINFER_ENABLE_MTP_VARLEN: DSpark speculative decoding.
+#   DEEPINFER_ASYNC_EXPERTS, DEEPINFER_NO_INDEX_EVAL, DEEPINFER_SMALL_BATCH: the speed patches in speed_patches.py.
 export DEEPINFER_HC_KERNEL=${DEEPINFER_HC_KERNEL-1}
+export DEEPINFER_ENABLE_MTP_VARLEN=${DEEPINFER_ENABLE_MTP_VARLEN-1}
+export DEEPINFER_ASYNC_EXPERTS=${DEEPINFER_ASYNC_EXPERTS-1}
+export DEEPINFER_NO_INDEX_EVAL=${DEEPINFER_NO_INDEX_EVAL-1}
+export DEEPINFER_SMALL_BATCH=${DEEPINFER_SMALL_BATCH-8}
 sandbox-exec -f "$profile" "$py" -I -B "$here/dsserve.py" --code "$here" --model "$model" --port "$port" "$@"
