@@ -292,7 +292,7 @@ One layer ahead gave about 4% on the same output, and cut SSD wait by 5–9 ms. 
 
 At 15 tok/s in real sessions, the target of 20–25 needs about 15–25 ms less per token. Reads still cost 32–41 ms per token in speculative runs, and compute about 49 ms per single token. The remaining ideas:
 - Segmented LRU in the real store: about 1 fewer miss per token in simulation ([Cache policies](#cache-policies)).
-- Guesses during batches: about +5%, confirmed, but not yet on by default.
+- Guesses during batches: about +5% in short tests, now on by default, but not yet checked in a real session.
 - The partial-accept re-feed in DSpark.
 - Fewer per-op costs in compute, which likely needs work below MLX's op model.
 

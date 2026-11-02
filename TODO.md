@@ -8,7 +8,7 @@ Reach 20–25 tok/s in real decode, with reads still real and no loss of quality
 
 ## Imminent
 
-- Turn on `DEEPINFER_SPEC_BATCH=1` by default in `run-server.sh`. Three repeats gave about +5% with identical output ([report](eval/results/custom-go/OVERNIGHT-2026-11-02.md#spec_batch-repeat)).
+- Check `DEEPINFER_SPEC_BATCH=1` in a real agent session. It is on by default after short tests only ([report](eval/results/custom-go/OVERNIGHT-2026-11-02.md#spec_batch-repeat)).
 - Raise the server's default `max_tokens` from 4096, or document it. Terminus-2 sends none, and each response that hits the limit is thrown away. The baseline Go runs lost 74.6 decode minutes this way, and the overnight runs 2.8–22.3 each.
 - Run each Go task several times per setting. One run per task at temperature 1.0 gave 3/5 to 5/5 with the same settings, so quality differences between settings can't show ([report](eval/results/custom-go/OVERNIGHT-2026-11-02.md)).
 - Log DSpark acceptance per request, to explain slow spots such as 10–20K prompts on the hard pair.

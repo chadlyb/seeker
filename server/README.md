@@ -21,9 +21,10 @@ pkill -f dsserve.py
 `run-server.sh` turns on these speed changes by default:
 - the one-kernel hc Sinkhorn (`DEEPINFER_HC_KERNEL`),
 - DSpark speculative decoding (`DEEPINFER_ENABLE_MTP_VARLEN`),
-- the speed patches (`DEEPINFER_ASYNC_EXPERTS`, `DEEPINFER_NO_INDEX_EVAL`, `DEEPINFER_SMALL_BATCH`).
+- the speed patches (`DEEPINFER_ASYNC_EXPERTS`, `DEEPINFER_NO_INDEX_EVAL`, `DEEPINFER_SMALL_BATCH`),
+- expert guesses during small batches (`DEEPINFER_SPEC_BATCH`).
 
-Together they decoded about 1.5x faster in real agent sessions ([results](../PERFORMANCE.md#speed-patches)). To turn one off, set its variable to empty, for example `DEEPINFER_ENABLE_MTP_VARLEN= ./run-server.sh ...`. The `loaded` line in the log shows which are on.
+The first three decoded about 1.5x faster in real agent sessions, and the guesses add about 5% in short tests ([results](../PERFORMANCE.md#speed-patches)). To turn one off, set its variable to empty, for example `DEEPINFER_ENABLE_MTP_VARLEN= ./run-server.sh ...`. The `loaded` line in the log shows which are on.
 
 To reach it from the PC, open a tunnel:
 

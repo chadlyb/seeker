@@ -27,9 +27,11 @@ EOF
 #   DEEPINFER_HC_KERNEL: the one-kernel hc Sinkhorn.
 #   DEEPINFER_ENABLE_MTP_VARLEN: DSpark speculative decoding.
 #   DEEPINFER_ASYNC_EXPERTS, DEEPINFER_NO_INDEX_EVAL, DEEPINFER_SMALL_BATCH: the speed patches in speed_patches.py.
+#   DEEPINFER_SPEC_BATCH: expert guesses during small batches, about 5% more in short tests. Needs DEEPINFER_SMALL_BATCH.
 export DEEPINFER_HC_KERNEL=${DEEPINFER_HC_KERNEL-1}
 export DEEPINFER_ENABLE_MTP_VARLEN=${DEEPINFER_ENABLE_MTP_VARLEN-1}
 export DEEPINFER_ASYNC_EXPERTS=${DEEPINFER_ASYNC_EXPERTS-1}
 export DEEPINFER_NO_INDEX_EVAL=${DEEPINFER_NO_INDEX_EVAL-1}
 export DEEPINFER_SMALL_BATCH=${DEEPINFER_SMALL_BATCH-8}
+export DEEPINFER_SPEC_BATCH=${DEEPINFER_SPEC_BATCH-1}
 sandbox-exec -f "$profile" "$py" -I -B "$here/dsserve.py" --code "$here" --model "$model" --port "$port" "$@"
