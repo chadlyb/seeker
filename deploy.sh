@@ -2,7 +2,7 @@
 # Runs on the PC, from Git Bash. Copies this repo's code to the Mac, which has no working git.
 # Each deployed folder gets a DEPLOYED file naming the commit it came from.
 #
-#   deploy.sh            copy the converter, server and test drivers, plus the reduced runtime
+#   deploy.sh            copy the converter, server and test drivers, the reduced runtime, and dsnative's source
 #   deploy.sh --check    compare what's on the Mac with this working tree; copies nothing
 set -euo pipefail
 
@@ -12,6 +12,9 @@ nas=${DEPLOY_NAS:-/n/ai-models/DeepSeek-V4.1-Flash-1017}
 ssh_opts=(-o ClearAllForwardings=yes)
 tool_dir='~/dsconvert'
 run_dir='~/deepinfer-smoke'
+native_dir='~/dsnative'
+# dsnative builds on the Mac, so only its sources go across
+mapfile -t native_files < <(cd "$repo/native" && find Makefile src -type f | sort)
 
 # Only what a text-only run needs. See AUDIT.md for why the rest of the runtime stays out.
 runtime_files=(
@@ -34,7 +37,7 @@ corpus_files=(
 commit() {
     local id
     id=$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo none)
-    if [ -n "$(git -C "$repo" status --porcelain -- converter smoke server ':(exclude)*/logs/*' 2>/dev/null)" ]; then
+    if [ -n "$(git -C "$repo" status --porcelain -- converter smoke server native ':(exclude)*/logs/*' 2>/dev/null)" ]; then
         id="$id+uncommitted"
     fi
     echo "$id"
@@ -69,6 +72,7 @@ if [ "${1:-}" = --check ]; then
         esac
     done
     check "$run_dir" "$runtime_src" "${unpatched[@]}" || rc=1
+    check "$native_dir" "$repo/native" "${native_files[@]}" || rc=1
     ssh -n "${ssh_opts[@]}" "${DS_HOST:-mac}" "echo deployed from: \$(cat $run_dir/DEPLOYED 2>/dev/null)"
     exit "$rc"
 fi
@@ -83,4 +87,6 @@ tar -C "$repo/server" -cf - "${server_files[@]}" | ssh "${ssh_opts[@]}" "${DS_HO
 ssh -n "${ssh_opts[@]}" "${DS_HOST:-mac}" "$mac_py -I -B $run_dir/apply_fp4_runtime.py $run_dir $run_dir"
 (cd "$nas" && cat "${corpus_files[@]}") | ssh "${ssh_opts[@]}" "${DS_HOST:-mac}" "cat > $run_dir/corpus.txt"
 ssh -n "${ssh_opts[@]}" "${DS_HOST:-mac}" "chmod +x $run_dir/run-smoke.sh $run_dir/run-server.sh; rm -f $run_dir/run.sh; echo $id > $run_dir/DEPLOYED"
+tar -C "$repo/native" -cf - "${native_files[@]}" |
+    ssh "${ssh_opts[@]}" "${DS_HOST:-mac}" "mkdir -p $native_dir && tar -C $native_dir -xf - && echo $id > $native_dir/DEPLOYED"
 echo "deployed $id"

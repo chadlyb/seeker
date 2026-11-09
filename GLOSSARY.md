@@ -12,6 +12,8 @@ Converter-only terms (stage, task, manifest, stride and others) are in [converte
 
 ## Runtime
 
+- **Reference runtime:** DeepInfer-Mac's Python and MLX runtime, reduced and with our speed patches. dsserve runs it, and dsnative checks its values against it.
+- **dsnative:** our own engine in C, Objective-C and Metal, in [native/](native/README.md).
 - **Expert record:** one routed expert's quantized weights, stored contiguously and page-aligned, so a single read loads it.
 - **Expert cache / slab:** preallocated GPU-visible memory holding recently used expert records, evicted least recently used first.
 - **Hit rate:** the share of a token's routed experts already in the cache.

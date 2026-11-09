@@ -6,7 +6,7 @@ A recent paper and its code show this working on a 24 GB MacBook Air. The plan i
 
 ## Where it stands
 
-- **It runs, on the paper's own runtime,** reduced and sandboxed ([AUDIT.md](AUDIT.md)). Our own runtime port is parked.
+- **It runs, on the paper's own runtime,** reduced and sandboxed ([AUDIT.md](AUDIT.md)). Our own engine, [dsnative](native/README.md), has started.
 - **The build** keeps the original FP4 experts, losslessly: 398 GiB on the Mac's SSD, with a 90 GiB expert cache.
 - **Speed:** real agent sessions decode at about 15 tok/s, with DSpark speculative decoding and our speed patches on by default. The target is 20–25 ([PERFORMANCE.md](PERFORMANCE.md#speed-patches)).
 - **Coding:** 17/20 on our SWE-20 set, and all seven custom Go tasks passed at least once ([RESULTS.md](RESULTS.md), [Go runs](eval/results/custom-go/OVERNIGHT-2026-11-02.md)).
@@ -28,6 +28,7 @@ A recent paper and its code show this working on a 24 GB MacBook Air. The plan i
 | [eval/](eval/README.md) | Coding runs, reviews, tasks and harness scripts |
 | [tools/](tools/) | Source of the relay (`m5relay`) and server probe (`m5probe`) |
 | [QUALITY.md](QUALITY.md) | Our build scored against official API output, and compared with ds4's Q2 and Q4 builds |
+| [native/](native/README.md) | dsnative, our own engine in C, Objective-C and Metal. Started; nothing runs the model yet |
 | [converter/](converter/README.md) | Our local converter (Plan Phase 2). No network calls. The current 398 GiB build, with lossless FP4 experts, is on the Mac at `~/models/dsv41-mac` |
 | `paper/2610.36564v1.pdf`, `paper/2610.36564v1.html` | The paper, downloaded 2026-10-29 |
 | `reference/DeepInfer-Mac-a4df33c552591f4562e9d584f4faff641697b58a.tar.gz` | The reference code at commit `a4df33c`, as GitHub's archive tarball |

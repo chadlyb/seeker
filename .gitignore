@@ -4,3 +4,6 @@ paper/
 
 __pycache__/
 *.pyc
+
+# dsnative build output
+native/build/

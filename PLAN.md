@@ -78,6 +78,9 @@ Out of scope for now: images (the model's vision path), multi-machine setups, an
 3. **Check it:** dequantize a sample of experts and compare with the FP8 source (error statistics per layer). Compare a few records byte for byte with the reference converter's output for the same tensor, by porting its record-writing function, not by running its downloader.
 
 ### Phase 3: runtime
+
+**Status:** started as [dsnative](native/README.md), in C, Objective-C and Metal. Its milestones are in [native/TODO.md](native/TODO.md).
+
 1. **Resident set:** load the dense weights. Prove memory stays near ~8 GB.
 2. **Expert store:** page-aligned reads straight into preallocated MLX buffers, bypassing the page cache (`F_NOCACHE`, `preadv`), an LRU over slots, and parallel IO threads. Benchmark it alone against the Phase 0 SSD numbers.
 3. **The model forward pass,** ported op for op from the official reference: attention with the indexer, cross-layer KV, Hyper-Connections, the MoE with routing, and Engram lookups.
