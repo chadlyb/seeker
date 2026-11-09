@@ -71,6 +71,12 @@ struct dsn_engine {
     int32_t *slot_of;   // [n_layers * n_routed] -> slot or -1
     int32_t *slot_key;  // slot -> key or -1
     uint64_t *slot_used;
+    uint64_t pin_tick;             // slots used at or after this tick belong to the layer being routed
+    dispatch_group_t *slot_read;   // the read still filling a slot, or NULL
+    char *slot_spec;               // read on a guess and not yet used
+    volatile int read_failed;
+    dispatch_queue_t ioq;
+    int spec_k, pred, plogits, pw, rw2;  // guesses per layer; their ids, scores, weights; reordered routing weights
 
     uint16_t *keep;
     dsn_engine_stats st;
@@ -225,34 +231,62 @@ static void hc_post(dsn_engine *e, dsn_batch *b, int h, int residual, int mix, u
     run(e, b, P_HCPOST, a, 5, (n + 255) / 256, 4, 1, 256, 1);
 }
 
-// ---- the expert cache
+// ---- the expert cache: slots in one slab, least recently used first out. A slot whose record is
+// still being read has a dispatch group to wait on.
 
-static int expert_slot(dsn_engine *e, int layer, int expert) {
-    const int key = layer * e->bd.args.n_routed_experts + expert;
-    int s = e->slot_of[key];
-    e->tick++;
-    if (s >= 0) {
-        e->slot_used[s] = e->tick;
-        e->st.expert_hits++;
-        return s;
-    }
-    // the least recently used slot; this layer's other experts were just touched, so they stay
+// a slot for key: the least recently used one not pinned (used this layer) and not being read
+static int claim_slot(dsn_engine *e, int key) {
+    int s = -1;
     uint64_t best = UINT64_MAX;
     for (int i = 0; i < e->n_slots; i++)
-        if (e->slot_used[i] < best) {
+        if (e->slot_used[i] < best && e->slot_used[i] < e->pin_tick && !e->slot_read[i]) {
             best = e->slot_used[i];
             s = i;
         }
+    if (s < 0) {
+        fail(e, "no free expert slot: the cache is too small");
+        return -1;
+    }
     if (e->slot_key[s] >= 0) e->slot_of[e->slot_key[s]] = -1;
-    double t = now_s();
-    if (dsn_expert_read(&e->bd.experts[layer], expert, (char *)C(e->slab) + e->slot_stride * (uint64_t)s))
-        return fail(e, "reading expert %d of layer %d", expert, layer);
-    e->st.read_s += now_s() - t;
-    e->st.expert_misses++;
     e->slot_key[s] = key;
     e->slot_of[key] = s;
     e->slot_used[s] = e->tick;
     return s;
+}
+
+// starts reading an expert's record into slot s on the IO queue
+static void start_read(dsn_engine *e, int layer, int expert, int s) {
+    dispatch_group_t g = dispatch_group_create();
+    const dsn_expert_file *f = &e->bd.experts[layer];
+    char *dst = (char *)C(e->slab) + e->slot_stride * (uint64_t)s;
+    volatile int *failed = &e->read_failed;
+    dispatch_group_async(g, e->ioq, ^{
+        if (dsn_expert_read(f, expert, dst)) *failed = 1;
+    });
+    e->slot_read[s] = g;
+}
+
+// waits until slot s's record is in memory
+static void wait_slot(dsn_engine *e, int s) {
+    if (!e->slot_read[s]) return;
+    double t = now_s();
+    dispatch_group_wait(e->slot_read[s], DISPATCH_TIME_FOREVER);
+    e->st.read_s += now_s() - t;
+    dispatch_release(e->slot_read[s]);
+    e->slot_read[s] = NULL;
+}
+
+// starts reads for guessed experts of a layer, unless cached or already being read
+static void speculate(dsn_engine *e, int layer, const uint32_t *ids, int n) {
+    for (int i = 0; i < n; i++) {
+        const int key = layer * e->bd.args.n_routed_experts + (int)ids[i];
+        if (e->slot_of[key] >= 0) continue;
+        int s = claim_slot(e, key);
+        if (s < 0) return;
+        e->slot_spec[s] = 1;
+        start_read(e, layer, (int)ids[i], s);
+        e->st.spec_reads++;
+    }
 }
 
 // ---- Engram
@@ -457,23 +491,15 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer) {
 
 // ---- the routed experts of one layer, once its ids are known
 
-static int routed(dsn_engine *e, dsn_batch *b, int layer) {
+// encodes experts rows [r0, r0 + n) of this layer's pairs: w1 and w3 on the shared input, the
+// weighted SwiGLU, fp8 fake-quant, w2. Row i's output goes to oe row i.
+static void expert_group(dsn_engine *e, dsn_batch *b, int layer, uint32_t r0, uint32_t n) {
     const dsn_args *A = &e->bd.args;
-    const uint32_t D = (uint32_t)A->dim, I = (uint32_t)A->moe_inter_dim, k = (uint32_t)A->n_activated_experts;
-    const uint32_t *ids = C(e->ids);
-    uint32_t p1[MAX_K][2], p2[MAX_K][2];
-    for (uint32_t i = 0; i < k; i++) {
-        int s = expert_slot(e, layer, (int)ids[i]);
-        if (s < 0) return -1;
-        p1[i][0] = 0, p1[i][1] = (uint32_t)s;
-        p2[i][0] = i, p2[i][1] = (uint32_t)s;
-    }
-    uint32_t *pb1 = (uint32_t *)C(e->pairs1) + (size_t)layer * MAX_K * 2, *pb2 = (uint32_t *)C(e->pairs2) + (size_t)layer * MAX_K * 2;
-    memcpy(pb1, p1, k * 8);
-    memcpy(pb2, p2, k * 8);
-    const uint64_t po = (uint64_t)layer * MAX_K * 8;
+    const uint32_t D = (uint32_t)A->dim, I = (uint32_t)A->moe_inter_dim;
+    const uint64_t po = ((uint64_t)layer * MAX_K + r0) * 8;
     const dsn_expert_file *ef = &e->bd.experts[layer];
     float limit = (float)A->swiglu_limit;
+    uint32_t use = 1;
     for (int pj = 0; pj < 3; pj++) {
         const dsn_proj *pr = &ef->proj[pj];
         struct {
@@ -482,16 +508,69 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer) {
         } ga = {e->slot_stride, pr->q_off, pr->s_off, pr->in, pr->out};
         int fast = pr->out % 8 == 0 && pr->in % 512 == 0;
         if (pj == 2) {
-            dsn_arg s[] = {BUF(e->ge), BUF(e->ue), BUF(e->rw), BUF(e->he), VAL(I), VAL(limit), VAL(k)};
-            uint32_t use = 1;
-            s[6] = (dsn_arg)VAL(use);
-            run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, k, 1, 256, 1);
-            act_quant(e, b, e->he, 0, e->he, 0, k * I);
+            dsn_arg s[] = {AT(e->ge, r0 * I * 2), AT(e->ue, r0 * I * 2), AT(e->rw2, ((uint64_t)layer * MAX_K + r0) * 4), AT(e->he, r0 * I * 2),
+                           VAL(I), VAL(limit), VAL(use)};
+            run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, n, 1, 256, 1);
+            act_quant(e, b, e->he, r0 * I * 2, e->he, r0 * I * 2, n * I);
         }
-        int xin = pj < 2 ? e->xq : e->he, yout = pj == 0 ? e->ge : pj == 1 ? e->ue : e->oe;
-        dsn_arg a[] = {BUF(e->slab), BUF(xin), BUF(yout), AT(pj < 2 ? e->pairs1 : e->pairs2, po), VAL(ga)};
-        run(e, b, fast ? P_G4F : P_G4, a, 5, 1, (uint32_t)(pr->out + 7) / 8, k, 32, 2);
+        // w1 and w3 read the one input row; w2 reads row i of he (pairs2 hold rows relative to r0)
+        int xin = pj < 2 ? e->xq : e->he;
+        uint64_t xo = pj < 2 ? 0 : (uint64_t)r0 * I * 2;
+        int yout = pj == 0 ? e->ge : pj == 1 ? e->ue : e->oe;
+        uint64_t yo = (uint64_t)r0 * (pj < 2 ? I : D) * 2;
+        dsn_arg a[] = {BUF(e->slab), AT(xin, xo), AT(yout, yo), AT(pj < 2 ? e->pairs1 : e->pairs2, po), VAL(ga)};
+        run(e, b, fast ? P_G4F : P_G4, a, 5, 1, (uint32_t)(pr->out + 7) / 8, n, 32, 2);
     }
+}
+
+// The routed experts of one layer, once its ids are known. Cached experts go first, in a
+// command buffer committed at once, so the GPU computes them while the missing ones are read;
+// then this layer's reads are waited for, guesses for the next layer started, and the rest run.
+static int routed(dsn_engine *e, dsn_batch *b, int layer) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, k = (uint32_t)A->n_activated_experts;
+    const uint32_t *ids = C(e->ids);
+    const float *w = C(e->rw);
+    e->tick++;
+    e->pin_tick = e->tick;
+    // order: ready hits first, then experts being read or to be read
+    int slot[MAX_K], ready[MAX_K];
+    for (uint32_t i = 0; i < k; i++) {
+        const int key = layer * A->n_routed_experts + (int)ids[i];
+        int s = e->slot_of[key];
+        if (s >= 0) {
+            e->slot_used[s] = e->tick;
+            ready[i] = !e->slot_read[s];
+            if (e->slot_spec[s]) e->st.spec_used++, e->slot_spec[s] = 0;
+            e->st.expert_hits++;
+        } else {
+            s = claim_slot(e, key);
+            if (s < 0) return -1;
+            start_read(e, layer, (int)ids[i], s);
+            ready[i] = 0;
+            e->st.expert_misses++;
+        }
+        slot[i] = s;
+    }
+    uint32_t order[MAX_K], h = 0;
+    for (uint32_t i = 0; i < k; i++)
+        if (ready[i]) order[h++] = i;
+    uint32_t n = h;
+    for (uint32_t i = 0; i < k; i++)
+        if (!ready[i]) order[n++] = i;
+    uint32_t *pb1 = (uint32_t *)C(e->pairs1) + (size_t)layer * MAX_K * 2, *pb2 = (uint32_t *)C(e->pairs2) + (size_t)layer * MAX_K * 2;
+    float *w2 = (float *)C(e->rw2) + (size_t)layer * MAX_K;
+    for (uint32_t r = 0; r < k; r++) {
+        pb1[2 * r] = 0, pb1[2 * r + 1] = (uint32_t)slot[order[r]];
+        pb2[2 * r] = r < h ? r : r - h, pb2[2 * r + 1] = (uint32_t)slot[order[r]];
+        w2[r] = w[order[r]];
+    }
+    if (h) expert_group(e, b, layer, 0, h);
+    dsn_batch_commit(b);
+    for (uint32_t r = h; r < k; r++) wait_slot(e, slot[order[r]]);
+    if (e->read_failed) return fail(e, "reading an expert of layer %d failed", layer);
+    if (e->spec_k && layer + 1 < A->n_layers) speculate(e, layer + 1, C(e->pred), e->spec_k);
+    if (h < k) expert_group(e, b, layer, h, k - h);
     dsn_arg s[] = {BUF(e->shared), BUF(e->oe), BUF(e->moe_out), VAL(D), VAL(k)};
     run(e, b, P_MOESUM, s, 5, (D + 255) / 256, 1, 1, 256, 1);
     return 0;
@@ -551,6 +630,14 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
             dsn_arg r[] = {BUF(e->logits), AT(wb, woff(e, layer, "ffn.gate.bias")), BUF(e->ids), BUF(e->rw), VAL(n_exp), VAL(k),
                            VAL(route_scale)};
             run(e, b, P_ROUTER, r, 7, 1, 1, 1, 512, 1);
+            if (e->spec_k && layer + 1 < A->n_layers) {
+                // guesses for the next layer: its own router on this layer's ffn input, as the reference does
+                matvec(e, b, 1, e->ffn_in, 0, layer + 1, "ffn.gate.weight", e->plogits, 0, D, n_exp);
+                uint32_t sk = (uint32_t)e->spec_k;
+                dsn_arg p[] = {BUF(e->plogits), AT(wbuf(e, layer + 1), woff(e, layer + 1, "ffn.gate.bias")), BUF(e->pred), BUF(e->pw),
+                               VAL(n_exp), VAL(sk), VAL(route_scale)};
+                run(e, b, P_ROUTER, p, 7, 1, 1, 1, 512, 1);
+            }
         }
         LABEL("moe.shared");
         // one fp8 fake-quant of the ffn input serves w1, w3 and the routed experts
@@ -758,6 +845,12 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->slot_of = malloc((size_t)A->n_layers * A->n_routed_experts * sizeof *e->slot_of);
     e->slot_key = malloc((size_t)e->n_slots * sizeof *e->slot_key);
     e->slot_used = calloc((size_t)e->n_slots, sizeof *e->slot_used);
+    e->slot_read = calloc((size_t)e->n_slots, sizeof *e->slot_read);
+    e->slot_spec = calloc((size_t)e->n_slots, 1);
+    e->ioq = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+    e->spec_k = o->spec_k < 0 ? 0 : o->spec_k > MAX_K ? MAX_K : o->spec_k;
+    e->pred = alloc(e, MAX_K * 4), e->plogits = alloc(e, (size_t)A->n_routed_experts * 4), e->pw = alloc(e, MAX_K * 4);
+    e->rw2 = alloc(e, (size_t)A->n_layers * MAX_K * 4);
     for (int i = 0; i < A->n_layers * A->n_routed_experts; i++) e->slot_of[i] = -1;
     for (int i = 0; i < e->n_slots; i++) e->slot_key[i] = -1;
     if (e->bad) {
@@ -772,6 +865,9 @@ fail:
 
 void dsn_engine_close(dsn_engine *e) {
     if (!e) return;
+    for (int i = 0; e->slot_read && i < e->n_slots; i++) wait_slot(e, i);  // reads still writing into the slab
+    free(e->slot_read);
+    free(e->slot_spec);
     for (int i = 0; i < DSN_MAX_LAYERS; i++) dsn_resident_free(&e->w[i]);
     dsn_resident_free(&e->gw);
     dsn_gpu_close(e->g);

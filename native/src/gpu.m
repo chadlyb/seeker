@@ -252,16 +252,21 @@ int dsn_batch_dispatch(dsn_batch *b, int pso, const dsn_arg *args, int nargs, co
         [b->cb commit];
         b->enc = nil;
         b->cb = nil;
-    } else if (g->flush_every && ++b->n_disp >= g->flush_every) {
-        [b->enc endEncoding];
-        [b->cb commit];
-        if (!b->committed) b->committed = [NSMutableArray array];
-        [b->committed addObject:b->cb];
-        b->cb = [g->queue commandBuffer];
-        b->enc = [b->cb computeCommandEncoder];
-        b->n_disp = 0;
+    } else if (++b->n_disp >= g->flush_every && g->flush_every) {
+        dsn_batch_commit(b);
     }
     return 0;
+}
+
+void dsn_batch_commit(dsn_batch *b) {
+    if (b->cbs || !b->n_disp) return;  // profiling commits every dispatch already
+    [b->enc endEncoding];
+    [b->cb commit];
+    if (!b->committed) b->committed = [NSMutableArray array];
+    [b->committed addObject:b->cb];
+    b->cb = [b->g->queue commandBuffer];
+    b->enc = [b->cb computeCommandEncoder];
+    b->n_disp = 0;
 }
 
 int dsn_batch_end(dsn_batch *b, double *gpu_ms, char *err, size_t errlen) {

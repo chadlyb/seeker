@@ -4,19 +4,33 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Next
 
+- **The indexer's real top-k.** Past about 512 compressed positions (512 tokens on the ratio-1 layers, 1,024 on ratio-2 layers), the indexer must pick the best 512 with `topk_positions`' total order (bf16 score, then the earlier position on ties), and candidate blocks must pick their best 2,048. The engine stops with an error there now. This blocks any run longer than about 500 tokens, and so the steady-state speed test below.
+- **Steady-state decode speed against the reference.** The cold test (Done) is dominated by reads. Real sessions run with a warm 90 GiB cache and 10–17 misses per token. Run both engines teacher-forced over 1,000+ tokens of a longer prompt (`dump_reference.py` with a larger body and `--steps ""` for timing only), and compare tok/s once the cache is warm. Needs the top-k above, and either a 90 GiB cache over two slabs (Metal caps one buffer at 80.6 GiB) or a comparison at 80 GiB.
 - **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
 - **Faster compute: 42 ms per token now.** The token moves about 12 GB (7.7 dense, 4.5 experts), a floor of about 24 ms at 500 GB/s. The latest profile ([log](logs/profile-fast-20261109.jsonl), 44.8 ms of GPU time over 1,736 dispatches) points at:
   1. **Small kernels' fixed cost.** `act_quant`, `rms_norm` and `rope_tail` take 13–16 µs each whatever their size, about 240 dispatches per token. Fusing `act_quant` into the next matvec's input load, and the norm and RoPE into the projections around them, removes most of them.
   2. **The routed experts, 13.8 ms.** `gather_qmv` reads at 300–430 GB/s. w1 and w3 in one dispatch, with the SwiGLU fused after them, saves a dispatch and a round trip per layer.
   3. **The dense matvecs** (attention projections 8.9 ms, output 7.1, shared expert 4.9) already run at 400–520 GB/s on the big matrices. The small ones (`wq_a`, `wkv`, the shared expert's) are latency-bound and gain from fusion with their neighbors.
-  4. **The 41 syncs per token.** Each layer still waits for its routing ids. With every expert cached, the wait could be skipped: a GPU-side slot table would let the routed experts run without the host. That matters most once milestone 6 makes reads overlap.
-6. **Expert store.** Slabs, `preadv` with `F_NOCACHE`, IO threads, LRU, hits first, the routing event. Measure decode tok/s with real reads.
+  4. **The 41 syncs per token.** Each layer still waits for its routing ids. With every expert cached, the wait could be skipped: a GPU-side slot table would let the routed experts run without the host.
+- **More overlap of reads and compute.** In the cold test, waiting on reads (64 ms) and on the GPU (46 ms) add up to the step time: little overlaps, because a layer's missing experts gate everything after it. Guessing further ahead, segmented LRU, and a waitable event instead of a full sync per layer are the options; the reference runtime's own tests ([PERFORMANCE.md](../PERFORMANCE.md#expert-guesses-little-room-left)) found little room in guessing, so measure first.
 7. **Prefill,** chunked, with bounded replay.
 8. **DSpark** verify batches and the state repair.
 9. **Serving.** Put the engine behind dsserve's API, or a C server modeled on ds4's. Decide when we get there.
 
 ## Done
 
+- **6. Expert store,** 2026-11-09. Missing experts are read in parallel on a GCD queue with `F_NOCACHE`, into slots of one LRU slab. Cached experts go first, in a command buffer committed at once, so the GPU computes them while the rest load. The same pre-sync batch runs the next layer's router on this layer's ffn input and picks 3 guesses, whose reads start once this layer's own misses have landed, as in the reference runtime. Measured on the dump's 152 tokens from a cold 48 GiB cache ([no guesses](logs/run-store-k0-20261109.jsonl), [3 guesses](logs/run-store-k3-20261109.jsonl), [reference](logs/reference-cold-decode-20261109.txt)):
+
+  | Engine | ms per token | tok/s | Misses per token | Waiting on reads |
+  |---|---:|---:|---:|---:|
+  | Reference runtime, no speed patches | 129.6 | 7.72 | | |
+  | dsnative, no guesses | 123.6 | 8.09 | 41.7 | 74.6 ms |
+  | dsnative, 3 guesses per layer | 111.9 | 8.94 | 30.8 | 64.0 ms |
+
+  - **Results are unchanged:** the same 92.1% agreement and KL as before. Guesses and the hits-first order change no values here.
+  - **13.4 of the 16 guessed reads per token were used,** a quarter fewer misses.
+  - **The test is read-bound:** a cold cache and only 152 tokens, so most lookups miss, and reads run at about 10.5 GB/s, near the SSD's limit. It says little about warm, steady-state decoding, which needs a longer run (Next).
+  - One buffer holds the cache, so it can't exceed 80.6 GiB yet.
 - **Faster than the reference runtime,** 2026-11-09. A cached replay went from 62.5 to **42.2 ms per token**, against the reference runtime's 49 ([run log](logs/run-fast-20261109.jsonl), [profile](logs/profile-fast-20261109.jsonl)):
 
   | Change | ms per token | Exact? |

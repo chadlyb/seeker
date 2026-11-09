@@ -18,6 +18,7 @@ typedef struct {
     double cache_gib;        // expert cache size
     const char *metal_dir;   // where quantized.metal and ops.metal are
     int flush_every;         // commit a command buffer every this many dispatches; 0: once per sync
+    int spec_k;              // guessed experts read ahead for the next layer; 0: none
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);
@@ -44,8 +45,8 @@ void dsn_engine_restore(dsn_engine *e, const dsn_snapshot *s);
 void dsn_snapshot_free(dsn_snapshot *s);
 
 typedef struct {
-    uint64_t steps, expert_hits, expert_misses, gpu_syncs;
-    double read_s, gpu_wait_s, step_s;
+    uint64_t steps, expert_hits, expert_misses, gpu_syncs, spec_reads, spec_used;
+    double read_s, gpu_wait_s, step_s;  // read_s: time waiting for reads (experts and Engram rows)
 } dsn_engine_stats;
 dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e);
 void dsn_engine_stats_reset(dsn_engine *e);

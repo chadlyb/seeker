@@ -4,7 +4,7 @@
 // Then it replays the last tokens twice from a snapshot, the second time with their experts all
 // cached, and reports that pass's time per token: the engine's compute cost.
 //
-//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--profile]
+//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--profile]
 
 #include "engine.h"
 #include "json.h"
@@ -70,15 +70,16 @@ int main(int argc, char **argv) {
     }
     const char *dump = argv[3];
     double cache_gib = 48;
-    int replay = 20, profile = 0, flush = 8;
+    int replay = 20, profile = 0, flush = 8, spec_k = 3;
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--profile")) profile = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--cache-gib")) cache_gib = atof(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--replay")) replay = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--flush")) flush = atoi(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--spec-k")) spec_k = atoi(argv[++i]);
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], flush};
+    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {
@@ -187,9 +188,10 @@ int main(int argc, char **argv) {
     dsn_engine_stats st = dsn_engine_stats_get(e);
     double run_s = now_s() - t1;
     printf("{\"event\": \"run\", \"steps\": %d, \"top_agree\": %d, \"max_lse_diff\": %.4g, \"seconds\": %.2f, \"ms_per_token\": %.1f, "
-           "\"expert_hits\": %llu, \"expert_misses\": %llu, \"read_s\": %.2f, \"gpu_wait_s\": %.2f, \"syncs_per_token\": %.1f}\n",
-           steps, agree, max_lse, run_s, run_s / steps * 1e3, (unsigned long long)st.expert_hits, (unsigned long long)st.expert_misses,
-           st.read_s, st.gpu_wait_s, (double)st.gpu_syncs / steps);
+           "\"tok_s\": %.2f, \"misses_per_token\": %.1f, \"read_wait_ms_per_token\": %.1f, \"gpu_wait_ms_per_token\": %.1f, "
+           "\"spec_reads_per_token\": %.1f, \"spec_used_per_token\": %.1f, \"syncs_per_token\": %.1f}\n",
+           steps, agree, max_lse, run_s, run_s / steps * 1e3, steps / run_s, (double)st.expert_misses / steps, st.read_s / steps * 1e3,
+           st.gpu_wait_s / steps * 1e3, (double)st.spec_reads / steps, (double)st.spec_used / steps, (double)st.gpu_syncs / steps);
 
     // replay: the same tokens twice from the snapshot; the second pass has every expert cached.
     // With --profile, a third pass times every dispatch on its own (slower overall: one command

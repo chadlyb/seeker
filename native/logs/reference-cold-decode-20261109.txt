@@ -1,0 +1,2 @@
+$ ./run-smoke.sh dump_reference.py --corpus corpus.txt --out /tmp/dsn-time --steps "" --cache-gb 48
+reference runtime, no speed patches: 19.7 s for steps 8-159 (152 steps), 129.6 ms per token, 7.72 tok/s (meta.json "seconds"; wall time including load 23.64 s)

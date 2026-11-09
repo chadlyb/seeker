@@ -53,6 +53,8 @@ void dsn_gpu_set_flush(dsn_gpu *g, int every);  // 0: one command buffer per bat
 dsn_batch *dsn_batch_begin(dsn_gpu *g);
 int dsn_batch_dispatch(dsn_batch *b, int pso, const dsn_arg *args, int nargs, const uint32_t grid[3], const uint32_t tg[3],
                        char *err, size_t errlen);
+// Commits what's encoded so far, so the GPU starts on it, and keeps encoding into a new buffer.
+void dsn_batch_commit(dsn_batch *b);
 // Commits and waits. gpu_ms, if given, gets the command buffer's GPU time. Frees the batch.
 int dsn_batch_end(dsn_batch *b, double *gpu_ms, char *err, size_t errlen);
 
