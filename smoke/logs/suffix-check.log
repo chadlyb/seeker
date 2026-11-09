@@ -1,0 +1,17 @@
+22 sessions, 592136 tokens, 258576 reply tokens
+max draft  7, match n >= 3: 42296 suffix rounds, 56.1% of reply tokens, 3.43 tokens per round, 4.54 rejected drafts per round
+    accepted drafts per round: 0:16090, 1:6517, 2:4058, 3:2794, 4:1806, 5:1529, 6:1308, 7:8194
+max draft  7, match n >= 4: 32057 suffix rounds, 47.8% of reply tokens, 3.85 tokens per round, 4.12 rejected drafts per round
+    accepted drafts per round: 0:9919, 1:4799, 2:3333, 3:2181, 4:1700, 5:1494, 6:939, 7:7692
+max draft  7, match n >= 6: 21504 suffix rounds, 36.8% of reply tokens, 4.42 tokens per round, 3.57 rejected drafts per round
+    accepted drafts per round: 0:5014, 1:2774, 2:2347, 3:1820, 4:1138, 5:918, 6:665, 7:6828
+max draft  7, match n >= 8: 15936 suffix rounds, 29.6% of reply tokens, 4.80 tokens per round, 3.19 rejected drafts per round
+    accepted drafts per round: 0:2969, 1:2152, 2:1688, 3:1096, 4:764, 5:651, 6:611, 7:6005
+max draft 15, match n >= 3: 37272 suffix rounds, 56.1% of reply tokens, 3.89 tokens per round, 11.76 rejected drafts per round
+    accepted drafts per round: 0:15476, 1:5963, 2:3664, 3:2463, 4:1541, 5:1303, 6:1090, 7:794, 8:605, 9:524, 10:370, 11:332, 12:270, 13:209, 14:209, 15:2459
+max draft 15, match n >= 4: 27339 suffix rounds, 47.8% of reply tokens, 4.52 tokens per round, 11.20 rejected drafts per round
+    accepted drafts per round: 0:9389, 1:4307, 2:2933, 3:1864, 4:1476, 5:1251, 6:748, 7:688, 8:536, 9:455, 10:379, 11:318, 12:229, 13:225, 14:182, 15:2359
+max draft 15, match n >= 6: 17324 suffix rounds, 36.8% of reply tokens, 5.49 tokens per round, 10.40 rejected drafts per round
+    accepted drafts per round: 0:4543, 1:2334, 2:2024, 3:1566, 4:926, 5:739, 6:537, 7:521, 8:474, 9:396, 10:298, 11:256, 12:210, 13:166, 14:120, 15:2214
+max draft 15, match n >= 8: 12332 suffix rounds, 29.6% of reply tokens, 6.21 tokens per round, 9.75 rejected drafts per round
+    accepted drafts per round: 0:2609, 1:1803, 2:1419, 3:893, 4:614, 5:507, 6:488, 7:453, 8:352, 9:312, 10:240, 11:206, 12:138, 13:130, 14:115, 15:2053

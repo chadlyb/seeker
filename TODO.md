@@ -44,6 +44,7 @@ Reach 20–25 tok/s in real decode, with reads still real and no loss of quality
 
 ## Parked
 
+- Suffix drafting: about 3% at best, because each verified token costs about 45 ms, mostly in reads ([analysis](PERFORMANCE.md#suffix-drafting-about-3-at-best)). Worth another look if a second drive or our own runtime cuts that cost.
 - Conversation snapshots: keep parked conversations in RAM or on disk, so that switching doesn't force a full prefill. Our estimate is about 3.2 KB per token of context, not yet measured. [Basalt](https://github.com/jesdga95/basalt/blob/HEAD/docs/changelog/0.1.0.md) restores 100K tokens in about 0.5 s this way.
 - A second SWE-20 run on the FP4 build, and one on the paper's scheme with the same cleaned images. Only that can separate the build from chance and from the image change. The FP4 run scored lower on review and wrote less than half the output ([review](eval/results/swe-round1/REVIEW-deepseek-fp4-r1.md)). First close the last leak in `requests-6028`: add the `ensurepip/_bundled/pip-*.whl` files to `SWE_STARTUP_EXTRA` in [eval/queue-swe20.sh](eval/queue-swe20.sh). Both wheels hold the fix.
 - Our own runtime port, until quality results show how urgent it is.

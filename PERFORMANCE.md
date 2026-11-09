@@ -370,6 +370,25 @@ When DSpark's verify pass accepts only some drafts, the runtime restores a snaps
 - **SSD wait fell for prose,** from 33–36 to 30–31 ms per token. The re-feed also made expert guesses, whose reads competed with demand reads.
 - **The text differs between settings,** because the one-token case differs at the batch-versus-single level. Each setting repeated its own text closely, so the gain isn't run-to-run noise.
 
+### Suffix drafting: about 3% at best
+
+Suffix drafting proposes the tokens that followed the last earlier occurrence of the text's longest recent n-gram. It needs no draft forward. [suffix_check.py](smoke/suffix_check.py) replays the 22 DeepSeek Go sessions as token streams, 258,576 reply tokens in all, and counts how many proposed tokens match what the model wrote ([log](smoke/logs/suffix-check.log)):
+
+| Max draft | Match length | Share of reply tokens | Tokens per round | Rejected drafts per round |
+|---:|---:|---:|---:|---:|
+| 7 | ≥ 4 | 47.8% | 3.85 | 4.1 |
+| 7 | ≥ 8 | 29.6% | 4.80 | 3.2 |
+| 15 | ≥ 4 | 47.8% | 4.52 | 11.2 |
+| 15 | ≥ 8 | 29.6% | 6.21 | 9.8 |
+
+The rounds split in two: many accept nothing, and many accept everything, in long copies of earlier text. Matching real tokens stands in for acceptance, so these are upper estimates.
+
+**Why it gains little here.** A verify round costs about 60 ms plus about 45 ms per token verified: 96, 155, 246 and 333 ms for 1, 2, 4 and 6 tokens ([speed-batch-small.log](smoke/logs/speed-batch-small.log)). The per-token part is mostly expert reads, which fits the 30–40 ms of SSD wait per token in speculative runs. Longer rounds only spread the fixed 60 ms more thinly, and a rejected draft wastes about 45 ms.
+- **Copy runs** hold about 29% of reply tokens. There, 16-token rounds would cost about 49 ms per token against about 57 for DSpark's 6-token rounds. That's about 2 ms per token overall, or about 3%.
+- **Failed rounds are costly.** 21% of rounds with a match of 8 or more accept nothing. With 15 drafts, each wastes about 675 ms. Suffix drafts would need DSpark's drafts to agree with them first, which shrinks the gain further.
+
+So reads per emitted token, not draft length, limit speculative decoding on this machine. Cutting them needs fewer misses: a larger effective cache, or a second drive ([docs/argodrive-reads.md](docs/argodrive-reads.md#what-could-transfer)).
+
 ### Other CPU work slows decoding
 
 One busy shell loop in a separate process cut DSpark decoding by 20% on prose and 15% on code, on the same text, with SSD wait unchanged ([details](docs/argodrive-reads.md#what-could-transfer), [log](smoke/logs/sweep-keepalive.log)). Keep the Mac otherwise idle during speed tests and real use.
