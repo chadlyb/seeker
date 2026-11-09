@@ -5,8 +5,8 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 ## Next
 
 - **Fewer read waits.** On the long run (Done), half of each step is waiting on expert reads. The reference runtime reads as much on the same tokens (Done, "Reads against the reference"), so the cache policy isn't behind; the SSD is. Next:
-  - **A 90 GiB cache over two slabs** (Metal caps one buffer at 80.6 GiB). Only 7% more slots than now, but the cache simulation is steep here: 25.6 misses per token at 64 GiB, 15.0 at 90 GiB on the same session. Measure with the session benchmark (Done).
-  - **Why the session misses more than simulated.** At 4,567 slots, the simulation suggests about 17 misses per reply token; the engine has 22.8. Candidates: prompts decoded token by token instead of prefilled, and the engines' different miss counting.
+  - **A larger cache still.** 90 GiB (Done) gave 13% more speed for 12% more slots. With about 10 GiB of resident weights, 95–100 GiB may still fit the Mac's 112 GiB without swapping; check swap and the working set while it runs.
+  - **Why the session misses more than simulated.** At 90 GiB the engine has 17.9 misses per reply token; the simulation at 4,893 slots had 15.0. Candidates: prompts decoded token by token instead of prefilled, and the engines' different miss counting.
   - **More overlap,** worth at most about 25 ms per token: the SSD is busy about 75% of each step.
   - Eviction policy: the earlier simulations found at most 6% fewer misses (segmented LRU), so it comes last.
   - **DSpark** is the larger lever: a verify batch reads each expert once for several tokens.
@@ -24,6 +24,16 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 9. **Serving.** Put the engine behind dsserve's API, or a C server modeled on ds4's. Decide when we get there.
 
 ## Done
+
+- **A 90 GiB cache over two slabs,** 2026-11-09. Metal caps one buffer at 80.6 GiB (`dsn_gpu_max_buffer`), so the cache's slots now span two slabs: slots below `slots0` in the first, the rest in the second. The gather kernel binds both and picks by slot number; its arithmetic is unchanged. Logits on `decode700p600` are identical to the one-slab run. The session benchmark ([summary](logs/session-tagrle-c90-20261109.jsonl), [run](logs/run-session-tagrle-c90-20261109.jsonl.gz)):
+
+  | Reply tokens | ms per token | tok/s | Misses | Reads | Waiting on reads |
+  |---|---:|---:|---:|---:|---:|
+  | 80 GiB, 4,567 slots | 89.9 | 11.1 | 22.8 | 33.9 | 44.6 ms |
+  | 90 GiB, 5,138 slots | 79.4 | 12.6 | 17.9 | 26.5 | 34.5 ms |
+
+  - **13% faster for 12% more slots,** with a fifth fewer reads. The long replies now settle at 18–28 reads per token (69–81 ms).
+  - The patched reference runtime decodes plain text at about 11.4 tok/s with 90 GiB, on different tokens.
 
 - **Session benchmark,** 2026-11-09. The tokens of a real agent session, `tagrle-codec` (14,099 tokens: 13 prompt turns, 12 replies), go through the engine, so read figures reflect real use:
   1. `dump_reference.py --trajectory traj-tagrle-codec.json --prefill 0 --tokens 0 --no-decode` builds the tokens as [trace_routes.py](../smoke/trace_routes.py) does, prefills the first turn (1,794 tokens) in the reference, and saves the state and the turns to `~/dsnative-ref/sess-tagrle`.
@@ -81,7 +91,7 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
   - **Results are unchanged:** the same 92.1% agreement and KL as before. Guesses and the hits-first order change no values here.
   - **13.4 of the 16 guessed reads per token were used,** a quarter fewer misses.
   - **The test is read-bound:** a cold cache and only 152 tokens, so most lookups miss, and reads run at about 10.5 GB/s, near the SSD's limit. It says little about warm, steady-state decoding, which needs a longer run (Next).
-  - One buffer holds the cache, so it can't exceed 80.6 GiB yet.
+  - One buffer held the cache then, so it couldn't exceed 80.6 GiB (two slabs came later).
 - **Faster than the reference runtime,** 2026-11-09. A cached replay went from 62.5 to **42.2 ms per token**, against the reference runtime's 49 ([run log](logs/run-fast-20261109.jsonl), [profile](logs/profile-fast-20261109.jsonl)):
 
   | Change | ms per token | Exact? |

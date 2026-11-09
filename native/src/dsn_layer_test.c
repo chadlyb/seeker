@@ -370,7 +370,8 @@ static void test_layer(const dsn_build *bd, int layer) {
         struct {
             uint64_t slot_stride, q_off, s_off;
             int32_t K, N;
-        } ga = {ef->stride, pr->q_off, pr->s_off, pr->in, pr->out};
+            uint32_t slots0;  // every slot in the one slab
+        } ga = {ef->stride, pr->q_off, pr->s_off, pr->in, pr->out, UINT32_MAX};
         int fast = pr->out % 8 == 0 && pr->in % 512 == 0;
         int xin = pj < 2 ? xq : he, yout = pj == 0 ? ge : pj == 1 ? ue : oe, pairs = pj < 2 ? p1 : p2;
         if (pj == 2) {
@@ -381,8 +382,8 @@ static void test_layer(const dsn_build *bd, int layer) {
             if (dsn_batch_dispatch(b, pso("swiglu_bf16"), s, 7, grid, tg, err, sizeof err)) die("dispatch");
             act_quant(b, he, he, k * I);
         }
-        dsn_arg a[] = {BUF(slab), BUF(xin), BUF(yout), BUF(pairs), VAL(ga)};
-        run(b, pso(fast ? "gather_qmv_fast_mxfp4_bf16" : "gather_qmv_mxfp4_bf16"), a, 5, 1, (uint32_t)(pr->out + 7) / 8, k, 32, 2);
+        dsn_arg a[] = {BUF(slab), BUF(xin), BUF(yout), BUF(pairs), VAL(ga), BUF(slab)};
+        run(b, pso(fast ? "gather_qmv_fast_mxfp4_bf16" : "gather_qmv_mxfp4_bf16"), a, 6, 1, (uint32_t)(pr->out + 7) / 8, k, 32, 2);
     }
     {
         dsn_arg a[] = {BUF(shared_ref), BUF(oe), BUF(out), VAL(D), VAL(k)};

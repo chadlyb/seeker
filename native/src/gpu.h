@@ -13,6 +13,8 @@ dsn_gpu *dsn_gpu_open(char *err, size_t errlen);
 void dsn_gpu_close(dsn_gpu *g);
 
 const char *dsn_gpu_name(const dsn_gpu *g);
+// The largest buffer the device allows, in bytes (80.6 GiB on the Mac).
+size_t dsn_gpu_max_buffer(const dsn_gpu *g);
 
 // Wraps len bytes at ptr, which must be page-aligned (an mmap), in a Metal buffer without copying.
 // Returns a handle, or -1. Mapping the same pointer again returns the same handle.

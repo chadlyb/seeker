@@ -64,8 +64,9 @@ struct dsn_engine {
     int logits, ids, rw, gs, us, hs, hq, shared_bf, shared, ge, ue, he, oe, moe_out, pairs1, pairs2;
     int eraw, erows, erq, ekv, head_x, head_out, keepb, hcpart;
 
-    // the expert cache: one slab of fixed-size slots, least recently used first out
-    int slab, n_slots;
+    // the expert cache: fixed-size slots, least recently used first out, over two slabs since
+    // Metal caps one buffer's size. Slots below slots0 are in slab[0], the rest in slab[1].
+    int slab[2], n_slots, slots0;
     int cur_source, cur_index_k;  // within a step: the latest compressing source layer, and indexer-key owner
     uint64_t slot_stride, tick;
     int32_t *slot_of;   // [n_layers * n_routed] -> slot or -1
@@ -231,8 +232,13 @@ static void hc_post(dsn_engine *e, dsn_batch *b, int h, int residual, int mix, u
     run(e, b, P_HCPOST, a, 5, (n + 255) / 256, 4, 1, 256, 1);
 }
 
-// ---- the expert cache: slots in one slab, least recently used first out. A slot whose record is
+// ---- the expert cache: slots in two slabs, least recently used first out. A slot whose record is
 // still being read has a dispatch group to wait on.
+
+static char *slot_ptr(dsn_engine *e, int s) {
+    return s < e->slots0 ? (char *)C(e->slab[0]) + e->slot_stride * (uint64_t)s
+                         : (char *)C(e->slab[1]) + e->slot_stride * (uint64_t)(s - e->slots0);
+}
 
 // a slot for key: the least recently used one not pinned (used this layer) and not being read
 static int claim_slot(dsn_engine *e, int key) {
@@ -258,7 +264,7 @@ static int claim_slot(dsn_engine *e, int key) {
 static void start_read(dsn_engine *e, int layer, int expert, int s) {
     dispatch_group_t g = dispatch_group_create();
     const dsn_expert_file *f = &e->bd.experts[layer];
-    char *dst = (char *)C(e->slab) + e->slot_stride * (uint64_t)s;
+    char *dst = slot_ptr(e, s);
     volatile int *failed = &e->read_failed;
     dispatch_group_async(g, e->ioq, ^{
         if (dsn_expert_read(f, expert, dst)) *failed = 1;
@@ -505,7 +511,8 @@ static void expert_group(dsn_engine *e, dsn_batch *b, int layer, uint32_t r0, ui
         struct {
             uint64_t slot_stride, q_off, s_off;
             int32_t K, N;
-        } ga = {e->slot_stride, pr->q_off, pr->s_off, pr->in, pr->out};
+            uint32_t slots0;
+        } ga = {e->slot_stride, pr->q_off, pr->s_off, pr->in, pr->out, (uint32_t)e->slots0};
         int fast = pr->out % 8 == 0 && pr->in % 512 == 0;
         if (pj == 2) {
             dsn_arg s[] = {AT(e->ge, r0 * I * 2), AT(e->ue, r0 * I * 2), AT(e->rw2, ((uint64_t)layer * MAX_K + r0) * 4), AT(e->he, r0 * I * 2),
@@ -518,8 +525,8 @@ static void expert_group(dsn_engine *e, dsn_batch *b, int layer, uint32_t r0, ui
         uint64_t xo = pj < 2 ? 0 : (uint64_t)r0 * I * 2;
         int yout = pj == 0 ? e->ge : pj == 1 ? e->ue : e->oe;
         uint64_t yo = (uint64_t)r0 * (pj < 2 ? I : D) * 2;
-        dsn_arg a[] = {BUF(e->slab), AT(xin, xo), AT(yout, yo), AT(pj < 2 ? e->pairs1 : e->pairs2, po), VAL(ga)};
-        run(e, b, fast ? P_G4F : P_G4, a, 5, 1, (uint32_t)(pr->out + 7) / 8, n, 32, 2);
+        dsn_arg a[] = {BUF(e->slab[0]), AT(xin, xo), AT(yout, yo), AT(pj < 2 ? e->pairs1 : e->pairs2, po), VAL(ga), BUF(e->slab[1])};
+        run(e, b, fast ? P_G4F : P_G4, a, 6, 1, (uint32_t)(pr->out + 7) / 8, n, 32, 2);
     }
 }
 
@@ -841,7 +848,16 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
         snprintf(err, errlen, "expert cache of %.1f GiB holds too few experts", o->cache_gib);
         goto fail;
     }
-    e->slab = alloc(e, (size_t)e->n_slots * e->slot_stride);
+    {
+        const int per_buffer = (int)(dsn_gpu_max_buffer(e->g) / e->slot_stride);
+        if (e->n_slots > 2 * per_buffer) {
+            snprintf(err, errlen, "expert cache of %.1f GiB needs more than two buffers", o->cache_gib);
+            goto fail;
+        }
+        e->slots0 = e->n_slots < per_buffer ? e->n_slots : per_buffer;
+        e->slab[0] = alloc(e, (size_t)e->slots0 * e->slot_stride);
+        e->slab[1] = e->n_slots > e->slots0 ? alloc(e, (size_t)(e->n_slots - e->slots0) * e->slot_stride) : e->slab[0];
+    }
     e->slot_of = malloc((size_t)A->n_layers * A->n_routed_experts * sizeof *e->slot_of);
     e->slot_key = malloc((size_t)e->n_slots * sizeof *e->slot_key);
     e->slot_used = calloc((size_t)e->n_slots, sizeof *e->slot_used);

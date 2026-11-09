@@ -90,6 +90,8 @@ void dsn_gpu_close(dsn_gpu *g) {
 
 const char *dsn_gpu_name(const dsn_gpu *g) { return g->name; }
 
+size_t dsn_gpu_max_buffer(const dsn_gpu *g) { return (size_t)g->dev.maxBufferLength; }
+
 int dsn_gpu_alloc(dsn_gpu *g, size_t len, char *err, size_t errlen) {
     id<MTLBuffer> buf = [g->dev newBufferWithLength:len ? len : 1 options:MTLResourceStorageModeShared];
     if (!buf) {

@@ -141,7 +141,8 @@ static void expert_case(const dsn_expert_file *f, const char *label, int bf16) {
         struct {
             uint64_t slot_stride, q_off, s_off;
             int32_t K, N;
-        } a = {f->stride, j->q_off, j->s_off, j->in, j->out};
+            uint32_t slots0;  // every slot in the one slab
+        } a = {f->stride, j->q_off, j->s_off, j->in, j->out, UINT32_MAX};
         int fast = fast_fp(j->out, j->in, 4);
         char kname[64];
         snprintf(kname, sizeof kname, "gather_qmv%s_mxfp4_%s", fast ? "_fast" : "", bf16 ? "bf16" : "f32");
@@ -149,11 +150,11 @@ static void expert_case(const dsn_expert_file *f, const char *label, int bf16) {
         if (pso < 0) die("pipeline");
         int x = make_input((size_t)N_EXPERTS * j->in, bf16);
         int y = dsn_gpu_alloc(g, (size_t)N_EXPERTS * j->out * es, g_err, sizeof g_err);
-        dsn_arg args[] = {{slab, 0, 0, 0}, {x, 0, 0, 0}, {y, 0, 0, 0}, {pb, 0, 0, 0}, {-1, 0, &a, sizeof a}};
+        dsn_arg args[] = {{slab, 0, 0, 0}, {x, 0, 0, 0}, {y, 0, 0, 0}, {pb, 0, 0, 0}, {-1, 0, &a, sizeof a}, {slab, 0, 0, 0}};
         uint32_t grid[3] = {1, (uint32_t)(j->out + 7) / 8, N_EXPERTS}, tg[3] = {32, 2, 1};
         double ms = 0;
-        if (dsn_gpu_run(g, pso, args, 5, grid, tg, 1, NULL, g_err, sizeof g_err) ||
-            dsn_gpu_run(g, pso, args, 5, grid, tg, REPEATS, &ms, g_err, sizeof g_err))
+        if (dsn_gpu_run(g, pso, args, 6, grid, tg, 1, NULL, g_err, sizeof g_err) ||
+            dsn_gpu_run(g, pso, args, 6, grid, tg, REPEATS, &ms, g_err, sizeof g_err))
             die(names[p]);
         char xn[300], yn[300];
         snprintf(xn, sizeof xn, "%s.experts.%s.%s.x.bin", label, names[p], bf16 ? "bf16" : "f32");

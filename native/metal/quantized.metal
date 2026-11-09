@@ -350,22 +350,25 @@ template <typename T, int bits, bool fast>
 
 // Experts: each pair (x row, cache slot) multiplies one input row by the projection stored at
 // q_off and s_off inside that slot's record. y [P, N], one row per pair. Grid (1, N/8, P).
+// The cache spans two slabs, since Metal caps one buffer's size: slots below slots0 are in slab0,
+// the rest in slab1.
 struct gather_args {
     ulong slot_stride;
     ulong q_off;
     ulong s_off;
     int K;
     int N;
+    uint slots0;
 };
 
 template <typename T, int bits, bool fast>
-[[kernel]] void gather_qmv_fp(const device uint8_t *slab [[buffer(0)]], const device T *x [[buffer(1)]],
+[[kernel]] void gather_qmv_fp(const device uint8_t *slab0 [[buffer(0)]], const device T *x [[buffer(1)]],
                               device T *y [[buffer(2)]], const device uint2 *pairs [[buffer(3)]],
-                              const constant gather_args &a [[buffer(4)]],
+                              const constant gather_args &a [[buffer(4)]], const device uint8_t *slab1 [[buffer(5)]],
                               uint3 tid [[threadgroup_position_in_grid]], uint simd_gid [[simdgroup_index_in_threadgroup]],
                               uint simd_lid [[thread_index_in_simdgroup]]) {
     const uint2 p = pairs[tid.z];
-    const device uint8_t *rec = slab + (ulong)p.y * a.slot_stride;
+    const device uint8_t *rec = p.y < a.slots0 ? slab0 + (ulong)p.y * a.slot_stride : slab1 + (ulong)(p.y - a.slots0) * a.slot_stride;
     const device uint32_t *w = (const device uint32_t *)(rec + a.q_off);
     const device uint8_t *scales = rec + a.s_off;
     x += (ulong)p.x * a.K;
@@ -409,7 +412,8 @@ template <typename T>
     const device uint32_t *, const device uint8_t *, const device T *, device T *, const constant int &, \
     const constant int &, uint3, uint, uint);
 #define GATHER(name, T, bits, fast) template [[host_name(name)]] [[kernel]] void gather_qmv_fp<T, bits, fast>( \
-    const device uint8_t *, const device T *, device T *, const device uint2 *, const constant gather_args &, uint3, uint, uint);
+    const device uint8_t *, const device T *, device T *, const device uint2 *, const constant gather_args &, \
+    const device uint8_t *, uint3, uint, uint);
 
 QMV("qmv_fast_mxfp8_bf16", bfloat16_t, 8, true)
 QMV("qmv_mxfp8_bf16", bfloat16_t, 8, false)
