@@ -33,6 +33,7 @@ struct dsn_gpu {
     NSMutableArray<id<MTLComputePipelineState>> *pipelines;
     NSMutableArray<NSString *> *pipeline_names;
     char name[128];
+    int flush_every;
     // profiling
     int profiling;
     NSString *label;
@@ -178,7 +179,12 @@ struct dsn_batch {
     // profiling: one command buffer per dispatch, with its counter key
     NSMutableArray<id<MTLCommandBuffer>> *cbs;
     NSMutableArray<NSString *> *keys;
+    // flushing: command buffers already committed, and dispatches in the current one
+    NSMutableArray<id<MTLCommandBuffer>> *committed;
+    int n_disp;
 };
+
+void dsn_gpu_set_flush(dsn_gpu *g, int every) { g->flush_every = every > 0 ? every : 0; }
 
 dsn_batch *dsn_batch_begin(dsn_gpu *g) {
     dsn_batch *b = calloc(1, sizeof *b);
@@ -246,6 +252,14 @@ int dsn_batch_dispatch(dsn_batch *b, int pso, const dsn_arg *args, int nargs, co
         [b->cb commit];
         b->enc = nil;
         b->cb = nil;
+    } else if (g->flush_every && ++b->n_disp >= g->flush_every) {
+        [b->enc endEncoding];
+        [b->cb commit];
+        if (!b->committed) b->committed = [NSMutableArray array];
+        [b->committed addObject:b->cb];
+        b->cb = [g->queue commandBuffer];
+        b->enc = [b->cb computeCommandEncoder];
+        b->n_disp = 0;
     }
     return 0;
 }
@@ -275,10 +289,17 @@ int dsn_batch_end(dsn_batch *b, double *gpu_ms, char *err, size_t errlen) {
     [b->cb commit];
     [b->cb waitUntilCompleted];
     int rc = 0;
+    CFTimeInterval first = b->cb.GPUStartTime;
+    for (id<MTLCommandBuffer> cb in b->committed) {  // earlier pieces of the batch
+        [cb waitUntilCompleted];
+        if (cb.status != MTLCommandBufferStatusCompleted) rc = set_err(err, errlen, "command buffer failed", cb.error);
+        if (cb.GPUStartTime < first) first = cb.GPUStartTime;
+    }
     if (b->cb.status != MTLCommandBufferStatusCompleted) rc = set_err(err, errlen, "command buffer failed", b->cb.error);
-    else if (gpu_ms) *gpu_ms = (b->cb.GPUEndTime - b->cb.GPUStartTime) * 1e3;
+    else if (gpu_ms && !rc) *gpu_ms = (b->cb.GPUEndTime - first) * 1e3;
     b->enc = nil;
     b->cb = nil;
+    b->committed = nil;
     free(b);
     return rc;
 }

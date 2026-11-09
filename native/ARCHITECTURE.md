@@ -55,10 +55,11 @@ The kernels read MLX's layouts directly, so the build needs no repack. The DSpar
 
 | Part | Kernels |
 |---|---|
-| Hyper-Connections | `hc_mix` (the mix and its 20-step Sinkhorn), `hc_pre`, `hc_post` |
+| Hyper-Connections | `hc_mix_partial` and `hc_mix_finish` (the mix, then its 20-step Sinkhorn on one simdgroup), `hc_pre`, `hc_post` |
 | Norms and fake-quant | `rms_norm_bf16`, `act_quant_bf16` (fp8, before every `mxfp8` projection), `fp4_act_quant_bf16` |
 | Attention | `rope_tail_bf16`, `compress_pool2`, `index_score`, `index_select_all`, `attn_core` |
 | MoE | `matvec_*` (the gate and other unquantized weights), `router_topk`, `swiglu_bf16`, `moe_sum` |
+| Attention output | `grouped_qmv_fast_mxfp8_bf16` in `quantized.metal`: `wo_a`'s eight groups in one dispatch |
 | Engram | `engram_dequant`, `engram_gate` |
 
 Where the reference sums in an order we don't control (MLX's reductions and matmuls), results can differ from it in the last bit. In practice most outputs match exactly ([TODO.md](TODO.md#done), milestone 4).
@@ -73,7 +74,7 @@ Each token's Engram rows come from hashing its last four compressed token ids. T
 
 One token, all 40 layers, as few host syncs as the routing allows:
 
-1. **Encode ahead.** The host encodes a layer's work into a command buffer and commits it without waiting, as ds4 does in resident mode. The GPU runs while the host encodes the next part.
+1. **Encode ahead.** The host commits a command buffer every few dispatches without waiting (8 by default), as ds4 does every two layers in resident mode. The GPU runs while the host encodes the next part. Committing only at each layer's sync left the GPU idle during encoding: 62.5 ms per token against 53.9 with these commits ([TODO.md](TODO.md#done)).
 2. **Routing is the one sync per layer.** A layer can't run its routed experts until the host knows which experts to read. The router kernel writes the ids to a shared buffer and signals an `MTLSharedEvent`. The host waits on that event alone, not on the whole command buffer, so the GPU carries on with the shared expert meanwhile. ds4 ends the command buffer here instead.
 3. **Hits first, misses as they land.** Experts already in the cache run at once. Missing ones are read in parallel, and their part of the expert sum runs when their reads complete.
 4. **Guesses.** The next layer's likely experts are read while this layer computes, as the reference runtime does today.

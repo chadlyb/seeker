@@ -196,9 +196,15 @@ static void hc_mix(dsn_batch *b, int x, const weights *w, const char *kind, int 
     snprintf(fn, sizeof fn, "hc_%s_fn", kind);
     snprintf(sc, sizeof sc, "hc_%s_scale", kind);
     snprintf(bs, sizeof bs, "hc_%s_base", kind);
-    dsn_arg a[] = {BUF(x), AT(w->r.buf, woff(w, fn)), AT(w->r.buf, woff(w, sc)), AT(w->r.buf, woff(w, bs)), BUF(out),
-                   VAL(n), VAL(norm_eps), VAL(hc_eps)};
-    run(b, pso("hc_mix"), a, 8, 1, 1, 1, 1024, 1);
+    // as the engine runs it: partial sums over 16 chunks, then the Sinkhorn
+    static int part = -1;
+    if (part < 0) part = dsn_gpu_alloc(g, 16 * 25 * 4, err, sizeof err);
+    uint32_t chunks = 16, chunk = (n + chunks - 1) / chunks;
+    dsn_arg p[] = {BUF(x), AT(w->r.buf, woff(w, fn)), BUF(part), VAL(n), VAL(chunk)};
+    run(b, pso("hc_mix_partial"), p, 5, chunks, 1, 1, 256, 1);
+    dsn_arg f[] = {BUF(part), AT(w->r.buf, woff(w, sc)), AT(w->r.buf, woff(w, bs)), BUF(out), VAL(n), VAL(chunks), VAL(norm_eps),
+                   VAL(hc_eps)};
+    run(b, pso("hc_mix_finish"), f, 8, 1, 1, 1, 32, 1);
 }
 
 static void hc_pre(dsn_batch *b, int x, int pre, uint64_t pre_off, int y, uint32_t n) {
@@ -295,7 +301,7 @@ static void test_layer(const dsn_build *bd, int layer) {
     b = dsn_batch_begin(g);
     {
         dsn_arg a[] = {BUF(bmoe_in), AT(w.r.buf, woff(&w, "ffn.gate.weight")), BUF(logits), VAL(D), VAL(n_exp)};
-        run(b, pso("matvec_bf16_bf16_f32"), a, 5, n_exp, 1, 1, 32, 1);
+        run(b, pso("matvec_bf16_bf16_f32"), a, 5, (n_exp + 7) / 8, 1, 1, 256, 1);
         dsn_arg r[] = {BUF(logits), AT(w.r.buf, woff(&w, "ffn.gate.bias")), BUF(ids), BUF(wts), VAL(n_exp), VAL(k), VAL(route_scale)};
         run(b, pso("router_topk"), r, 7, 1, 1, 1, 512, 1);
     }
@@ -564,7 +570,7 @@ static void test_attention(const dsn_build *bd) {
             if (is_source[layer]) {
                 if (ratio == 1) {
                     dsn_arg a[] = {BUF(bx), AT(w.r.buf, woff(&w, "attn.compressor.wkv.weight")), BUF(t1), VAL(D), VAL(HD)};
-                    run(b, pso("matvec_bf16_bf16_bf16"), a, 5, HD, 1, 1, 32, 1);
+                    run(b, pso("matvec_bf16_bf16_bf16"), a, 5, (HD + 7) / 8, 1, 1, 256, 1);
                     rms_norm(b, t1, &w, "attn.compressor.norm.weight", latent, HD, eps);
                     have_latent = 1;
                 } else {
@@ -576,9 +582,9 @@ static void test_attention(const dsn_build *bd) {
                         memcpy(dsn_gpu_contents(g, scr), c->tail_score, HD * 4);
                     }
                     dsn_arg a[] = {BUF(bx), AT(w.r.buf, woff(&w, "attn.compressor.wkv.weight")), AT(kvr, at * HD * 4), VAL(D), VAL(HD)};
-                    run(b, pso("matvec_bf16_bf16_f32"), a, 5, HD, 1, 1, 32, 1);
+                    run(b, pso("matvec_bf16_bf16_f32"), a, 5, (HD + 7) / 8, 1, 1, 256, 1);
                     dsn_arg s[] = {BUF(bx), AT(w.r.buf, woff(&w, "attn.compressor.wgate.weight")), AT(scr, at * HD * 4), VAL(D), VAL(HD)};
-                    run(b, pso("matvec_bf16_bf16_f32"), s, 5, HD, 1, 1, 32, 1);
+                    run(b, pso("matvec_bf16_bf16_f32"), s, 5, (HD + 7) / 8, 1, 1, 256, 1);
                     if (at) {
                         int pooled = scratch(HD * 2);
                         dsn_arg p2[] = {BUF(kvr), BUF(scr), BUF(pooled), VAL(HD)};
@@ -604,7 +610,7 @@ static void test_attention(const dsn_build *bd) {
                         int kk = comp[cur_source].index_k;
                         uint64_t row = (uint64_t)comp[cur_source].n_index * IHD * 2;
                         dsn_arg a[] = {BUF(latent), AT(w.r.buf, woff(&w, "attn.indexer.wk.weight")), BUF(t1), VAL(HD), VAL(IHD)};
-                        run(b, pso("matvec_bf16_bf16_bf16"), a, 5, IHD, 1, 1, 32, 1);
+                        run(b, pso("matvec_bf16_bf16_bf16"), a, 5, (IHD + 7) / 8, 1, 1, 256, 1);
                         dsn_arg n[] = {BUF(t1), AT(w.r.buf, woff(&w, "attn.indexer.k_norm.weight")), AT(kk, row), VAL(IHD), VAL(eps)};
                         run(b, pso("rms_norm_bf16"), n, 5, 1, 1, 1, 1024, 1);
                         dsn_arg r[] = {AT(kk, row), BUF(gpos_buf), BUF(inv), VAL(IHD), VAL(per1), VAL(zero)};
@@ -627,12 +633,12 @@ static void test_attention(const dsn_build *bd) {
                 dsn_arg f4[] = {BUF(qi), VAL(nbq), VAL(blk), VAL(zero)};
                 run(b, pso("fp4_act_quant_bf16"), f4, 4, (nbq + 63) / 64, 1, 1, 64, 1);
                 dsn_arg wp[] = {BUF(bx), AT(w.r.buf, woff(&w, "attn.indexer.weights_proj.weight")), BUF(wts), VAL(D), VAL(IH)};
-                run(b, pso("matvec_bf16_bf16_bf16"), wp, 5, IH, 1, 1, 32, 1);
+                run(b, pso("matvec_bf16_bf16_bf16"), wp, 5, (IH + 7) / 8, 1, 1, 256, 1);
                 float wscale = (float)(pow(IHD, -0.5) * pow(IH, -0.5));
                 dsn_arg ws[] = {BUF(wts), BUF(wts), VAL(wscale), VAL(IH)};
                 run(b, pso("scale_bf16"), ws, 4, 1, 1, 1, 32, 1);
                 dsn_arg is[] = {BUF(qi), BUF(comp[cur_index_k].index_k), BUF(wts), BUF(sc), VAL(IH), VAL(IHD), VAL(T), VAL(visible)};
-                run(b, pso("index_score"), is, 8, (T + 63) / 64, 1, 1, 64, 1);
+                run(b, pso("index_score"), is, 8, T, 1, 1, IH * 32, 1);
                 uint32_t mode = layer == A->candidate_source_layer ? 1 : layer > A->candidate_source_layer ? 2 : 0;
                 uint32_t cblk = (uint32_t)A->candidate_block_size;
                 dsn_arg sel[] = {BUF(sc), BUF(topk), BUF(cand), VAL(T), VAL(visible), VAL(TOPK), VAL(mode), VAL(cblk)};

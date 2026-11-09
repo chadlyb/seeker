@@ -17,6 +17,7 @@ typedef struct dsn_engine dsn_engine;
 typedef struct {
     double cache_gib;        // expert cache size
     const char *metal_dir;   // where quantized.metal and ops.metal are
+    int flush_every;         // commit a command buffer every this many dispatches; 0: once per sync
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);

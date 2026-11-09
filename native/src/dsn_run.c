@@ -4,7 +4,7 @@
 // Then it replays the last tokens twice from a snapshot, the second time with their experts all
 // cached, and reports that pass's time per token: the engine's compute cost.
 //
-//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20]
+//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--profile]
 
 #include "engine.h"
 #include "json.h"
@@ -70,14 +70,15 @@ int main(int argc, char **argv) {
     }
     const char *dump = argv[3];
     double cache_gib = 48;
-    int replay = 20, profile = 0;
+    int replay = 20, profile = 0, flush = 8;
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--profile")) profile = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--cache-gib")) cache_gib = atof(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--replay")) replay = atoi(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--flush")) flush = atoi(argv[++i]);
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2]};
+    dsn_engine_opts o = {cache_gib, argv[2], flush};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {

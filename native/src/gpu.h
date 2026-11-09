@@ -44,7 +44,11 @@ int dsn_gpu_run(dsn_gpu *g, int pso, const dsn_arg *args, int nargs, const uint3
                 int repeats, double *gpu_ms, char *err, size_t errlen);
 
 // A command buffer being encoded: dispatches run in order, each seeing the previous ones' writes.
+// With a flush interval set, every that many dispatches the buffer is committed and a new one
+// started, so the GPU starts while the rest is encoded; ending the batch waits for all of them.
 typedef struct dsn_batch dsn_batch;
+
+void dsn_gpu_set_flush(dsn_gpu *g, int every);  // 0: one command buffer per batch
 
 dsn_batch *dsn_batch_begin(dsn_gpu *g);
 int dsn_batch_dispatch(dsn_batch *b, int pso, const dsn_arg *args, int nargs, const uint32_t grid[3], const uint32_t tg[3],

@@ -375,6 +375,26 @@ template <typename T, int bits, bool fast>
     else fp_qmv_impl<T, 32, bits>(w, scales, x, y, a.K, a.N, t, simd_gid, simd_lid);
 }
 
+// A block-diagonal projection (attention's wo_a): group g multiplies x[g*K .. (g+1)*K) by rows
+// [g*N, (g+1)*N) of w, into y[g*N ..). One dispatch for all groups. Grid (1, N/8, groups).
+template <typename T, int bits>
+[[kernel]] void grouped_qmv_fast(const device uint32_t *w [[buffer(0)]], const device uint8_t *scales [[buffer(1)]],
+                                 const device T *x [[buffer(2)]], device T *y [[buffer(3)]],
+                                 const constant int &K [[buffer(4)]], const constant int &N [[buffer(5)]],
+                                 uint3 tid [[threadgroup_position_in_grid]], uint simd_gid [[simdgroup_index_in_threadgroup]],
+                                 uint simd_lid [[thread_index_in_simdgroup]]) {
+    const ulong gi = tid.z;
+    w += gi * (ulong)N * (ulong)(K * bits / 32);
+    scales += gi * (ulong)N * (ulong)(K / 32);
+    x += gi * (ulong)K;
+    y += gi * (ulong)N;
+    fp_qmv_fast_impl<T, 32, bits>(w, scales, x, y, K, N, uint3(0, tid.y, 0), simd_gid, simd_lid);
+}
+
+template [[host_name("grouped_qmv_fast_mxfp8_bf16")]] [[kernel]] void grouped_qmv_fast<bfloat16_t, 8>(
+    const device uint32_t *, const device uint8_t *, const device bfloat16_t *, device bfloat16_t *, const constant int &,
+    const constant int &, uint3, uint, uint);
+
 // The head: 8-bit affine, group 64. Grid (M, N/8, 1).
 template <typename T>
 [[kernel]] void qmv_affine8(const device uint32_t *w [[buffer(0)]], const device T *scales [[buffer(1)]],

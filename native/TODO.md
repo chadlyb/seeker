@@ -5,15 +5,11 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 ## Next
 
 - **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
-- **Make compute faster than the reference: 62 ms per token now, 49 for the reference.** The profile (Done, below) points at these, roughly in order of ms saved per token:
-  1. **Commit in smaller pieces.** One command buffer per dispatch ran 54 ms per token against 62, because the GPU starts each kernel while the CPU encodes the next, instead of waiting for a layer's whole batch. Committing every few dispatches should keep that gain without the per-buffer cost.
-  2. **`hc_mix` across threadgroups:** 68 µs on one threadgroup to read 2 MB, 80 times per token: about 5 ms.
-  3. **`act_quant` once per input, then fused into the matvec's load:** about 440 dispatches per token at ~12 µs, some on the same input (the shared expert's w1 and w3, and the routed experts, quantize `ffn_in` three times): up to 5 ms.
-  4. **The router:** `router_topk` runs on one thread (90 µs), and the gate matvec reads 3.9 MB at 44 GB/s (88 µs): about 6.5 ms for both.
-  5. **`attn_core` with simdgroups:** 121 µs per layer: about 4 ms.
-  6. **`wo_a` as one dispatch:** 8 small matvecs per layer at ~200 GB/s; one grouped dispatch, like the experts' gather: about 3–4 ms.
-  7. **`index_score` across heads:** 200 µs on few threads, 8 times per token: about 1.5 ms.
-  8. **Engram's 48 row reads in parallel:** about 4 ms per token of host time, in series now.
+- **Faster compute: 42 ms per token now.** The token moves about 12 GB (7.7 dense, 4.5 experts), a floor of about 24 ms at 500 GB/s. The latest profile ([log](logs/profile-fast-20261109.jsonl), 44.8 ms of GPU time over 1,736 dispatches) points at:
+  1. **Small kernels' fixed cost.** `act_quant`, `rms_norm` and `rope_tail` take 13–16 µs each whatever their size, about 240 dispatches per token. Fusing `act_quant` into the next matvec's input load, and the norm and RoPE into the projections around them, removes most of them.
+  2. **The routed experts, 13.8 ms.** `gather_qmv` reads at 300–430 GB/s. w1 and w3 in one dispatch, with the SwiGLU fused after them, saves a dispatch and a round trip per layer.
+  3. **The dense matvecs** (attention projections 8.9 ms, output 7.1, shared expert 4.9) already run at 400–520 GB/s on the big matrices. The small ones (`wq_a`, `wkv`, the shared expert's) are latency-bound and gain from fusion with their neighbors.
+  4. **The 41 syncs per token.** Each layer still waits for its routing ids. With every expert cached, the wait could be skipped: a GPU-side slot table would let the routed experts run without the host. That matters most once milestone 6 makes reads overlap.
 6. **Expert store.** Slabs, `preadv` with `F_NOCACHE`, IO threads, LRU, hits first, the routing event. Measure decode tok/s with real reads.
 7. **Prefill,** chunked, with bounded replay.
 8. **DSpark** verify batches and the state repair.
@@ -21,6 +17,18 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Done
 
+- **Faster than the reference runtime,** 2026-11-09. A cached replay went from 62.5 to **42.2 ms per token**, against the reference runtime's 49 ([run log](logs/run-fast-20261109.jsonl), [profile](logs/profile-fast-20261109.jsonl)):
+
+  | Change | ms per token | Exact? |
+  |---|---:|---|
+  | Before | 62.5 | |
+  | Each input fp8-quantized once (`attn_in`, `qr` and `ffn_in` were done 2–3 times); `wo_a` as one grouped dispatch; Engram's 48 row reads in parallel (4.4 → 0.8 ms) | 56.0 | Bit-identical logits |
+  | Committing every 8 dispatches, so the GPU starts while the CPU encodes | 53.9 | Bit-identical logits |
+  | `hc_mix` split over 16 threadgroups, with the Sinkhorn on one simdgroup (the same order of operations); `matvec` with coalesced loads, 8 rows per threadgroup; `router_topk` as a parallel argmax; `index_score` with a simdgroup per head; `attn_core` scoring keys with whole simdgroups and summing output over eight key groups | 42.2 | Summation order changes |
+
+  - **Still at the noise floor:** 92.1% top-token agreement and KL mean 0.041 over steps 8–159, against 90.8–91.4% and 0.041–0.067 for the reference with one-ULP noise (see "The engine's drift is the reference's own noise" below). Routing ids, the shared expert and the MoE output stay bit-identical in all 40 layers; attention now differs by near-ties in 3 layers instead of 1.
+  - **The router went from 7.1 to 1.1 ms, and `attn_core` from 121 to 80 µs per layer.** An intermediate `attn_core` with 256 threads ran at 237 µs: its output loop had too few threads. 1,024 threads in eight key groups fixed it.
+  - Committing after every dispatch ran 41.0 ms, little better than every 8, at more CPU cost; `dsn_run --flush` sets it.
 - **Profile,** 2026-11-09. `dsn_run --profile` replays 20 cached tokens a third time with each dispatch in its own command buffer, under phase labels the engine sets, and sums GPU time by phase and kernel ([log](logs/profile-decode160-20261109.jsonl)). 2,064 dispatches and 60 ms of GPU time per token:
 
   | Phase | ms per token | Dispatches | Main kernels |
