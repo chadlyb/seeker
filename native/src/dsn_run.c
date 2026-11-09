@@ -70,10 +70,11 @@ int main(int argc, char **argv) {
     }
     const char *dump = argv[3];
     double cache_gib = 48;
-    int replay = 20;
-    for (int i = 4; i + 1 < argc; i += 2) {
-        if (!strcmp(argv[i], "--cache-gib")) cache_gib = atof(argv[i + 1]);
-        else if (!strcmp(argv[i], "--replay")) replay = atoi(argv[i + 1]);
+    int replay = 20, profile = 0;
+    for (int i = 4; i < argc; i++) {
+        if (!strcmp(argv[i], "--profile")) profile = 1;
+        else if (i + 1 < argc && !strcmp(argv[i], "--cache-gib")) cache_gib = atof(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--replay")) replay = atoi(argv[++i]);
     }
     char err[512] = {0};
     dsn_engine_opts o = {cache_gib, argv[2]};
@@ -189,12 +190,15 @@ int main(int argc, char **argv) {
            steps, agree, max_lse, run_s, run_s / steps * 1e3, (unsigned long long)st.expert_hits, (unsigned long long)st.expert_misses,
            st.read_s, st.gpu_wait_s, (double)st.gpu_syncs / steps);
 
-    // replay: the same tokens twice from the snapshot; the second pass has every expert cached
+    // replay: the same tokens twice from the snapshot; the second pass has every expert cached.
+    // With --profile, a third pass times every dispatch on its own (slower overall: one command
+    // buffer per dispatch), to split the GPU time by phase and kernel.
     if (snap) {
-        for (int pass = 0; pass < 2; pass++) {
+        for (int pass = 0; pass < 2 + profile; pass++) {
             dsn_engine_restore(e, snap);
             dsn_engine_stats_reset(e);
             dsn_engine_keep_layer_outputs(e, NULL);
+            dsn_gpu_profile(dsn_engine_gpu(e), pass == 2);
             int ok = 0;
             double t = now_s();
             for (int s = replay_from; s < n_tok; s++) {
@@ -212,6 +216,38 @@ int main(int argc, char **argv) {
                    "\"read_ms_per_token\": %.1f, \"gpu_wait_ms_per_token\": %.1f}\n",
                    pass, replay, ok, dt / replay * 1e3, (unsigned long long)st.expert_misses, st.read_s / replay * 1e3,
                    st.gpu_wait_s / replay * 1e3);
+        }
+        if (profile) {
+            dsn_gpu *g = dsn_engine_gpu(e);
+            int n = dsn_gpu_profile_entries(g);
+            double total = 0;
+            uint64_t dispatches = 0;
+            // by phase: the label before the space
+            const char *phases[64];
+            double phase_ms[64] = {0};
+            uint64_t phase_calls[64] = {0};
+            int np = 0;
+            for (int i = 0; i < n; i++) {
+                const char *name;
+                double ms;
+                uint64_t calls;
+                dsn_gpu_profile_entry(g, i, &name, &ms, &calls);
+                total += ms;
+                dispatches += calls;
+                size_t len = strcspn(name, " ");
+                int p = 0;
+                while (p < np && (strlen(phases[p]) != len || strncmp(phases[p], name, len))) p++;
+                if (p == np && np < 64) phases[np++] = strndup(name, len);
+                if (p < 64) phase_ms[p] += ms, phase_calls[p] += calls;
+                printf("{\"event\": \"kernel\", \"name\": \"%s\", \"ms_per_token\": %.3f, \"calls_per_token\": %.1f, \"us_per_call\": %.1f}\n",
+                       name, ms / replay, (double)calls / replay, ms / calls * 1e3);
+            }
+            for (int p = 0; p < np; p++)
+                printf("{\"event\": \"phase\", \"name\": \"%s\", \"ms_per_token\": %.3f, \"calls_per_token\": %.1f}\n", phases[p],
+                       phase_ms[p] / replay, (double)phase_calls[p] / replay);
+            printf("{\"event\": \"profile\", \"gpu_ms_per_token\": %.2f, \"dispatches_per_token\": %.0f}\n", total / replay,
+                   (double)dispatches / replay);
+            dsn_gpu_profile(g, 0);
         }
         dsn_snapshot_free(snap);
     }

@@ -30,7 +30,7 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | `tests/compare_runs.py BASE_DUMP OTHER...` | Top-token agreement and KL of other dumps (such as `--perturb` noise runs) or `dsn_run` logs against a base dump |
 | `tests/debug_attention.py` | Compares one layer's attention internals with the reference's, from `dsn_layer_test --attn` with `DSN_DEBUG_LAYER` set |
 | `build/dsn_layer_test MODEL_DIR metal DUMP_DIR STEP` | Checks each layer's block and MoE stages against the dump at one step; `--attn` and `--engram` check attention and Engram at the first step after the dump's prefill |
-| `build/dsn_run MODEL_DIR metal DUMP_DIR [--cache-gib 48] [--replay 20]` | Decodes a dump's tokens from its saved state with the engine, compares with the reference at every step, and times a replay with every expert cached |
+| `build/dsn_run MODEL_DIR metal DUMP_DIR [--cache-gib 48] [--replay 20] [--profile]` | Decodes a dump's tokens from its saved state with the engine, compares with the reference at every step, and times a replay with every expert cached; `--profile` adds GPU time by phase and kernel |
 | `../smoke/export_engram_hash.py` | Saves the Engram hash constants to `engram_hash.json` in the build folder; needed once per build |
 
 ## Documents

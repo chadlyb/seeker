@@ -5,7 +5,15 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 ## Next
 
 - **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
-- **Make compute faster than the reference.** At 62 ms per token with every expert cached, it's slower than the reference runtime's 49 ms. Profile per kernel first. Likely costs: `attn_core` (one thread per key, a 512-long dot product each), the 41 syncs, `hc_mix`'s one threadgroup over 20,480 values, and Engram's 48 row reads in series (about 4 ms per token).
+- **Make compute faster than the reference: 62 ms per token now, 49 for the reference.** The profile (Done, below) points at these, roughly in order of ms saved per token:
+  1. **Commit in smaller pieces.** One command buffer per dispatch ran 54 ms per token against 62, because the GPU starts each kernel while the CPU encodes the next, instead of waiting for a layer's whole batch. Committing every few dispatches should keep that gain without the per-buffer cost.
+  2. **`hc_mix` across threadgroups:** 68 µs on one threadgroup to read 2 MB, 80 times per token: about 5 ms.
+  3. **`act_quant` once per input, then fused into the matvec's load:** about 440 dispatches per token at ~12 µs, some on the same input (the shared expert's w1 and w3, and the routed experts, quantize `ffn_in` three times): up to 5 ms.
+  4. **The router:** `router_topk` runs on one thread (90 µs), and the gate matvec reads 3.9 MB at 44 GB/s (88 µs): about 6.5 ms for both.
+  5. **`attn_core` with simdgroups:** 121 µs per layer: about 4 ms.
+  6. **`wo_a` as one dispatch:** 8 small matvecs per layer at ~200 GB/s; one grouped dispatch, like the experts' gather: about 3–4 ms.
+  7. **`index_score` across heads:** 200 µs on few threads, 8 times per token: about 1.5 ms.
+  8. **Engram's 48 row reads in parallel:** about 4 ms per token of host time, in series now.
 6. **Expert store.** Slabs, `preadv` with `F_NOCACHE`, IO threads, LRU, hits first, the routing event. Measure decode tok/s with real reads.
 7. **Prefill,** chunked, with bounded replay.
 8. **DSpark** verify batches and the state repair.
@@ -13,6 +21,23 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Done
 
+- **Profile,** 2026-11-09. `dsn_run --profile` replays 20 cached tokens a third time with each dispatch in its own command buffer, under phase labels the engine sets, and sums GPU time by phase and kernel ([log](logs/profile-decode160-20261109.jsonl)). 2,064 dispatches and 60 ms of GPU time per token:
+
+  | Phase | ms per token | Dispatches | Main kernels |
+  |---|---:|---:|---|
+  | Routed experts | 12.9 | 240 | `gather_qmv` w1/w3 106 µs (355 GB/s), w2 88 µs (427 GB/s) |
+  | Attention projections | 10.3 | 440 | `qmv_fast` 51 µs; `act_quant`, `rms_norm`, `rope_tail` |
+  | Attention output | 9.0 | 520 | `wo_a` as 8 matvecs per layer, 21 µs each (~200 GB/s), and `wo_b` |
+  | Router | 7.1 | 80 | `router_topk` 90 µs (one thread), gate matvec 88 µs (44 GB/s) |
+  | hc mixes, pre, post, norms | 6.3 | 320 | `hc_mix` 68 µs (one threadgroup) |
+  | Shared expert | 5.1 | 320 | `qmv_fast` 26 µs, `act_quant` 12 µs |
+  | Attention core | 4.8 | 40 | `attn_core` 121 µs |
+  | Indexer | 2.5 | 74 | `index_score` 201 µs |
+  | Head, Engram, compressor, embedding | 2.4 | 30 | the head's matvec 1.2 ms (550 GB/s) |
+
+  - **Run this way, the replay took 54 ms per token, against 62 normally.** The kernels overlap the CPU's encoding, where a normal batch waits for its layer's routing sync before the GPU starts.
+  - The phases' GPU times sum to more than the wall time, because Metal overlaps independent command buffers.
+  - Expert matvecs and the head already run near memory bandwidth. The cost is in the small kernels and their count.
 - **The engine's drift is the reference's own noise,** 2026-11-09.
   - **Layer 3 is a rounding near-tie, not a bug.** [tests/debug_attention.py](tests/debug_attention.py) rebuilt layer 3's attention from the reference's code and compared its internals with ours ([log](logs/debug-attention-L03-20261109.txt)). q and the new kv row are identical. One value of the core's output differs: head 5, dim 437, whose f32 value, 0.0604247972, lies 3e-10 below the midpoint between two bf16 values. MLX's summation order rounds it down, ours rounds it up. fp8 fake-quant widens the step (0.0586 against 0.0625), and `wo_a` and `wo_b` spread it to 1,978 outputs. Matching it would take MLX's exact matmul order inside our attention kernel.
   - **On this test, the reference drifts as far from itself.** `smoke/dump_reference.py --perturb` moves every hc mix weight by one unit in the last place during decoding; three seeds were compared with the unperturbed dump by [tests/compare_runs.py](tests/compare_runs.py) ([log](logs/compare-noise-20261109.txt)):

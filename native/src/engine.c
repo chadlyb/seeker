@@ -103,6 +103,7 @@ static int alloc(dsn_engine *e, size_t bytes) {
 #define BUF(b) {(b), 0, NULL, 0}
 #define AT(b, o) {(b), (uint64_t)(o), NULL, 0}
 #define VAL(v) {-1, 0, &(v), sizeof(v)}
+#define LABEL(s) dsn_gpu_profile_label(e->g, (s))
 
 static void run(dsn_engine *e, dsn_batch *b, int p, const dsn_arg *a, int n, uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx,
                 uint32_t ty) {
@@ -323,6 +324,7 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer) {
     }
     const uint64_t wko = (uint64_t)layer * WIN * 4, newrow = (uint64_t)WIN * HD * 2;
 
+    LABEL("attn.proj");
     linear8(e, b, e->attn_in, 0, e->xq, layer, "attn.wq_a", e->t1, 0, (int32_t)D);
     rms_norm(e, b, e->t1, 0, layer, "attn.q_norm.weight", e->qr, 0, QL);
     linear8(e, b, e->qr, 0, e->qrq, layer, "attn.wq_b", e->q, 0, (int32_t)QL);
@@ -335,6 +337,7 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer) {
     uint32_t nc = 0;
     int compbuf = ring;
     if (ratio) {
+        LABEL("attn.compress");
         if (e->is_source[layer]) e->cur_source = layer;
         comp_t *c = &e->comp[e->cur_source];
         const int first_group = c->n;
@@ -364,6 +367,7 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer) {
             }
         }
         if (e->is_index[layer]) {
+            LABEL("attn.index");
             const uint32_t visible = (uint32_t)((P + 1) / ratio), T = visible;
             if (e->is_source[layer]) {
                 e->cur_index_k = e->cur_source;
@@ -395,6 +399,7 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer) {
             run(e, b, P_ISEL, sel, 8, 1, 1, 1, 32, 1);
         }
         if (have_latent) {
+            LABEL("attn.compress");
             rope(e, b, e->latent, 0, 1, HD, e->gposb, gpo, inv, 1, zero);
             fp4q(e, b, e->latent, 0, HD, 16, one);
             if (c->n >= COMP_CAP) {
@@ -409,11 +414,13 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer) {
     }
 
     // the core, inverse rope, act_quant, wo_a by group, wo_b
+    LABEL("attn.core");
     float scale = 1.0f / sqrtf((float)HD);
     uint32_t win = WIN;
     dsn_arg a[] = {BUF(e->q), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ratio ? (dsn_arg)BUF(e->topk) : (dsn_arg)AT(e->wkeys, wko),
                    AT(wbuf(e, layer), woff(e, layer, "attn.attn_sink")), BUF(e->o), VAL(HD), VAL(win), VAL(nc), VAL(scale)};
     run(e, b, P_ATTN, a, 11, H, 1, 1, 1024, 1);
+    LABEL("attn.out");
     rope(e, b, e->o, 0, H, HD, e->posb, 0, inv, per_q, one);
     act_quant(e, b, e->o, 0, e->o, 0, H * HD);
     const st_tensor *wt = st_find(&e->bd.dense[layer], "attn.wo_a.weight");
@@ -501,22 +508,27 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
     memcpy(C(e->head_x), e->bd.embed + (size_t)token * D, D * 2);
     {
         dsn_arg a[] = {BUF(e->head_x), BUF(e->x), VAL(D)};
+        LABEL("embed");
         run(e, b, P_REP4, a, 3, (D + 255) / 256, 4, 1, 256, 1);
     }
     float route_scale = (float)A->route_scale, limit = (float)A->swiglu_limit;
     uint32_t zero = 0;
     for (int layer = 0; layer < A->n_layers && !e->bad; layer++) {
         const uint64_t mo = (uint64_t)layer * 24 * 4;
+        LABEL("engram");
         if (e->engram_of[layer] >= 0) engram(e, b, layer, e->engram_of[layer]);
+        LABEL("hc");
         hc_mix(e, b, e->x, layer, "attn", e->mix_a, mo);
         hc_pre(e, b, e->x, layer ? e->mix_f : e->pre0, layer ? mo - 24 * 4 : 0, e->t1);
         rms_norm(e, b, e->t1, 0, layer, "attn_norm.weight", e->attn_in, 0, D);
         attention(e, b, layer);
+        LABEL("hc");
         hc_post(e, b, e->attn_out, e->x, e->mix_a, mo, e->s2);
         hc_mix(e, b, e->s2, layer, "ffn", e->mix_f, mo);
         hc_pre(e, b, e->s2, e->mix_a, mo, e->t1);
         rms_norm(e, b, e->t1, 0, layer, "ffn_norm.weight", e->ffn_in, 0, D);
         // routing, and the shared expert, which doesn't wait for it
+        LABEL("moe.router");
         matvec(e, b, 1, e->ffn_in, 0, layer, "ffn.gate.weight", e->logits, 0, D, n_exp);
         {
             int wb = wbuf(e, layer);
@@ -524,6 +536,7 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
                            VAL(route_scale)};
             run(e, b, P_ROUTER, r, 7, 1, 1, 1, 512, 1);
         }
+        LABEL("moe.shared");
         linear8(e, b, e->ffn_in, 0, e->xq, layer, "ffn.shared_experts.w1", e->gs, 0, (int32_t)D);
         linear8(e, b, e->ffn_in, 0, e->xq, layer, "ffn.shared_experts.w3", e->us, 0, (int32_t)D);
         {
@@ -546,12 +559,15 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
                 memcpy(&sh[i], &u, 4);
             }
         }
+        LABEL("moe.routed");
         if (routed(e, b, layer)) break;
+        LABEL("hc");
         hc_post(e, b, e->moe_out, e->s2, e->mix_f, mo, e->x);
         if (e->keep) copy(e, b, e->x, 0, e->keepb, (uint64_t)layer * 4 * D * 2, 4 * D);
     }
     if (!e->bad) {
         const uint64_t last = (uint64_t)(A->n_layers - 1) * 24 * 4;
+        LABEL("head");
         hc_pre(e, b, e->x, e->mix_f, last, e->t1);
         rms_norm(e, b, e->t1, 0, -1, "norm.weight", e->head_x, 0, D);
         int gb = e->gw.buf;

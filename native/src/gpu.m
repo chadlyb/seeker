@@ -33,6 +33,11 @@ struct dsn_gpu {
     NSMutableArray<id<MTLComputePipelineState>> *pipelines;
     NSMutableArray<NSString *> *pipeline_names;
     char name[128];
+    // profiling
+    int profiling;
+    NSString *label;
+    NSMutableDictionary<NSString *, NSNumber *> *prof_ms, *prof_calls;
+    NSArray<NSString *> *prof_keys;
 };
 
 static int set_err(char *err, size_t errlen, const char *what, NSError *e) {
@@ -170,20 +175,62 @@ struct dsn_batch {
     dsn_gpu *g;
     id<MTLCommandBuffer> cb;
     id<MTLComputeCommandEncoder> enc;
+    // profiling: one command buffer per dispatch, with its counter key
+    NSMutableArray<id<MTLCommandBuffer>> *cbs;
+    NSMutableArray<NSString *> *keys;
 };
 
 dsn_batch *dsn_batch_begin(dsn_gpu *g) {
     dsn_batch *b = calloc(1, sizeof *b);
     b->g = g;
+    if (g->profiling) {
+        b->cbs = [NSMutableArray array];
+        b->keys = [NSMutableArray array];
+        return b;
+    }
     b->cb = [g->queue commandBuffer];
     b->enc = [b->cb computeCommandEncoder];  // serial dispatch: each dispatch sees the last one's writes
     return b;
+}
+
+void dsn_gpu_profile(dsn_gpu *g, int on) {
+    g->profiling = on;
+    if (on) {
+        g->prof_ms = [NSMutableDictionary dictionary];
+        g->prof_calls = [NSMutableDictionary dictionary];
+        g->label = @"";
+    }
+}
+
+void dsn_gpu_profile_label(dsn_gpu *g, const char *label) {
+    if (g->profiling) g->label = @(label);
+}
+
+int dsn_gpu_profile_entries(dsn_gpu *g) {
+    g->prof_keys = [g->prof_ms.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [g->prof_ms[b] compare:g->prof_ms[a]];
+    }];
+    return (int)g->prof_keys.count;
+}
+
+void dsn_gpu_profile_entry(dsn_gpu *g, int i, const char **name, double *ms, uint64_t *calls) {
+    NSString *k = g->prof_keys[(NSUInteger)i];
+    *name = k.UTF8String;
+    *ms = g->prof_ms[k].doubleValue;
+    *calls = g->prof_calls[k].unsignedLongLongValue;
 }
 
 int dsn_batch_dispatch(dsn_batch *b, int pso, const dsn_arg *args, int nargs, const uint32_t grid[3], const uint32_t tg[3],
                        char *err, size_t errlen) {
     dsn_gpu *g = b->g;
     if (pso < 0 || (NSUInteger)pso >= g->pipelines.count) return set_err(err, errlen, "dsn_batch_dispatch: bad pipeline", nil);
+    if (b->cbs) {
+        // profiling: this dispatch alone in a command buffer; the queue keeps them in order
+        b->cb = [g->queue commandBuffer];
+        b->enc = [b->cb computeCommandEncoder];
+        [b->cbs addObject:b->cb];
+        [b->keys addObject:[NSString stringWithFormat:@"%@ %@", g->label, g->pipeline_names[(NSUInteger)pso]]];
+    }
     [b->enc setComputePipelineState:g->pipelines[(NSUInteger)pso]];
     for (int i = 0; i < nargs; i++) {
         if (args[i].buf >= 0) {
@@ -194,10 +241,36 @@ int dsn_batch_dispatch(dsn_batch *b, int pso, const dsn_arg *args, int nargs, co
         }
     }
     [b->enc dispatchThreadgroups:MTLSizeMake(grid[0], grid[1], grid[2]) threadsPerThreadgroup:MTLSizeMake(tg[0], tg[1], tg[2])];
+    if (b->cbs) {
+        [b->enc endEncoding];
+        [b->cb commit];
+        b->enc = nil;
+        b->cb = nil;
+    }
     return 0;
 }
 
 int dsn_batch_end(dsn_batch *b, double *gpu_ms, char *err, size_t errlen) {
+    if (b->cbs) {
+        dsn_gpu *g = b->g;
+        int rc = 0;
+        double total = 0;
+        for (NSUInteger i = 0; i < b->cbs.count; i++) {
+            id<MTLCommandBuffer> cb = b->cbs[i];
+            [cb waitUntilCompleted];
+            if (cb.status != MTLCommandBufferStatusCompleted) rc = set_err(err, errlen, "command buffer failed", cb.error);
+            double ms = (cb.GPUEndTime - cb.GPUStartTime) * 1e3;
+            total += ms;
+            NSString *k = b->keys[i];
+            g->prof_ms[k] = @(g->prof_ms[k].doubleValue + ms);
+            g->prof_calls[k] = @(g->prof_calls[k].unsignedLongLongValue + 1);
+        }
+        if (gpu_ms) *gpu_ms = total;
+        b->cbs = nil;
+        b->keys = nil;
+        free(b);
+        return rc;
+    }
     [b->enc endEncoding];
     [b->cb commit];
     [b->cb waitUntilCompleted];

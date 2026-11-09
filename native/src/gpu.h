@@ -52,6 +52,14 @@ int dsn_batch_dispatch(dsn_batch *b, int pso, const dsn_arg *args, int nargs, co
 // Commits and waits. gpu_ms, if given, gets the command buffer's GPU time. Frees the batch.
 int dsn_batch_end(dsn_batch *b, double *gpu_ms, char *err, size_t errlen);
 
+// Profiling: while on, each dispatch runs in its own command buffer, and its GPU time is added
+// to a counter for the current label and its pipeline. Turning it on clears the counters.
+void dsn_gpu_profile(dsn_gpu *g, int on);
+void dsn_gpu_profile_label(dsn_gpu *g, const char *label);
+// Entry i: "label pipeline", its total GPU ms and its dispatch count. Returns the entry count.
+int dsn_gpu_profile_entries(dsn_gpu *g);
+void dsn_gpu_profile_entry(dsn_gpu *g, int i, const char **name, double *ms, uint64_t *calls);
+
 // On the GPU, a position-weighted byte sum of n bytes at off inside a mapped buffer. The CPU
 // computes the same with dsn_checksum_cpu, so a match shows the GPU reads the mapped bytes.
 int dsn_gpu_checksum(dsn_gpu *g, int buf, uint64_t off, uint64_t n, uint64_t *out, char *err, size_t errlen);
