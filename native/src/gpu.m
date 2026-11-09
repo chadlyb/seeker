@@ -99,6 +99,13 @@ void *dsn_gpu_contents(dsn_gpu *g, int buf) {
     return buf >= 0 && (NSUInteger)buf < g->buffers.count ? g->buffers[(NSUInteger)buf].contents : NULL;
 }
 
+void dsn_gpu_free(dsn_gpu *g, int buf) {
+    if (buf < 0 || (NSUInteger)buf >= g->buffers.count) return;
+    // a 1-byte stand-in keeps the other handles' indices stable
+    g->buffers[(NSUInteger)buf] = [g->dev newBufferWithLength:1 options:MTLResourceStorageModeShared];
+    g->bases[(NSUInteger)buf] = @0ULL;
+}
+
 int dsn_gpu_library(dsn_gpu *g, const char *path, char *err, size_t errlen) {
     @autoreleasepool {
         NSError *e = nil;
@@ -157,6 +164,50 @@ int dsn_gpu_run(dsn_gpu *g, int pso, const dsn_arg *args, int nargs, const uint3
         if (gpu_ms) *gpu_ms = (cb.GPUEndTime - cb.GPUStartTime) * 1e3 / (repeats > 0 ? repeats : 1);
         return 0;
     }
+}
+
+struct dsn_batch {
+    dsn_gpu *g;
+    id<MTLCommandBuffer> cb;
+    id<MTLComputeCommandEncoder> enc;
+};
+
+dsn_batch *dsn_batch_begin(dsn_gpu *g) {
+    dsn_batch *b = calloc(1, sizeof *b);
+    b->g = g;
+    b->cb = [g->queue commandBuffer];
+    b->enc = [b->cb computeCommandEncoder];  // serial dispatch: each dispatch sees the last one's writes
+    return b;
+}
+
+int dsn_batch_dispatch(dsn_batch *b, int pso, const dsn_arg *args, int nargs, const uint32_t grid[3], const uint32_t tg[3],
+                       char *err, size_t errlen) {
+    dsn_gpu *g = b->g;
+    if (pso < 0 || (NSUInteger)pso >= g->pipelines.count) return set_err(err, errlen, "dsn_batch_dispatch: bad pipeline", nil);
+    [b->enc setComputePipelineState:g->pipelines[(NSUInteger)pso]];
+    for (int i = 0; i < nargs; i++) {
+        if (args[i].buf >= 0) {
+            if ((NSUInteger)args[i].buf >= g->buffers.count) return set_err(err, errlen, "dsn_batch_dispatch: bad buffer", nil);
+            [b->enc setBuffer:g->buffers[(NSUInteger)args[i].buf] offset:args[i].off atIndex:(NSUInteger)i];
+        } else {
+            [b->enc setBytes:args[i].bytes length:args[i].len atIndex:(NSUInteger)i];
+        }
+    }
+    [b->enc dispatchThreadgroups:MTLSizeMake(grid[0], grid[1], grid[2]) threadsPerThreadgroup:MTLSizeMake(tg[0], tg[1], tg[2])];
+    return 0;
+}
+
+int dsn_batch_end(dsn_batch *b, double *gpu_ms, char *err, size_t errlen) {
+    [b->enc endEncoding];
+    [b->cb commit];
+    [b->cb waitUntilCompleted];
+    int rc = 0;
+    if (b->cb.status != MTLCommandBufferStatusCompleted) rc = set_err(err, errlen, "command buffer failed", b->cb.error);
+    else if (gpu_ms) *gpu_ms = (b->cb.GPUEndTime - b->cb.GPUStartTime) * 1e3;
+    b->enc = nil;
+    b->cb = nil;
+    free(b);
+    return rc;
 }
 
 int dsn_gpu_map(dsn_gpu *g, const void *ptr, size_t len, char *err, size_t errlen) {

@@ -21,6 +21,8 @@ int dsn_gpu_map(dsn_gpu *g, const void *ptr, size_t len, char *err, size_t errle
 // Allocates a shared (CPU- and GPU-visible) buffer. Returns a handle, or -1.
 int dsn_gpu_alloc(dsn_gpu *g, size_t len, char *err, size_t errlen);
 void *dsn_gpu_contents(dsn_gpu *g, int buf);
+// Releases an allocated buffer's memory. Its handle stays reserved and must not be used again.
+void dsn_gpu_free(dsn_gpu *g, int buf);
 
 // Compiles a .metal source file and adds its kernels. Returns 0, or -1.
 int dsn_gpu_library(dsn_gpu *g, const char *path, char *err, size_t errlen);
@@ -40,6 +42,15 @@ typedef struct {
 // one command buffer, and waits. gpu_ms, if given, gets the GPU time per dispatch.
 int dsn_gpu_run(dsn_gpu *g, int pso, const dsn_arg *args, int nargs, const uint32_t grid[3], const uint32_t tg[3],
                 int repeats, double *gpu_ms, char *err, size_t errlen);
+
+// A command buffer being encoded: dispatches run in order, each seeing the previous ones' writes.
+typedef struct dsn_batch dsn_batch;
+
+dsn_batch *dsn_batch_begin(dsn_gpu *g);
+int dsn_batch_dispatch(dsn_batch *b, int pso, const dsn_arg *args, int nargs, const uint32_t grid[3], const uint32_t tg[3],
+                       char *err, size_t errlen);
+// Commits and waits. gpu_ms, if given, gets the command buffer's GPU time. Frees the batch.
+int dsn_batch_end(dsn_batch *b, double *gpu_ms, char *err, size_t errlen);
 
 // On the GPU, a position-weighted byte sum of n bytes at off inside a mapped buffer. The CPU
 // computes the same with dsn_checksum_cpu, so a match shows the GPU reads the mapped bytes.

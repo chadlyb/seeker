@@ -51,6 +51,24 @@ The kernels read MLX's layouts directly, so the build needs no repack. The DSpar
 
 `_fast` needs N a multiple of 8 and K a multiple of 512 (`mxfp4`) or 256 (`mxfp8`, 8-bit). That's MLX's own rule, and the host must follow it, or the sums run in a different order. Expert `w2`, with K = 2304, takes the general kernel; everything else here is fast. Threadgroups are (32, 2, 1) throughout.
 
+[metal/ops.metal](metal/ops.metal) holds the rest of a decode step. Each kernel mirrors one function of the reference's `model.py` or `ops.py`, with bf16 roundings at the same points and f32 in between:
+
+| Part | Kernels |
+|---|---|
+| Hyper-Connections | `hc_mix` (the mix and its 20-step Sinkhorn), `hc_pre`, `hc_post` |
+| Norms and fake-quant | `rms_norm_bf16`, `act_quant_bf16` (fp8, before every `mxfp8` projection), `fp4_act_quant_bf16` |
+| Attention | `rope_tail_bf16`, `compress_pool2`, `index_score`, `index_select_all`, `attn_core` |
+| MoE | `matvec_*` (the gate and other unquantized weights), `router_topk`, `swiglu_bf16`, `moe_sum` |
+| Engram | `engram_dequant`, `engram_gate` |
+
+Where the reference sums in an order we don't control (MLX's reductions and matmuls), results can differ from it in the last bit. In practice most outputs match exactly ([TODO.md](TODO.md#done), milestone 4).
+
+Two pieces are partial. The indexer selects positions only when every visible one fits in its top 512, and candidate blocks only when every block fits. Both need a real top-k before contexts above about 1,000 tokens.
+
+## Engram hashing
+
+Each token's Engram rows come from hashing its last four compressed token ids. The hash multipliers come from NumPy's seeded generator in the reference, which C can't reproduce simply. [smoke/export_engram_hash.py](../smoke/export_engram_hash.py) saves them once, with the primes and offsets, to `engram_hash.json` in the build folder, next to `engram_token_map.npy`, which the reference runtime already caches there.
+
 ## The decode step
 
 One token, all 40 layers, as few host syncs as the routing allows:

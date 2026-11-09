@@ -1,0 +1,78 @@
+{"step": 8, "layer": 0, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 3.44}
+{"step": 8, "layer": 1, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.86}
+{"step": 8, "layer": 2, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 2, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 4.81}
+{"step": 8, "layer": 3, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 3, "stage": "attn.out", "n": 5120, "differ": 1978, "max_ulp": 29875, "max_abs": 0.00781, "ref_max": 3.22}
+{"step": 8, "layer": 4, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 4, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 1.84}
+{"step": 8, "layer": 5, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 5, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 3.31}
+{"step": 8, "layer": 6, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 6, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 1.8}
+{"step": 8, "layer": 7, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 7, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 1.66}
+{"step": 8, "layer": 8, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 8, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 7.91}
+{"step": 8, "layer": 9, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 9, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 4}
+{"step": 8, "layer": 10, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 10, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 5.03}
+{"step": 8, "layer": 11, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 11, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.33}
+{"step": 8, "layer": 12, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 12, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 7.28}
+{"step": 8, "layer": 13, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 13, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.44}
+{"step": 8, "layer": 14, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 14, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 6.78}
+{"step": 8, "layer": 15, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 15, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 21.8}
+{"step": 8, "layer": 16, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 16, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.58}
+{"step": 8, "layer": 17, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 17, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.33}
+{"step": 8, "layer": 18, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 18, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.23}
+{"step": 8, "layer": 19, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 19, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 3.48}
+{"step": 8, "layer": 20, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 20, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.47}
+{"step": 8, "layer": 21, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 21, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.5}
+{"step": 8, "layer": 22, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 22, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.05}
+{"step": 8, "layer": 23, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 23, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.78}
+{"step": 8, "layer": 24, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 24, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.48}
+{"step": 8, "layer": 25, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 25, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.84}
+{"step": 8, "layer": 26, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 26, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 4.25}
+{"step": 8, "layer": 27, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 27, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.88}
+{"step": 8, "layer": 28, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 28, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.84}
+{"step": 8, "layer": 29, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 29, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 3.25}
+{"step": 8, "layer": 30, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 30, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 3.92}
+{"step": 8, "layer": 31, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 31, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.7}
+{"step": 8, "layer": 32, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 32, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.78}
+{"step": 8, "layer": 33, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 33, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 5.84}
+{"step": 8, "layer": 34, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 34, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 7.78}
+{"step": 8, "layer": 35, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 35, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 4.75}
+{"step": 8, "layer": 36, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 36, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 3.2}
+{"step": 8, "layer": 37, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 37, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 3.53}
+{"step": 8, "layer": 38, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 38, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 3.17}
+{"step": 8, "layer": 39, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 8, "layer": 39, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 26.2}

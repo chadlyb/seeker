@@ -67,11 +67,14 @@ static int load_args(dsn_args *a, const char *dir, char *err, size_t errlen) {
     I(n_heads); I(head_dim); I(rope_head_dim); I(q_lora_rank); I(o_groups); I(o_lora_rank);
     I(window_size); I(index_n_heads); I(index_head_dim); I(index_topk);
     I(hc_mult); I(hc_sinkhorn_iters);
+    I(original_seq_len); I(beta_fast); I(beta_slow);
+    I(candidate_source_layer); I(candidate_topk_blocks); I(candidate_block_size);
 #undef I
     if (!rc) rc = get_int(&c, "dspark_n_routed_experts", &a->mtp_routed_experts, err, errlen);
     if (!rc) rc = get_int(&c, "dspark_n_activated_experts", &a->mtp_activated_experts, err, errlen);
 #define D(f) if (!rc && json_get_double(&c, #f, &a->f)) { snprintf(err, errlen, "inference_config.json: missing %s", #f); rc = -1; }
     D(norm_eps) D(hc_eps) D(route_scale) D(swiglu_limit)
+    D(rope_theta) D(compress_rope_theta) D(rope_factor)
 #undef D
     if (!rc && (a->n_layers > DSN_MAX_LAYERS || a->n_mtp_layers > DSN_MAX_MTP)) {
         snprintf(err, errlen, "inference_config.json: %d layers and %d MTP layers is more than this engine holds", a->n_layers, a->n_mtp_layers);

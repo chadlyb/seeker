@@ -4,8 +4,7 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Next
 
-4. **One layer.** Start from the dump's saved state at position 8, then run one decode step: hc mix, attention with the window and compressed KV, router, shared and routed experts, Engram on layers 1 and 14. Feed each layer the dump's input, and check its points against the dump, layer by layer.
-5. **One token, all in memory.** All 40 layers and the head, with every needed expert loaded. Check: logits against the reference runtime. Measure compute per token against its 49 ms.
+5. **One token, all in memory.** An engine module from the tested pieces: all 40 layers chained on our own values, the head, the state updates (window ring, compressed rows, tails, Engram history), with every needed expert loaded. Start from the dump's saved state and decode its steps 8–159. Check: per-layer outputs at the dumped steps, and top tokens and logits at every step. Measure compute per token against the reference runtime's 49 ms.
 6. **Expert store.** Slabs, `preadv` with `F_NOCACHE`, IO threads, LRU, hits first, the routing event. Measure decode tok/s with real reads.
 7. **Prefill,** chunked, with bounded replay.
 8. **DSpark** verify batches and the state repair.
@@ -13,6 +12,22 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Done
 
+- **4. One layer,** 2026-11-09. [metal/ops.metal](metal/ops.metal) holds every other op of a decode step, each mirroring the reference's MLX code. [src/dsn_layer_test.c](src/dsn_layer_test.c) checks them against the reference dump. Each stage takes the dump's inputs, so a difference points at that stage alone ([summary](logs/layer-summary-20261109.txt), raw `logs/layer-*-20261109.jsonl`):
+
+  | Stage | Checked | Result |
+  |---|---|---|
+  | MoE: routing ids, shared expert, routed experts, sum | 40 layers × steps 8, 128, 159 | Same ids in 120 of 120; shared and full outputs bit-identical |
+  | Attention: projections, RoPE, window, compressor, indexer, candidates, core, output | 40 layers, step 8 | Bit-identical in 39 layers; chosen positions identical in all 38 compressing layers |
+  | Engram: hashing, row lookup, projection, gate | layers 1 and 14, step 8 | 3 of 40,960 elements differ, by one bf16 step |
+  | Norm inputs to attention and the ffn | 120 | 8 of 1.2M elements differ, by one bf16 step |
+  | `hc_post`, both | 120 | 78 of 4.9M elements differ, mostly by one bf16 step |
+  | hc mix weights, routing weights (f32) | 120 | within 3.6e-7 |
+
+  - Layer 3's attention output differs in 1,978 of 5,120 elements, by at most 0.0078: one bf16 step at magnitude 2, spread by the output projection. Likely a single rounding upstream. Not traced.
+  - Attention and Engram are checked at step 8 only, since they need state, and the dump saves it only after the prefill. Milestone 5 covers the rest.
+  - The indexer has only the path where every visible position fits in its top 512, and candidates only where every block fits. The dump never goes past 160 tokens. **The real top-k is needed before contexts above 1,024 tokens** (512 compressed rows at ratio 2).
+  - Engram's hash multipliers come from NumPy's seeded generator. [smoke/export_engram_hash.py](../smoke/export_engram_hash.py) saves them, with the primes and offsets, to `engram_hash.json` in the build folder.
+  - Some MLX details that mattered: its softmax multiplies by `1/sum`; Metal has no `log1p`, so MLX defines its own; `np.save` can write MLX arrays in Fortran order.
 - **3. Reference dumps,** 2026-11-09. [smoke/dump_reference.py](../smoke/dump_reference.py) runs the reference runtime without speed patches. It prefills the first 8 tokens of a fixed prompt, saves the sequence state, then decodes to 160 tokens one at a time, crossing the 128-slot window. At 9 steps it saves 18 points per layer, attention's compressed positions and the logits. That's 6,955 arrays, 165 MB, in `~/dsnative-ref/decode160` on the Mac ([meta and per-step record](logs/dump-decode160-20261109/)).
   - [tests/check_dump.py](tests/check_dump.py) checks that the dump holds together: each layer's input is the previous layer's output, the pre mix chains, the routing is well formed, and the logits match the per-step record. 1,071 checks, no problems ([result](logs/dump-decode160-20261109/check.txt)).
   - A second run gave the same hash over all arrays, so the reference is deterministic.

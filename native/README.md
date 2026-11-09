@@ -2,7 +2,7 @@
 
 Our own inference engine for DeepSeek V4.1 Flash on the Mac, written in C, Objective-C and Metal. It reads the same build as the reference runtime (`~/models/dsv41-mac`) and streams routed experts from the SSD.
 
-**Status:** it loads and checks the whole build, and its quantized matrix-vector kernels match MLX's bit for bit on real weights. Nothing runs the model yet. See [TODO.md](TODO.md).
+**Status:** every op of a decode step has a kernel, checked stage by stage against the reference runtime: most outputs are bit-identical. The pieces don't yet run as one engine. See [TODO.md](TODO.md).
 
 **Why:** the reference runtime's speed is limited by MLX's per-op overhead, not by the GPU. A native engine can encode whole layers ahead and sync once per layer or less. The aim is the project's target of 20–25 tok/s ([TODO.md](../TODO.md#target)).
 
@@ -27,6 +27,8 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | `tests/check_kernels.py` | Recomputes `dsn_kernels`' outputs with MLX and checks they're identical. Usage is in its docstring |
 | `../smoke/dump_reference.py` | Saves the reference runtime's state and per-layer activations for fixed tokens, to check dsnative against |
 | `tests/check_dump.py DUMP_DIR` | Checks that such a dump holds together |
+| `build/dsn_layer_test MODEL_DIR metal DUMP_DIR STEP` | Checks each layer's block and MoE stages against the dump at one step; `--attn` and `--engram` check attention and Engram at the first step after the dump's prefill |
+| `../smoke/export_engram_hash.py` | Saves the Engram hash constants to `engram_hash.json` in the build folder; needed once per build |
 
 ## Documents
 
@@ -49,7 +51,9 @@ Terms are in the project's [GLOSSARY.md](../GLOSSARY.md).
 | `src/gpu.m` | The Metal device, buffers, runtime-compiled kernels, dispatch |
 | `src/resident.c` | Copies dense tensors into GPU buffers at aligned offsets |
 | `metal/quantized.metal` | Quantized matrix-vector kernels: dense `mxfp8`, expert `mxfp4`, the 8-bit head |
-| `src/dsn_inspect.c`, `src/dsn_kernels.c`, `src/metal_smoke.m` | The tools above |
+| `metal/ops.metal` | Every other op of a decode step: hc mixes, norms, fake-quant, RoPE, attention, routing, Engram |
+| `src/npy.c` | Reads the reference dumps' `.npy` files |
+| `src/dsn_inspect.c`, `src/dsn_kernels.c`, `src/dsn_layer_test.c`, `src/metal_smoke.m` | The tools above |
 | `tests/` | Checks against MLX and the reference runtime |
 | `logs/` | Raw output of those checks |
 | `Makefile` | Builds into `build/` |

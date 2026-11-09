@@ -25,6 +25,9 @@ typedef struct {
     int index_n_heads, index_head_dim, index_topk;
     int hc_mult, hc_sinkhorn_iters;
     double norm_eps, hc_eps, route_scale, swiglu_limit;
+    double rope_theta, compress_rope_theta, rope_factor;
+    int original_seq_len, beta_fast, beta_slow;
+    int candidate_source_layer, candidate_topk_blocks, candidate_block_size;
     int compress_ratios[DSN_MAX_LAYERS + DSN_MAX_MTP];
     int n_kv_source, kv_source_layers[DSN_MAX_LAYERS];
     int n_index_source, index_source_layers[DSN_MAX_LAYERS];
