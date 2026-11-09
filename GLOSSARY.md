@@ -29,6 +29,10 @@ Converter-only terms (stage, task, manifest, stride and others) are in [converte
 - **Decode:** generating output tokens, one at a time.
 - **Bounded replay:** a prefill shortcut. Layers 0–20 process the whole prompt, and layers 21–39 process only the last 140 tokens.
 - **Prefix reuse:** skipping prefill for the part of a new prompt that matches what the model already processed.
+- **Miss / read:** a miss is a routed expert the cache lacks when the layer needs it. Reads count every record loaded from the SSD, guesses included. The reference runtime and dsnative count misses differently, so their comparisons use reads.
+- **Reference dump:** the reference runtime's saved sequence state, tokens and activations, written by [dump_reference.py](smoke/dump_reference.py). dsnative starts from the state and checks against the rest.
+- **Noise floor:** how far the reference drifts from itself when its hc mix weights move by one unit in the last place. dsnative's accuracy goal is to stay within it.
+- **Session benchmark:** a real agent session's tokens decoded by dsnative from a reference dump of the first turn, timed on reply tokens ([native/TODO.md](native/TODO.md)).
 
 ## Project
 

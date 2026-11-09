@@ -40,7 +40,13 @@ by a random -1, 0 or +1 units in the last place of its f32 value, a difference f
 any port's summation order makes. Comparing such a run with an unperturbed one shows how far the
 reference drifts from itself.
 
+--trajectory FILE takes the tokens from a real agent session instead, turn by turn as
+trace_routes.py builds them, and records the turns in meta.json. --prefill 0 then prefills the
+first turn. With --no-decode it saves the state and stops, for a benchmark whose later tokens only
+dsnative decodes.
+
     dump_reference.py --code DIR --model DIR --corpus FILE --out /tmp/dsn-ref [--tokens 160] [--perturb SEED]
+    dump_reference.py --code DIR --model DIR --trajectory FILE --out /tmp/dsn-sess --prefill 0 --no-decode
 """
 
 import argparse
@@ -57,10 +63,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--code", type=Path, required=True)
     ap.add_argument("--model", type=Path, required=True)
-    ap.add_argument("--corpus", type=Path, required=True)
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--corpus", type=Path)
+    src.add_argument("--trajectory", type=Path, help="a Harbor trajectory, as trace_routes.py reads")
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--tokens", type=int, default=160)
-    ap.add_argument("--prefill", type=int, default=8)
+    ap.add_argument("--tokens", type=int, default=160, help="tokens to use; 0 for a trajectory's whole session")
+    ap.add_argument("--prefill", type=int, default=8, help="0 with --trajectory: the first turn")
+    ap.add_argument("--no-decode", action="store_true", help="save the state after the prefill and stop")
     ap.add_argument("--body-tokens", type=int, default=400, help="corpus tokens in the prompt, before the question")
     ap.add_argument("--steps", default=DEFAULT_STEPS, help="steps that get full per-layer dumps")
     ap.add_argument("--cache-gb", type=float, default=32.0)
@@ -171,11 +180,27 @@ def main():
 
     llm = LLM(a.model, expert_cache_gb=a.cache_gb)
     m = llm.model
-    corpus = a.corpus.read_text().replace("｜", "|")
-    ids = llm.tokenizer.encode(corpus, add_special_tokens=False).ids
-    body = llm.tokenizer.decode(ids[: a.body_tokens], skip_special_tokens=False)
-    text = encode_messages([{"role": "user", "content": body + "\n\nSummarize the text above."}], thinking_mode="chat")
-    tokens = llm.tokenizer.encode(text, add_special_tokens=False).ids[: a.tokens]
+    turn_list = []  # [kind, tokens] per turn, for a trajectory
+    if a.trajectory:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from trace_routes import turns
+
+        tokens = []
+        for kind, text in turns(a.trajectory):
+            ids = llm.tokenizer.encode(text, add_special_tokens=False).ids
+            if ids:
+                turn_list.append([kind, len(ids)])
+                tokens += ids
+        if a.tokens:
+            tokens = tokens[: a.tokens]
+        if a.prefill == 0:
+            a.prefill = turn_list[0][1]
+    else:
+        corpus = a.corpus.read_text().replace("｜", "|")
+        ids = llm.tokenizer.encode(corpus, add_special_tokens=False).ids
+        body = llm.tokenizer.decode(ids[: a.body_tokens], skip_special_tokens=False)
+        text = encode_messages([{"role": "user", "content": body + "\n\nSummarize the text above."}], thinking_mode="chat")
+        tokens = llm.tokenizer.encode(text, add_special_tokens=False).ids[: a.tokens]
 
     st = m.new_state()
     mx.eval(m.forward(st, tokens[: a.prefill]))
@@ -194,7 +219,7 @@ def main():
 
     per_step = []
     t0 = time.perf_counter()
-    for i in range(a.prefill, len(tokens)):
+    for i in range(a.prefill, a.prefill if a.no_decode else len(tokens)):
         t = tokens[i]
         ctx["step"], ctx["dump"] = i, i in steps
         lg = m.forward(st, [t])[-1].astype(mx.float32)
@@ -215,10 +240,10 @@ def main():
         digest.update(p.read_bytes())
     meta = {"tokens": tokens, "prefill": a.prefill, "perturb": a.perturb, "state": state_meta, "dump_steps": steps, "model": str(a.model), "mlx": mx.__version__, "seconds": round(elapsed, 1),
             "arrays": sum(1 for _ in a.out.rglob("*.npy")), "npy_sha256": digest.hexdigest(),
-            "expert_slots": {k: s.slots for k, s in llm.weights.experts.slabs.items()}}
+            "expert_slots": {k: s.slots for k, s in llm.weights.experts.slabs.items()}, "turns": turn_list}
     (a.out / "meta.json").write_text(json.dumps(meta, indent=1))
     (a.out / "steps.jsonl").write_text("".join(json.dumps(s) + "\n" for s in per_step))
-    print(json.dumps({k: v for k, v in meta.items() if k != "tokens"}))
+    print(json.dumps({k: v for k, v in meta.items() if k not in ("tokens", "state", "expert_slots")}))
     print("top tokens:", llm.tokenizer.decode([s["top"] for s in per_step[-20:]], skip_special_tokens=False)[:200])
 
 

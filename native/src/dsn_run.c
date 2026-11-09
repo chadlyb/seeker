@@ -101,8 +101,9 @@ int main(int argc, char **argv) {
     int64_t P;
     json_get_int(&meta, "prefill", &P);
     const int n_tok = (int)tokens->len;
-    // the per-step record: top token and log-sum-exp
-    int *ref_top = calloc((size_t)n_tok, sizeof *ref_top);
+    // the per-step record: top token and log-sum-exp; -1 where the reference didn't decode the step
+    int *ref_top = malloc((size_t)n_tok * sizeof *ref_top);
+    for (int i = 0; i < n_tok; i++) ref_top[i] = -1;
     double *ref_lse = calloc((size_t)n_tok, sizeof *ref_lse);
     snprintf(path, sizeof path, "%s/steps.jsonl", dump);
     FILE *sf = fopen(path, "r");
@@ -122,7 +123,7 @@ int main(int argc, char **argv) {
 
     float *logits = malloc((size_t)V * sizeof *logits);
     uint16_t *keep = malloc((size_t)L * 4 * D * 2);
-    int agree = 0, steps = 0;
+    int agree = 0, compared = 0, steps = 0;
     double max_lse = 0;
     dsn_snapshot *snap = NULL;
     const int replay_from = n_tok - replay;
@@ -139,13 +140,17 @@ int main(int argc, char **argv) {
         }
         int top;
         double lse = logsumexp(logits, V, &top);
-        agree += top == ref_top[s];
         dsn_engine_stats so_far = dsn_engine_stats_get(e);
         printf("{\"event\": \"step\", \"step\": %d, \"top\": %d, \"ref_top\": %d, \"logsumexp\": %.6f, \"t\": %.4f, \"misses\": %llu, "
-               "\"read_wait\": %.4f}\n",
-               s, top, ref_top[s], lse, now_s() - t1, (unsigned long long)so_far.expert_misses, so_far.read_s);
+               "\"spec_reads\": %llu, \"read_wait\": %.4f}\n",
+               s, top, ref_top[s], lse, now_s() - t1, (unsigned long long)so_far.expert_misses, (unsigned long long)so_far.spec_reads,
+               so_far.read_s);
         steps++;
-        if (fabs(lse - ref_lse[s]) > max_lse) max_lse = fabs(lse - ref_lse[s]);
+        if (ref_top[s] >= 0) {
+            compared++;
+            agree += top == ref_top[s];
+            if (fabs(lse - ref_lse[s]) > max_lse) max_lse = fabs(lse - ref_lse[s]);
+        }
         if (!dumped) continue;
         // every layer's output, then the logits
         for (int layer = 0; layer < L; layer++) {
@@ -190,10 +195,10 @@ int main(int argc, char **argv) {
     }
     dsn_engine_stats st = dsn_engine_stats_get(e);
     double run_s = now_s() - t1;
-    printf("{\"event\": \"run\", \"steps\": %d, \"top_agree\": %d, \"max_lse_diff\": %.4g, \"seconds\": %.2f, \"ms_per_token\": %.1f, "
-           "\"tok_s\": %.2f, \"misses_per_token\": %.1f, \"read_wait_ms_per_token\": %.1f, \"gpu_wait_ms_per_token\": %.1f, "
-           "\"spec_reads_per_token\": %.1f, \"spec_used_per_token\": %.1f, \"syncs_per_token\": %.1f}\n",
-           steps, agree, max_lse, run_s, run_s / steps * 1e3, steps / run_s, (double)st.expert_misses / steps, st.read_s / steps * 1e3,
+    printf("{\"event\": \"run\", \"steps\": %d, \"compared\": %d, \"top_agree\": %d, \"max_lse_diff\": %.4g, \"seconds\": %.2f, "
+           "\"ms_per_token\": %.1f, \"tok_s\": %.2f, \"misses_per_token\": %.1f, \"read_wait_ms_per_token\": %.1f, "
+           "\"gpu_wait_ms_per_token\": %.1f, \"spec_reads_per_token\": %.1f, \"spec_used_per_token\": %.1f, \"syncs_per_token\": %.1f}\n",
+           steps, compared, agree, max_lse, run_s, run_s / steps * 1e3, steps / run_s, (double)st.expert_misses / steps, st.read_s / steps * 1e3,
            st.gpu_wait_s / steps * 1e3, (double)st.spec_reads / steps, (double)st.spec_used / steps, (double)st.gpu_syncs / steps);
 
     // replay: the same tokens twice from the snapshot; the second pass has every expert cached.

@@ -15,8 +15,8 @@
 #include <dispatch/dispatch.h>
 
 #define WIN_MAX 128
-#define COMP_CAP 8192  // compressed rows per source layer: 16K tokens at ratio 2
-#define MAX_K 16       // routed experts per token
+#define COMP_CAP 16384  // compressed rows per source layer: 16K tokens on the ratio-1 layers
+#define MAX_K 16        // routed experts per token
 #define HC_CHUNKS 16   // hc_mix_partial threadgroups
 
 enum {

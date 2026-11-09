@@ -5,9 +5,9 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 ## Next
 
 - **Fewer read waits.** On the long run (Done), half of each step is waiting on expert reads. The reference runtime reads as much on the same tokens (Done, "Reads against the reference"), so the cache policy isn't behind; the SSD is. Next:
-  - **A benchmark from real sessions.** This text misses about twice as often as the agent sessions traced in [PERFORMANCE.md](../PERFORMANCE.md#cache-policies) (28 against 15–16 per token). Feed a traced session's tokens through `dsn_run`, so read figures match real use.
-  - **More overlap,** worth at most about 25 ms per token here: the SSD is busy about 75 ms of each 100 ms step.
-  - **A 90 GiB cache over two slabs** (Metal caps one buffer at 80.6 GiB). 12% more slots.
+  - **A 90 GiB cache over two slabs** (Metal caps one buffer at 80.6 GiB). Only 7% more slots than now, but the cache simulation is steep here: 25.6 misses per token at 64 GiB, 15.0 at 90 GiB on the same session. Measure with the session benchmark (Done).
+  - **Why the session misses more than simulated.** At 4,567 slots, the simulation suggests about 17 misses per reply token; the engine has 22.8. Candidates: prompts decoded token by token instead of prefilled, and the engines' different miss counting.
+  - **More overlap,** worth at most about 25 ms per token: the SSD is busy about 75% of each step.
   - Eviction policy: the earlier simulations found at most 6% fewer misses (segmented LRU), so it comes last.
   - **DSpark** is the larger lever: a verify batch reads each expert once for several tokens.
 - **Compare against the patched reference runtime.** The long run's reference ran without speed patches. The patched runtime decodes plain text at about 11.4 tok/s with a 90 GiB cache ([PERFORMANCE.md](../PERFORMANCE.md)), on free generation rather than these tokens. Time it on the same dump, or time dsnative on free generation once it can sample.
@@ -18,11 +18,28 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
   3. **The dense matvecs** (attention projections 8.9 ms, output 7.1, shared expert 4.9) already run at 400–520 GB/s on the big matrices. The small ones (`wq_a`, `wkv`, the shared expert's) are latency-bound and gain from fusion with their neighbors.
   4. **The 41 syncs per token.** Each layer still waits for its routing ids. With every expert cached, the wait could be skipped: a GPU-side slot table would let the routed experts run without the host.
 - **More overlap of reads and compute.** In the cold test, waiting on reads (64 ms) and on the GPU (46 ms) add up to the step time: little overlaps, because a layer's missing experts gate everything after it. Guessing further ahead, segmented LRU, and a waitable event instead of a full sync per layer are the options; the reference runtime's own tests ([PERFORMANCE.md](../PERFORMANCE.md#expert-guesses-little-room-left)) found little room in guessing, so measure first.
+- **Experimental, optional: never wait for a read.** Decode uses the best routed experts that are already loaded, and queues reads for the ones it wanted. A loader fills the cache concurrently, so token generation and cache filling never block each other. This trades quality for speed, so it stays a switch, measured against the noise floor and the scoring sets. Related: the reference's `SKIP_MISS_BELOW` skips at most one weak missing expert per token. [PERFORMANCE.md](../PERFORMANCE.md) estimated that 80% fewer misses alone would give about 14–15 tok/s; with dsnative's faster compute the ceiling is higher. Open choices: whether to renormalize the routing weights over the experts used, and whether to substitute the next-best loaded expert or simply drop the missing one.
 7. **Prefill,** chunked, with bounded replay.
 8. **DSpark** verify batches and the state repair.
 9. **Serving.** Put the engine behind dsserve's API, or a C server modeled on ds4's. Decide when we get there.
 
 ## Done
+
+- **Session benchmark,** 2026-11-09. The tokens of a real agent session, `tagrle-codec` (14,099 tokens: 13 prompt turns, 12 replies), go through the engine, so read figures reflect real use:
+  1. `dump_reference.py --trajectory traj-tagrle-codec.json --prefill 0 --tokens 0 --no-decode` builds the tokens as [trace_routes.py](../smoke/trace_routes.py) does, prefills the first turn (1,794 tokens) in the reference, and saves the state and the turns to `~/dsnative-ref/sess-tagrle`.
+  2. `dsn_run ... --cache-gib 80 --replay 0` decodes the other 12,305 tokens, about 19 minutes. Tool-result prompts are decoded token by token too, since the engine can't prefill yet.
+  3. [tests/session_bench.py](tests/session_bench.py) splits the run by turn kind. Reply tokens are the benchmark.
+
+  Results at 80 GiB ([summary](logs/session-tagrle-c80-20261109.jsonl), [run](logs/run-session-tagrle-c80-20261109.jsonl.gz)):
+
+  | Tokens | Count | ms per token | tok/s | Misses | Reads | Waiting on reads |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Replies | 5,846 | 89.9 | 11.1 | 22.8 | 33.9 | 44.6 ms |
+  | Prompts, decoded | 6,458 | 94.3 | 10.6 | 25.7 | 37.4 | 48.9 ms |
+
+  - **Each reply starts slow and settles.** Short replies right after a tool result read 50–55 records per token (114–128 ms). The two long replies settle at 25–35 reads (77–89 ms).
+  - The reference wasn't timed on this run: its prefill path differs, and decoding all 12,305 tokens in it would take about 25 minutes. For reference, the patched runtime decodes plain text at about 11.4 tok/s with 90 GiB.
+  - The engine now holds 16,384 compressed rows per source layer, enough for 16K tokens. Past that, candidate blocks need their own top-k.
 
 - **Reads against the reference,** 2026-11-09. `dump_reference.py` now saves the expert store's running counts with each step, and [tests/compare_reads.py](tests/compare_reads.py) compares them with `dsn_run`'s span by span ([log](logs/reads-ref-vs-dsn-20261109.jsonl)). On the long run's 1,200 tokens, both with 80 GiB:
 
@@ -53,7 +70,6 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
     - Layer 6: one value of `qr` sits exactly on a bf16 midpoint (1.31640625), so the norm's last f32 bit decides it, and every `q` value then shifts.
     - Layer 10: the reference's compiled attention core differs from its own uncompiled steps. Ours matches the uncompiled steps exactly.
   - **End to end, at the noise floor:** 99 of 100 top tokens agree over steps 600–699, against 96–100 for three noise seeds. KL at step 699 is 0.25, against 0.08–0.12 for the noise seeds against the reference and up to 0.18 between two seeds. Three dumped steps are too few to say more.
-  - The engine handles up to 8,192 compressed positions per source layer (`COMP_CAP`), about 8,000 tokens on the ratio-1 layers.
 - **6. Expert store,** 2026-11-09. Missing experts are read in parallel on a GCD queue with `F_NOCACHE`, into slots of one LRU slab. Cached experts go first, in a command buffer committed at once, so the GPU computes them while the rest load. The same pre-sync batch runs the next layer's router on this layer's ffn input and picks 3 guesses, whose reads start once this layer's own misses have landed, as in the reference runtime. Measured on the dump's 152 tokens from a cold 48 GiB cache ([no guesses](logs/run-store-k0-20261109.jsonl), [3 guesses](logs/run-store-k3-20261109.jsonl), [reference](logs/reference-cold-decode-20261109.txt)):
 
   | Engine | ms per token | tok/s | Misses per token | Waiting on reads |
