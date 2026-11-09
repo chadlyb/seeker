@@ -1,10 +1,9 @@
 # dsnative TODO
 
-Milestones in order. Each one ends with a check against the reference runtime or a measurement. Design: [ARCHITECTURE.md](ARCHITECTURE.md).
+Milestones in order, numbered so that other notes can name them. Each one ends with a check against the reference runtime or a measurement. Design: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Next
 
-1. **Loaders.** Parse `layout.json`, safetensors headers and the expert record layout. Map the dense weights into Metal buffers. Check: hashes of a few tensors match what MLX loads.
 2. **Kernels from MLX.** Port `fp_qmv_fast` and `fp_qmv` (mxfp8, mxfp4), `fp_gather_qmv` (mxfp4) and `affine_qmv_fast` (8-bit head). Check: on real layer-0 weights and random inputs, outputs match `mx.quantized_matmul` and `mx.gather_qmm` within float rounding.
 3. **Reference dumps.** A script in `smoke/` that runs the reference runtime on fixed tokens and saves activations at the points [ARCHITECTURE.md](ARCHITECTURE.md#correctness) lists.
 4. **One layer.** Embedding, hc mix, attention with the window and compressed KV, router, shared and routed experts, Engram on layers 1 and 14. Check against the reference dumps, layer by layer.
@@ -16,6 +15,11 @@ Milestones in order. Each one ends with a check against the reference runtime or
 
 ## Done
 
+- **1. Loaders,** 2026-11-09. `build.c` opens the build: settings, `layout.json`, 44 dense safetensors files, 43 expert files, 2 Engram files and the embeddings, checking every size, in 9 ms. `gpu.m` wraps each mapped dense file in a Metal buffer without a copy. Checked with `dsn_inspect` and [tests/check_loaders.py](tests/check_loaders.py) ([inspect log](logs/inspect-20261109.jsonl), [result](logs/check-loaders-20261109.txt), [timing](logs/inspect-20261109.time.txt)):
+  - All 1,352 dense tensors (8.23 GiB) match `mx.load` in dtype, shape and SHA-256, with none missing or extra.
+  - All 801 expert parts sampled, 3 records per layer in both the `mxfp4` and affine layouts, match the offsets of the reference runtime's `format.py` and the bytes on disk.
+  - A GPU checksum of every dense tensor, read through the mapped buffers, matches the CPU's.
+  - The whole check took 13.2 s, with 8.9 GB peak resident, mostly the mapped dense files.
 - **Toolchain:** `make` and `build/metal_smoke` on the Mac, 2026-11-09. `clang` from the Command Line Tools builds Objective-C against Metal. A shader compiled at runtime in 102.6 ms. The GPU reports a 112 GiB working set and an 80.6 GiB largest buffer. An empty commit-and-wait took 0.123 ms, close to the 0.13 ms per sync measured through MLX.
 - **References pinned:** ds4 `b3f5018` and MLX v0.32.2 under `reference/src/`, hashed in [SHA256SUMS](../SHA256SUMS). Survey notes: [docs/ds4-survey.md](docs/ds4-survey.md), [docs/mlx-kernels.md](docs/mlx-kernels.md).
 

@@ -1,0 +1,3 @@
+$ ~/vllm-metal/venv/bin/python -I tests/check_loaders.py --model ~/models/dsv41-mac --runtime ~/deepinfer-smoke --inspect logs/inspect.jsonl
+{"dense_tensors": 1352, "expert_parts": 801, "problems": 0, "inspect_ok": true}
+PASS

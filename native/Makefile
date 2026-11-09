@@ -2,16 +2,26 @@
 # source, so full Xcode isn't needed.
 
 CC = clang
-CFLAGS = -O2 -Wall -Wextra -std=c17
-OBJCFLAGS = -O2 -Wall -Wextra -fobjc-arc
+CFLAGS = -O2 -g -Wall -Wextra -std=c17
+OBJCFLAGS = -O2 -g -Wall -Wextra -fobjc-arc
 FRAMEWORKS = -framework Metal -framework Foundation
 
 BUILD = build
+CORE = $(BUILD)/json.o $(BUILD)/safetensors.o $(BUILD)/build.o $(BUILD)/gpu.o
 
-all: $(BUILD)/metal_smoke
+all: $(BUILD)/metal_smoke $(BUILD)/dsn_inspect
+
+$(BUILD)/%.o: src/%.c src/*.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/%.o: src/%.m src/*.h | $(BUILD)
+	$(CC) $(OBJCFLAGS) -c $< -o $@
 
 $(BUILD)/metal_smoke: src/metal_smoke.m | $(BUILD)
 	$(CC) $(OBJCFLAGS) $< -o $@ $(FRAMEWORKS)
+
+$(BUILD)/dsn_inspect: $(BUILD)/dsn_inspect.o $(CORE)
+	$(CC) $^ -o $@ $(FRAMEWORKS)
 
 $(BUILD):
 	mkdir -p $(BUILD)

@@ -1,0 +1,142 @@
+#import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
+
+#include "gpu.h"
+
+#include <stdio.h>
+#include <unistd.h>
+
+#define CHECKSUM_CHUNK 4096
+
+// Each thread sums one chunk; the weights make the sum depend on where each byte sits.
+static NSString *const kChecksumSource =
+    @"#include <metal_stdlib>\n"
+     "using namespace metal;\n"
+     "kernel void checksum(device const uchar *buf [[buffer(0)]], device uint *partial [[buffer(1)]],\n"
+     "                     constant ulong &off [[buffer(2)]], constant ulong &n [[buffer(3)]],\n"
+     "                     uint i [[thread_position_in_grid]]) {\n"
+     "    ulong start = (ulong)i * 4096;\n"
+     "    if (start >= n) return;\n"
+     "    ulong end = min(start + 4096, n);\n"
+     "    uint s = 0;\n"
+     "    for (ulong k = start; k < end; k++) s += (uint)buf[off + k] * (uint)(k % 251 + 1);\n"
+     "    partial[i] = s;\n"
+     "}\n";
+
+struct dsn_gpu {
+    id<MTLDevice> dev;
+    id<MTLCommandQueue> queue;
+    id<MTLComputePipelineState> checksum;
+    NSMutableArray<id<MTLBuffer>> *buffers;
+    NSMutableArray<NSNumber *> *bases;
+    char name[128];
+};
+
+static int set_err(char *err, size_t errlen, const char *what, NSError *e) {
+    snprintf(err, errlen, "%s%s%s", what, e ? ": " : "", e ? e.localizedDescription.UTF8String : "");
+    return -1;
+}
+
+dsn_gpu *dsn_gpu_open(char *err, size_t errlen) {
+    @autoreleasepool {
+        id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
+        if (!dev) {
+            set_err(err, errlen, "no Metal device", nil);
+            return NULL;
+        }
+        NSError *e = nil;
+        id<MTLLibrary> lib = [dev newLibraryWithSource:kChecksumSource options:nil error:&e];
+        id<MTLFunction> fn = lib ? [lib newFunctionWithName:@"checksum"] : nil;
+        id<MTLComputePipelineState> pso = fn ? [dev newComputePipelineStateWithFunction:fn error:&e] : nil;
+        if (!pso) {
+            set_err(err, errlen, "checksum kernel", e);
+            return NULL;
+        }
+        dsn_gpu *g = calloc(1, sizeof *g);
+        g->dev = dev;
+        g->queue = [dev newCommandQueue];
+        g->checksum = pso;
+        g->buffers = [NSMutableArray array];
+        g->bases = [NSMutableArray array];
+        snprintf(g->name, sizeof g->name, "%s", dev.name.UTF8String);
+        return g;
+    }
+}
+
+void dsn_gpu_close(dsn_gpu *g) {
+    if (!g) return;
+    g->buffers = nil;
+    g->bases = nil;
+    g->checksum = nil;
+    g->queue = nil;
+    g->dev = nil;
+    free(g);
+}
+
+const char *dsn_gpu_name(const dsn_gpu *g) { return g->name; }
+
+int dsn_gpu_map(dsn_gpu *g, const void *ptr, size_t len, char *err, size_t errlen) {
+    for (NSUInteger i = 0; i < g->bases.count; i++)
+        if ((uintptr_t)g->bases[i].unsignedLongLongValue == (uintptr_t)ptr) return (int)i;
+    size_t page = (size_t)getpagesize();
+    if ((uintptr_t)ptr % page) {
+        snprintf(err, errlen, "dsn_gpu_map: pointer not page-aligned");
+        return -1;
+    }
+    // the mapping covers the whole last page, so rounding the length up stays inside it
+    size_t rounded = (len + page - 1) / page * page;
+    id<MTLBuffer> buf = [g->dev newBufferWithBytesNoCopy:(void *)ptr
+                                                  length:rounded
+                                                 options:MTLResourceStorageModeShared
+                                             deallocator:nil];
+    if (!buf) {
+        snprintf(err, errlen, "dsn_gpu_map: newBufferWithBytesNoCopy failed for %zu bytes", rounded);
+        return -1;
+    }
+    [g->buffers addObject:buf];
+    [g->bases addObject:@((unsigned long long)(uintptr_t)ptr)];
+    return (int)g->buffers.count - 1;
+}
+
+int dsn_gpu_checksum(dsn_gpu *g, int buf, uint64_t off, uint64_t n, uint64_t *out, char *err, size_t errlen) {
+    @autoreleasepool {
+        if (buf < 0 || (NSUInteger)buf >= g->buffers.count) return set_err(err, errlen, "dsn_gpu_checksum: bad buffer", nil);
+        id<MTLBuffer> src = g->buffers[(NSUInteger)buf];
+        if (off + n > src.length) return set_err(err, errlen, "dsn_gpu_checksum: range outside the buffer", nil);
+        NSUInteger threads = (NSUInteger)((n + CHECKSUM_CHUNK - 1) / CHECKSUM_CHUNK);
+        if (!threads) {
+            *out = 0;
+            return 0;
+        }
+        id<MTLBuffer> partial = [g->dev newBufferWithLength:threads * sizeof(uint32_t) options:MTLResourceStorageModeShared];
+        id<MTLCommandBuffer> cb = [g->queue commandBuffer];
+        id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+        [enc setComputePipelineState:g->checksum];
+        [enc setBuffer:src offset:0 atIndex:0];
+        [enc setBuffer:partial offset:0 atIndex:1];
+        [enc setBytes:&off length:sizeof off atIndex:2];
+        [enc setBytes:&n length:sizeof n atIndex:3];
+        NSUInteger tg = MIN(g->checksum.maxTotalThreadsPerThreadgroup, threads);
+        [enc dispatchThreads:MTLSizeMake(threads, 1, 1) threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+        [enc endEncoding];
+        [cb commit];
+        [cb waitUntilCompleted];
+        if (cb.status != MTLCommandBufferStatusCompleted) return set_err(err, errlen, "dsn_gpu_checksum: command buffer failed", cb.error);
+        const uint32_t *p = partial.contents;
+        uint64_t s = 0;
+        for (NSUInteger i = 0; i < threads; i++) s += p[i];
+        *out = s;
+        return 0;
+    }
+}
+
+uint64_t dsn_checksum_cpu(const uint8_t *p, uint64_t n) {
+    uint64_t total = 0;
+    for (uint64_t start = 0; start < n; start += CHECKSUM_CHUNK) {
+        uint64_t end = start + CHECKSUM_CHUNK < n ? start + CHECKSUM_CHUNK : n;
+        uint32_t s = 0;
+        for (uint64_t k = start; k < end; k++) s += (uint32_t)p[k] * (uint32_t)(k % 251 + 1);
+        total += s;
+    }
+    return total;
+}
