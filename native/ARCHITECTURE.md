@@ -69,7 +69,7 @@ DSpark verifies up to 6 tokens in one batch. Verification uses the batch kernels
 
 ## Correctness
 
-The reference runtime is what dsnative checks against. A script dumps its activations at fixed points for fixed tokens: after each hc mix, attention, the router's ids and weights, the expert sum, and the final logits. The engine compares its own values at the same points.
+The reference runtime is what dsnative checks against. [smoke/dump_reference.py](../smoke/dump_reference.py) prefills a few fixed tokens, saves the whole sequence state, then decodes one token at a time, saving each layer's activations at chosen steps: the hc mixes, attention's input and output, the routing, the shared expert, the ffn output, each block's output, and the logits. The engine loads that state, runs the same steps, and compares at the same points. The dump is deterministic: two runs give identical arrays.
 
 Bit-identity isn't the bar. The reference runtime moves by about the same amount between batched and single-token paths ([PERFORMANCE.md](../PERFORMANCE.md#batches-dont-match-single-tokens)). The bar is:
 - the same routed experts, where the router's margins aren't ties;

@@ -25,6 +25,8 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | `tests/check_loaders.py` | Compares `dsn_inspect`'s output with MLX and the reference runtime's record layout. Usage is in its docstring |
 | `build/dsn_kernels MODEL_DIR metal OUT_DIR [LAYER]` | Runs the quantized kernels on one layer's real weights and the head, and saves inputs and outputs |
 | `tests/check_kernels.py` | Recomputes `dsn_kernels`' outputs with MLX and checks they're identical. Usage is in its docstring |
+| `../smoke/dump_reference.py` | Saves the reference runtime's state and per-layer activations for fixed tokens, to check dsnative against |
+| `tests/check_dump.py DUMP_DIR` | Checks that such a dump holds together |
 
 ## Documents
 

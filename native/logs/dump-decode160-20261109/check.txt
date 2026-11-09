@@ -1,0 +1,4 @@
+$ python check_dump.py ~/dsnative-ref/decode160
+{"steps": 9, "layers": 40, "checks": 1071, "problems": 0, "seconds": 23.3, "arrays": 6955}
+PASS
+A second run gave the same npy_sha256: d0ad032c3726e95e30bd26acd6ce92b200ddeae45ddf214b0ccb56480ea4217d

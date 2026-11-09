@@ -4,8 +4,7 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Next
 
-3. **Reference dumps.** A script in `smoke/` that runs the reference runtime on fixed tokens and saves activations at the points [ARCHITECTURE.md](ARCHITECTURE.md#correctness) lists.
-4. **One layer.** Embedding, hc mix, attention with the window and compressed KV, router, shared and routed experts, Engram on layers 1 and 14. Check against the reference dumps, layer by layer.
+4. **One layer.** Start from the dump's saved state at position 8, then run one decode step: hc mix, attention with the window and compressed KV, router, shared and routed experts, Engram on layers 1 and 14. Feed each layer the dump's input, and check its points against the dump, layer by layer.
 5. **One token, all in memory.** All 40 layers and the head, with every needed expert loaded. Check: logits against the reference runtime. Measure compute per token against its 49 ms.
 6. **Expert store.** Slabs, `preadv` with `F_NOCACHE`, IO threads, LRU, hits first, the routing event. Measure decode tok/s with real reads.
 7. **Prefill,** chunked, with bounded replay.
@@ -14,6 +13,10 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Done
 
+- **3. Reference dumps,** 2026-11-09. [smoke/dump_reference.py](../smoke/dump_reference.py) runs the reference runtime without speed patches. It prefills the first 8 tokens of a fixed prompt, saves the sequence state, then decodes to 160 tokens one at a time, crossing the 128-slot window. At 9 steps it saves 18 points per layer, attention's compressed positions and the logits. That's 6,955 arrays, 165 MB, in `~/dsnative-ref/decode160` on the Mac ([meta and per-step record](logs/dump-decode160-20261109/)).
+  - [tests/check_dump.py](tests/check_dump.py) checks that the dump holds together: each layer's input is the previous layer's output, the pre mix chains, the routing is well formed, and the logits match the per-step record. 1,071 checks, no problems ([result](logs/dump-decode160-20261109/check.txt)).
+  - A second run gave the same hash over all arrays, so the reference is deterministic.
+  - The runtime can't decode from an empty state: at position 0, the compressing layers' attention gathers from an empty buffer. Hence the prefill.
 - **2. Kernels from MLX,** 2026-11-09. [metal/quantized.metal](metal/quantized.metal) holds MLX's `fp_qmv_fast`, `fp_qmv` and 8-bit affine `qmv_fast` arithmetic, with our own dense, gather and head entry points ([ARCHITECTURE.md](ARCHITECTURE.md#kernels)). `dsn_kernels` runs them on a layer's real weights with random inputs, and [tests/check_kernels.py](tests/check_kernels.py) recomputes each row with `mx.quantized_matmul`:
   - Layers 20 and 2: 25 of 25 cases bit-identical each. That covers every `mxfp8` projection, the three expert projections of six experts through the gather kernel, in bf16 and f32, and the head ([L20](logs/check-kernels-L20-20261109.txt), [L2](logs/check-kernels-L2-20261109.txt)).
   - The first run gave NaNs for the head: the mapped file left its tensors misaligned. The resident set now copies tensors to aligned buffers ([ARCHITECTURE.md](ARCHITECTURE.md#memory)).
