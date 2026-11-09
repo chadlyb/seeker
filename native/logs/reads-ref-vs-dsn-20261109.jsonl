@@ -1,0 +1,8 @@
+reference slots per slab: {4349: ['L00', 'L01', 'L02', '...'], 326: ['M0', 'M1', 'M2', '...']}
+{"steps": "8-208", "ref_ms": 122.0, "ref_misses": 29.0, "ref_guess_hits": 3.0, "ref_reads": 36.1, "ref_guess_reads": 12.9, "ref_wait_ms": 42.6, "dsn_ms": 95.5, "dsn_misses": 24.7, "dsn_wait_ms": 53.3}
+{"steps": "208-408", "ref_ms": 124.2, "ref_misses": 33.5, "ref_guess_hits": 3.6, "ref_reads": 42.9, "ref_guess_reads": 16.4, "ref_wait_ms": 45.2, "dsn_ms": 96.0, "dsn_misses": 27.5, "dsn_wait_ms": 53.9}
+{"steps": "408-608", "ref_ms": 117.4, "ref_misses": 27.8, "ref_guess_hits": 2.6, "ref_reads": 36.5, "ref_guess_reads": 13.3, "ref_wait_ms": 39.3, "dsn_ms": 91.2, "dsn_misses": 25.2, "dsn_wait_ms": 48.0}
+{"steps": "608-808", "ref_ms": 118.2, "ref_misses": 28.9, "ref_guess_hits": 2.7, "ref_reads": 37.7, "ref_guess_reads": 14.2, "ref_wait_ms": 40.5, "dsn_ms": 94.3, "dsn_misses": 26.2, "dsn_wait_ms": 50.6}
+{"steps": "808-1008", "ref_ms": 123.2, "ref_misses": 32.5, "ref_guess_hits": 3.0, "ref_reads": 41.6, "ref_guess_reads": 15.8, "ref_wait_ms": 44.9, "dsn_ms": 105.0, "dsn_misses": 30.8, "dsn_wait_ms": 60.5}
+{"steps": "1008-1207", "ref_ms": 126.2, "ref_misses": 34.4, "ref_guess_hits": 3.5, "ref_reads": 44.8, "ref_guess_reads": 17.5, "ref_wait_ms": 47.4, "dsn_ms": 107.3, "dsn_misses": 31.6, "dsn_wait_ms": 62.3}
+{"dsn_whole_run": {"misses_per_token": 27.8, "spec_reads_per_token": 13.9, "spec_used_per_token": 13.1}, "dsn_reads_per_token": 41.7}

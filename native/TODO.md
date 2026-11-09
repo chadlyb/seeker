@@ -4,10 +4,12 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Next
 
-- **Fewer read waits.** On the long run (Done), half of each step is waiting on expert reads: 25–32 misses per token, and they don't fall as the cache fills. Options, cheapest first:
-  - A 90 GiB cache over two slabs (Metal caps one buffer at 80.6 GiB).
-  - Compare the reference runtime's miss count on the same tokens. If it misses less, its cache policy has something ours lacks.
-  - The cache policies in [PERFORMANCE.md](../PERFORMANCE.md) (segmented LRU and others), and more overlap (below).
+- **Fewer read waits.** On the long run (Done), half of each step is waiting on expert reads. The reference runtime reads as much on the same tokens (Done, "Reads against the reference"), so the cache policy isn't behind; the SSD is. Next:
+  - **A benchmark from real sessions.** This text misses about twice as often as the agent sessions traced in [PERFORMANCE.md](../PERFORMANCE.md#cache-policies) (28 against 15–16 per token). Feed a traced session's tokens through `dsn_run`, so read figures match real use.
+  - **More overlap,** worth at most about 25 ms per token here: the SSD is busy about 75 ms of each 100 ms step.
+  - **A 90 GiB cache over two slabs** (Metal caps one buffer at 80.6 GiB). 12% more slots.
+  - Eviction policy: the earlier simulations found at most 6% fewer misses (segmented LRU), so it comes last.
+  - **DSpark** is the larger lever: a verify batch reads each expert once for several tokens.
 - **Compare against the patched reference runtime.** The long run's reference ran without speed patches. The patched runtime decodes plain text at about 11.4 tok/s with a 90 GiB cache ([PERFORMANCE.md](../PERFORMANCE.md)), on free generation rather than these tokens. Time it on the same dump, or time dsnative on free generation once it can sample.
 - **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
 - **Faster compute: 42 ms per token now.** The token moves about 12 GB (7.7 dense, 4.5 experts), a floor of about 24 ms at 500 GB/s. The latest profile ([log](logs/profile-fast-20261109.jsonl), 44.8 ms of GPU time over 1,736 dispatches) points at:
@@ -21,6 +23,18 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 9. **Serving.** Put the engine behind dsserve's API, or a C server modeled on ds4's. Decide when we get there.
 
 ## Done
+
+- **Reads against the reference,** 2026-11-09. `dump_reference.py` now saves the expert store's running counts with each step, and [tests/compare_reads.py](tests/compare_reads.py) compares them with `dsn_run`'s span by span ([log](logs/reads-ref-vs-dsn-20261109.jsonl)). On the long run's 1,200 tokens, both with 80 GiB:
+
+  | | Records read per token | Of which guesses | Waiting on reads |
+  |---|---:|---:|---:|
+  | Reference runtime | 36–45 | 13–18 | 39–47 ms |
+  | dsnative | 41.7 | 13.9 | 48–62 ms |
+
+  - **Both engines read about the same,** so our cache does no worse. The engines count misses differently: the reference counts a guess still being read as a miss, dsnative as a hit. Records read is the fair measure.
+  - **The reference splits its 80 GiB:** 4,349 slots for the main layers and 326 for the DSpark layers' smaller records, which plain decoding never uses. dsnative gives all 80 GiB, about 4,560 slots, to the main layers.
+  - **dsnative is bound by the SSD.** 41.7 records of 18.8 MB is 784 MB per token, about 75 ms at the 10.5 GB/s measured earlier, out of a 100 ms step. The reference waits less only because its slower compute leaves the reads more time.
+  - Misses rise from about 25 to 32 per token over the run instead of falling: this text keeps needing new experts.
 
 - **Steady-state speed,** 2026-11-09. Both engines decoded 1,200 teacher-forced tokens of a longer prompt, after an 8-token prefill, with an 80 GiB expert cache ([spans](logs/long1200-spans-20261109.txt), [run](logs/run-long1200-c80-20261109.jsonl), [checks](logs/topk-checks-20261109.txt)):
 

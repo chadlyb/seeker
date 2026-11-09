@@ -12,7 +12,8 @@ port start decoding from the same point:
   meta.json                      tokens fed, Engram ids history (compressed_ids), position
 
 For every step it records the top token, the logits' log-sum-exp and the seconds since decoding
-began, so `--steps ""` gives a timing-only run. --body-tokens sets the prompt's length. At the chosen --steps it
+began, and the expert store's running counts (misses, guesses used, bytes read, read wait), so
+`--steps ""` gives a timing-only run. --body-tokens sets the prompt's length. At the chosen --steps it
 also records, per layer:
 
   block.x_in, block.pre_mix_in   the layer's input streams [1, 4, dim] and the previous ffn_pre
@@ -202,8 +203,10 @@ def main():
         mx.eval(lg, lse, top)
         if ctx["dump"]:
             save(-1, "logits", lg)
+        io = llm.weights.experts.stats
         per_step.append({"step": i, "token": int(t), "top": int(top), "logsumexp": float(lse), "t": round(time.perf_counter() - t0, 4),
-                         "top_logprob": float(lg[top] - lse)})
+                         "top_logprob": float(lg[top] - lse), "misses": io["misses"], "prefetch_hits": io["prefetch_hits"],
+                         "read_bytes": io["bytes"], "spec_bytes": io["spec_bytes"], "read_wait": round(io["wait_s"], 4)})
     index.close()
     elapsed = time.perf_counter() - t0
 
@@ -211,7 +214,8 @@ def main():
     for p in sorted(a.out.rglob("*.npy")):
         digest.update(p.read_bytes())
     meta = {"tokens": tokens, "prefill": a.prefill, "perturb": a.perturb, "state": state_meta, "dump_steps": steps, "model": str(a.model), "mlx": mx.__version__, "seconds": round(elapsed, 1),
-            "arrays": sum(1 for _ in a.out.rglob("*.npy")), "npy_sha256": digest.hexdigest()}
+            "arrays": sum(1 for _ in a.out.rglob("*.npy")), "npy_sha256": digest.hexdigest(),
+            "expert_slots": {k: s.slots for k, s in llm.weights.experts.slabs.items()}}
     (a.out / "meta.json").write_text(json.dumps(meta, indent=1))
     (a.out / "steps.jsonl").write_text("".join(json.dumps(s) + "\n" for s in per_step))
     print(json.dumps({k: v for k, v in meta.items() if k != "tokens"}))
