@@ -13,7 +13,7 @@ Reach 20–25 tok/s in real decode, with reads still real and no loss of quality
 - Run each Go task several times per setting. One run per task at temperature 1.0 gave 3/5 to 5/5 with the same settings, so quality differences between settings can't show ([report](eval/results/custom-go/OVERNIGHT-2026-11-02.md)).
 - Log DSpark acceptance per request, to explain slow spots such as 10–20K prompts on the hard pair.
 - Try segmented LRU in the real store: about 1 fewer decode miss per token, and about a fifth fewer prefill misses in simulation ([results](PERFORMANCE.md#cache-policies)).
-- Fix DSpark's partial-accept re-feed.
+- Check fast sampling and the re-feed repair in real agent sessions: compare decode tok/s with the overnight runs. Both are on by default since 2026-11-08; short tests gave +2.5% and +5–14% ([results](PERFORMANCE.md#partial-accepts-without-a-re-feed)).
 - Find out why sampled speculative runs don't repeat with the same seed.
 - Find out why the indexer patch alone changes the logits, while the indexer and `async_eval` patches together don't.
 - Test a cheaper reviewer in the agent team: a fresh Qwen session, and DeepSeek with tools ([report](eval/results/custom-go/team-qwen-deepseek-r1/REPORT.md)).

@@ -15,6 +15,10 @@
       DSpark's drafts and acceptance. The same distribution, computed in float32 with float64 sums;
       top-p sorts only the tokens that can be in the nucleus. Greedy decoding and top-k keep the
       runtime's own code.
+  DEEPINFER_NO_REFEED=1: after DSpark accepts only some drafts, repair the sequence state from the
+      verify pass instead of restoring a snapshot and feeding the accepted tokens again. The state
+      is causal, so the verify pass already computed what a re-feed would; only batch-size numerics
+      differ.
 """
 
 import math
@@ -231,8 +235,134 @@ def fast_sampling():
     D.accept = fast_accept
 
 
+def trim_state(M, st, snap, kept):
+    """Make st as if only the first `kept` tokens of the forward since `snap` had been fed. Needs
+    keep_compress_rows, so that each compressor still holds the rows that forward pooled from."""
+    mx, np = M.mx, M.np
+    base = snap["pos"]
+    last = base + kept - 1
+    for ring, old in zip(st.rings, snap["rings"]):
+        gone = ring.pos > last  # slots that now hold a rejected position
+        if gone.any():
+            ring.kv = mx.where(mx.array(gone)[:, None], old.kv, ring.kv)
+            ring.pos = np.where(gone, old.pos, ring.pos)
+    for key, (n, nk, tail_kv, tail_score) in snap["comp"].items():
+        c = st.comp[key]
+        if c.ratio == 1:
+            groups = kept
+        else:
+            rows_kv, rows_score = c.rows  # the old tail, then one row per token of that forward
+            have = (0 if tail_kv is None else tail_kv.shape[0]) + kept
+            groups = have // c.ratio
+            full = groups * c.ratio
+            c.tail_kv = rows_kv[full:have] if full < have else None
+            c.tail_score = rows_score[full:have] if full < have else None
+        c.kv.truncate(n + groups)
+        if c.index_k is not None:
+            c.index_k.truncate(nk + groups)
+    del st.tokens[snap["tokens"] + kept :]
+    del st.compressed_ids[snap["compressed"] + kept :]
+    st.pos = base + kept
+
+
+def keep_compress_rows(M):
+    """Attention._compress, unchanged, except that it keeps the rows it pooled from on the state."""
+    mx = M.mx
+
+    def compress(self, x, c):
+        eps = self.a.norm_eps
+        if self.ratio == 1:
+            return M.rms_norm(self.c_wkv(x), self.c_norm, eps)
+        xf = x.astype(mx.float32)
+        kv, score = self.c_wkv(xf), self.c_wgate(xf)
+        if c.tail_kv is not None:
+            kv, score = mx.concatenate([c.tail_kv, kv]), mx.concatenate([c.tail_score, score])
+        c.rows = (kv, score)
+        n = kv.shape[0]
+        full = n // self.ratio * self.ratio
+        c.tail_kv = kv[full:] if full < n else None
+        c.tail_score = score[full:] if full < n else None
+        if full == 0:
+            return None
+        kv = kv[:full].reshape(-1, self.ratio, kv.shape[-1])
+        score = score[:full].reshape(-1, self.ratio, score.shape[-1])
+        pooled = (kv * mx.softmax(score, axis=1, precise=True)).sum(axis=1)
+        return M.rms_norm(pooled.astype(x.dtype), self.c_norm, eps)
+
+    M.Attention._compress = compress
+
+
+def no_refeed(M):
+    import time
+
+    np = M.np
+    from deepinfer_mac import dspark as D
+    from deepinfer_mac import engine as E
+
+    keep_compress_rows(M)
+
+    def generate(self, eng, st, logits, hidden, sp, rng, grammar, stops, n_prompt):
+        # DSpark.generate, unchanged except where a partial accept is handled
+        if grammar is not None or hidden is None:
+            yield from eng._plain_decode(st, logits, sp, rng, grammar, stops, n_prompt)
+            return
+        m = self.model
+        n_h = hidden.shape[0]
+        positions = list(range(st.pos - n_h, st.pos))
+        self.seed(st, hidden[:-1], positions[:-1])
+        mh, b = hidden[-1], st.pos - 1
+        lg = np.array(logits[-1], dtype=np.float32)
+        t = E.sample(lg, sp, rng)
+        yield E.RequestOutput(t, float(E.log_softmax(lg)[t]), n_prompt, text=eng.tokenizer.decode([t], skip_special_tokens=False))
+        produced = 1
+        mode_rate = {"spec": None, "plain": None}
+        step = 0
+        while t not in stops and produced < sp.max_tokens:
+            mode = self._choose(mode_rate, step)
+            step += 1
+            t0 = time.perf_counter()
+            if mode == "plain":
+                self.seed(st, mh[None] if mh.ndim == 1 else mh, [b])
+                lg, h = m.forward(st, [t], want_hidden=True)
+                lg = np.array(lg[-1], dtype=np.float32)
+                nxt, lp, top = E.sample_lp(lg, sp, rng)
+                self._rate(mode_rate, "plain", 1, time.perf_counter() - t0)
+                yield E.RequestOutput(nxt, lp, n_prompt, text=eng.tokenizer.decode([nxt], skip_special_tokens=False), top_logprobs=top)
+                produced += 1
+                b, mh, t = b + 1, h[-1], nxt
+                continue
+            drafts, dlog, conf = self.draft(st, t, mh, b, sp, rng)
+            prod = np.cumprod(conf)
+            k = 0
+            while k < min(len(drafts), eng.draft_len, sp.max_tokens - produced - 1) and prod[k] >= self.threshold:
+                k += 1
+            snap = st.snapshot() if k else None
+            vlog, vhid = m.forward(st, [t] + drafts[:k], all_logits=True, want_hidden=True)
+            vlog = np.array(vlog, dtype=np.float32)
+            acc, nxt = D.accept(vlog, dlog[:k], drafts[:k], sp, rng)
+            if acc < k:
+                trim_state(M, st, snap, acc + 1)  # the runtime restores snap and feeds [t] + drafts[:acc] again
+            self.seed(st, vhid[:acc], list(range(b + 1, b + 1 + acc)))
+            emitted = drafts[:acc] + [nxt]
+            self._rate(mode_rate, "spec", len(emitted), time.perf_counter() - t0)
+            for j, tok in enumerate(emitted):
+                lp = float(E.log_softmax(vlog[j])[tok])
+                last = j == len(emitted) - 1
+                yield E.RequestOutput(tok, lp, n_prompt, draft_tok=(k + 1) if last else 0, accept_tok=(acc + 1) if last else 0,
+                                      text=eng.tokenizer.decode([tok], skip_special_tokens=False))
+                produced += 1
+                if tok in stops or produced >= sp.max_tokens:
+                    return
+            b, mh, t = b + 1 + acc, vhid[acc], nxt
+
+    D.DSpark.generate = generate
+
+
 def install_from_env(M):
     on = {}
+    if os.environ.get("DEEPINFER_NO_REFEED"):
+        no_refeed(M)
+        on["no_refeed"] = True
     if os.environ.get("DEEPINFER_FAST_SAMPLING"):
         fast_sampling()
         on["fast_sampling"] = True

@@ -1,0 +1,27 @@
+prompt 2011 tokens, continuation 145: "This is a Python module implementing a large language model (likely DeepSeek-style) with advanced features. Here's a summary:\n\n## Overview\nA PyTorch implementation of a transformer-based LLM"
+  trial  0 base 2011 kept 1: shape same, ring |d| 0.25, compressor |d| 0.625, next KL 8.07e-03, top-1 differs, batch floor KL 2.22e-03
+  trial  1 base 2013 kept 2: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial  2 base 2016 kept 3: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial  3 base 2020 kept 4: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial  4 base 2025 kept 1: shape same, ring |d| 0.25, compressor |d| 0.688, next KL 1.09e-02, top-1 same, batch floor KL 2.85e-03
+  trial  5 base 2027 kept 2: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial  6 base 2030 kept 3: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial  7 base 2034 kept 4: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial  8 base 2039 kept 1: shape same, ring |d| 0.25, compressor |d| 0.625, next KL 1.00e-02, top-1 same, batch floor KL 8.13e-03
+  trial  9 base 2041 kept 2: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 10 base 2044 kept 3: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 11 base 2048 kept 4: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 12 base 2053 kept 1: shape same, ring |d| 0.25, compressor |d| 0.75, next KL 6.04e-04, top-1 same, batch floor KL 7.82e-03
+  trial 13 base 2055 kept 2: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 14 base 2058 kept 3: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 15 base 2062 kept 4: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 16 base 2067 kept 1: shape same, ring |d| 0.25, compressor |d| 0.5, next KL 5.75e-03, top-1 same, batch floor KL 7.50e-05
+  trial 17 base 2069 kept 2: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 18 base 2072 kept 3: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 19 base 2076 kept 4: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 20 base 2081 kept 1: shape same, ring |d| 0.25, compressor |d| 0.562, next KL 4.46e-03, top-1 same, batch floor KL 5.76e-03
+  trial 21 base 2083 kept 2: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 22 base 2086 kept 3: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+  trial 23 base 2090 kept 4: shape same, ring |d| 0, compressor |d| 0, next KL 0.00e+00, top-1 same, batch floor KL 0.00e+00
+shape mismatches 0 of 24; next-token KL mean 1.66e-03 max 1.09e-02; top-1 same 23/24; batch floor KL mean 1.12e-03 max 8.13e-03
+PASS

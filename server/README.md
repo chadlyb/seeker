@@ -23,9 +23,10 @@ pkill -f dsserve.py
 - DSpark speculative decoding (`DEEPINFER_ENABLE_MTP_VARLEN`),
 - the speed patches (`DEEPINFER_ASYNC_EXPERTS`, `DEEPINFER_NO_INDEX_EVAL`, `DEEPINFER_SMALL_BATCH`),
 - expert guesses during small batches (`DEEPINFER_SPEC_BATCH`),
-- cheaper host sampling, with the same distribution (`DEEPINFER_FAST_SAMPLING`).
+- cheaper host sampling, with the same distribution (`DEEPINFER_FAST_SAMPLING`),
+- a state repair in place of DSpark's re-feed after a partial accept (`DEEPINFER_NO_REFEED`).
 
-The first three decoded about 1.5x faster in real agent sessions, and the guesses add about 5% in short tests ([results](../PERFORMANCE.md#speed-patches)). Fast sampling adds about 2.5% to DSpark decoding, and saves about 90 ms per round when a client sends `top_p` below 1 ([results](../PERFORMANCE.md#host-sampling)). To turn one off, set its variable to empty, for example `DEEPINFER_ENABLE_MTP_VARLEN= ./run-server.sh ...`. The `loaded` line in the log shows which are on.
+The first three decoded about 1.5x faster in real agent sessions, and the guesses add about 5% in short tests ([results](../PERFORMANCE.md#speed-patches)). Fast sampling adds about 2.5% to DSpark decoding, and saves about 90 ms per round when a client sends `top_p` below 1 ([results](../PERFORMANCE.md#host-sampling)). The state repair adds 5–14% ([results](../PERFORMANCE.md#partial-accepts-without-a-re-feed)). To turn one off, set its variable to empty, for example `DEEPINFER_ENABLE_MTP_VARLEN= ./run-server.sh ...`. The `loaded` line in the log shows which are on.
 
 To reach it from the PC, open a tunnel:
 

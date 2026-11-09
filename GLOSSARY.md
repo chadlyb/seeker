@@ -17,6 +17,7 @@ Converter-only terms (stage, task, manifest, stride and others) are in [converte
 - **Hit rate:** the share of a token's routed experts already in the cache.
 - **Speculation / lookahead / expert guess:** reading likely next-layer experts while the current layer computes. Not the same as speculative decoding.
 - **Speculative decoding / DSpark:** drafting a few tokens with three small layers, then checking them with the full model in one batch. Enabled with `DEEPINFER_ENABLE_MTP_VARLEN=1`.
+- **Partial accept / re-feed:** a DSpark round where the full model accepts only some drafts. The runtime then restores a snapshot and feeds the accepted tokens again (the re-feed); `DEEPINFER_NO_REFEED` trims the state instead.
 - **Small-batch path:** our decode-style handling of forwards of up to 8 tokens (`DEEPINFER_SMALL_BATCH`). It makes speculative decoding pay off here.
 - **Speed patch:** a runtime change in [smoke/speed_patches.py](smoke/speed_patches.py), turned on by an environment variable. `run-server.sh` turns the tested ones on by default.
 - **Horizon:** how many layers ahead an expert guess looks (`DEEPINFER_SPEC_HORIZON`). The runtime's default is 1.

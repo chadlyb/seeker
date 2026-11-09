@@ -1,0 +1,13 @@
+rf-off-prose-a 0 sha=a799080122002fed steady=13.86 ssd=36.2 rounds=115 drafted=314 accepted=284 per_round=3.47
+rf-on-prose-a 0 sha=d675c98706f0e462 steady=16.08 ssd=31.1 rounds=130 drafted=309 accepted=269 per_round=3.07
+rf-off-code-a 0 sha=26caef33014170d4 steady=14.46 ssd=38.3 rounds=90 drafted=328 accepted=309 per_round=4.43
+rf-on-code-a 0 sha=2ff9a16a2f0cb7a3 steady=15.16 ssd=39.6 rounds=86 drafted=331 accepted=313 per_round=4.64
+rf-off-prose-b 0 sha=6b8639e20cafa51e steady=14.65 ssd=32.9 rounds=125 drafted=310 accepted=274 per_round=3.19
+rf-on-prose-b 0 sha=e1cf378483b70f4b steady=16.3 ssd=30.3 rounds=127 drafted=319 accepted=272 per_round=3.14
+rf-off-code-b 0 sha=26caef33014170d4 steady=14.45 ssd=38.4 rounds=90 drafted=328 accepted=309 per_round=4.43
+rf-on-code-b 0 sha=2ff9a16a2f0cb7a3 steady=15.14 ssd=39.6 rounds=86 drafted=331 accepted=313 per_round=4.64
+rf-off-prose-c 0 sha=a799080122002fed steady=13.84 ssd=36.3 rounds=115 drafted=314 accepted=284 per_round=3.47
+rf-on-prose-c 0 sha=e1cf378483b70f4b steady=16.09 ssd=30.9 rounds=127 drafted=319 accepted=272 per_round=3.14
+rf-off-code-c 0 sha=26caef33014170d4 steady=14.28 ssd=38.9 rounds=90 drafted=328 accepted=309 per_round=4.43
+rf-on-code-c 0 sha=2ff9a16a2f0cb7a3 steady=15.13 ssd=39.7 rounds=86 drafted=331 accepted=313 per_round=4.64
+ALLDONE

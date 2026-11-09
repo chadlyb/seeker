@@ -345,12 +345,36 @@ The fast draw often gives the same text as the runtime's. Both pick by inverse C
 - **Code:** +2.4% on the mean, the same text in all six runs.
 - **The saving matches the host time removed.** Sampling fell by 1.5–1.8 ms per token, about 2–2.5% of a 68–73 ms token.
 
+### Partial accepts without a re-feed
+
+When DSpark's verify pass accepts only some drafts, the runtime restores a snapshot and feeds the accepted tokens again in a second forward (`dspark.py:206-208`). The state is causal, so the verify pass already computed everything that second forward recomputes.
+
+**`DEEPINFER_NO_REFEED=1`** repairs the state instead ([speed_patches.py](smoke/speed_patches.py), `trim_state`):
+- **Window rings:** each slot that now holds a rejected position gets the snapshot's entry back.
+- **Compressors** (layers 2, 8 and 14 pool pairs; layer 20 keeps every token): `kv` and `index_k` are truncated to the groups finished within the kept tokens. For pairs, the tail is rebuilt from the verify pass's pre-pool rows. A copy of `Attention._compress`, with the same math, keeps those rows.
+- **Histories:** tokens, Engram ids and the position are truncated to the kept tokens.
+
+[refeed_parity.py](smoke/refeed_parity.py) compares both ways over 24 trials, keeping 1 to 4 of 5 fed tokens, across compressor group edges ([log](smoke/logs/refeed-parity.log)):
+- **The state's shape matched exactly** in every trial: ring positions, compressor counts and tails, histories.
+- **With 2 or more tokens kept, the repaired state is bit-identical**, and so is the next token's distribution. The re-feed then runs a small batch, and that path gives the same values at any batch size.
+- **With 1 token kept, the two differ at the batch-versus-single level.** That re-feed is a single-token forward with other kernels. Next-token KL was 0.6e-3 to 11e-3, against 0.08e-3 to 8e-3 between the same tokens' logits from the two batch sizes. Top-1 differed in 1 of 24 trials. This is the difference described in [Batches don't match single tokens](#batches-dont-match-single-tokens), not a new one.
+
+[sweep-refeed.sh](smoke/sweep-refeed.sh) runs DSpark with the server's defaults, fast sampling included, at temperature 1, three times per setting ([log](smoke/logs/sweep-refeed.log), `smoke/logs/speed-rf-*.log`):
+
+| Workload | Re-feed, tok/s | Repair, tok/s | Gain |
+|---|---|---|---:|
+| Prose | 13.86, 14.65, 13.84 | 16.08, 16.30, 16.09 | +14% |
+| Code | 14.46, 14.45, 14.28 | 15.16, 15.14, 15.13 | +5% |
+
+- **Prose gains more** because it accepts fewer drafts (85–90% against 94–95%), so more rounds paid for a re-feed.
+- **SSD wait fell for prose,** from 33–36 to 30–31 ms per token. The re-feed also made expert guesses, whose reads competed with demand reads.
+- **The text differs between settings,** because the one-token case differs at the batch-versus-single level. Each setting repeated its own text closely, so the gain isn't run-to-run noise.
+
 ### What's left
 
 At 15 tok/s in real sessions, the target of 20–25 needs about 15–25 ms less per token. Reads still cost 32–41 ms per token in speculative runs, and compute about 49 ms per single token. The remaining ideas:
 - Segmented LRU in the real store: about 1 fewer miss per token in simulation ([Cache policies](#cache-policies)).
 - Guesses during batches: about +5% in short tests, now on by default, but not yet checked in a real session.
-- The partial-accept re-feed in DSpark.
 - Fewer per-op costs in compute, which likely needs work below MLX's op model.
 
 ## What this doesn't show
