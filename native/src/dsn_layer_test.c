@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static char err[512];
@@ -665,6 +666,10 @@ static void test_attention(const dsn_build *bd) {
         }
 
         // the core, then inverse rope, act_quant, wo_a by group, act_quant, wo_b
+        // DSN_DEBUG_LAYER=n saves that layer's internals to /tmp/dsn-attn-debug/
+        const char *dbg_env = getenv("DSN_DEBUG_LAYER");
+        const int debug = dbg_env && atoi(dbg_env) == layer;
+        int dbg_core = scratch(H * HD * 2), dbg_oq = scratch(H * HD * 2);
         b = dsn_batch_begin(g);
         {
             int compbuf = ratio ? comp[cur_source].kv : wsrc;
@@ -672,10 +677,15 @@ static void test_attention(const dsn_build *bd) {
             dsn_arg a[] = {BUF(q), BUF(wsrc), BUF(wkeys_buf), BUF(compbuf), BUF(ckeys), AT(w.r.buf, woff(&w, "attn.attn_sink")),
                            BUF(o), VAL(HD), VAL(WIN), VAL(nc), VAL(scale)};
             run(b, pso("attn_core"), a, 11, H, 1, 1, 1024, 1);
+            uint32_t n_o = H * HD;
+            dsn_arg c1[] = {BUF(o), BUF(dbg_core), VAL(n_o)};
+            run(b, pso("copy_bf16"), c1, 3, (n_o + 255) / 256, 1, 1, 256, 1);
             uint32_t inverse = 1;
             dsn_arg r[] = {BUF(o), BUF(pos_buf), BUF(inv), VAL(HD), VAL(per_q), VAL(inverse)};
             run(b, pso("rope_tail_bf16"), r, 6, 1, H, 1, 32, 1);
             act_quant(b, o, o, H * HD);
+            dsn_arg c2[] = {BUF(o), BUF(dbg_oq), VAL(n_o)};
+            run(b, pso("copy_bf16"), c2, 3, (n_o + 255) / 256, 1, 1, 256, 1);
             const st_tensor *wt = st_find(w.f, "attn.wo_a.weight");
             const int32_t N = (int32_t)(wt->shape[0] / OG), K = (int32_t)(H * HD / OG);
             for (uint32_t gi = 0; gi < OG; gi++) {
@@ -688,6 +698,28 @@ static void test_attention(const dsn_build *bd) {
         }
         if (dsn_batch_end(b, NULL, err, sizeof err)) die("attn core");
         report(layer, "attn.out", compare_bf16(out, &ref_out));
+        if (debug) {
+            const struct {
+                const char *name;
+                int buf;
+                uint64_t off, bytes;
+            } parts[] = {
+                {"q", q, 0, (uint64_t)H * HD * 2},          {"kv", wsrc, (uint64_t)WIN * HD * 2, HD * 2},
+                {"core", dbg_core, 0, (uint64_t)H * HD * 2}, {"oq", dbg_oq, 0, (uint64_t)H * HD * 2},
+                {"oa", oa, 0, (uint64_t)OG * 1024 * 2},     {"out", out, 0, (uint64_t)D * 2},
+                {"wkeys", wkeys_buf, 0, (uint64_t)WIN * 4}, {"topk", topk, 0, (uint64_t)TOPK * 4},
+            };
+            mkdir("/tmp/dsn-attn-debug", 0755);
+            for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+                char p[256];
+                snprintf(p, sizeof p, "/tmp/dsn-attn-debug/L%02d.%s.bin", layer, parts[i].name);
+                FILE *f = fopen(p, "wb");
+                if (f) {
+                    fwrite((char *)dsn_gpu_contents(g, parts[i].buf) + parts[i].off, 1, parts[i].bytes, f);
+                    fclose(f);
+                }
+            }
+        }
 
         npy_free(&x_in);
         npy_free(&ref_out);

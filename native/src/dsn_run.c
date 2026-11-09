@@ -137,6 +137,7 @@ int main(int argc, char **argv) {
         int top;
         double lse = logsumexp(logits, V, &top);
         agree += top == ref_top[s];
+        printf("{\"event\": \"step\", \"step\": %d, \"top\": %d, \"ref_top\": %d, \"logsumexp\": %.6f}\n", s, top, ref_top[s], lse);
         steps++;
         if (fabs(lse - ref_lse[s]) > max_lse) max_lse = fabs(lse - ref_lse[s]);
         if (!dumped) continue;

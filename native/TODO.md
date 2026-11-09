@@ -4,8 +4,7 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Next
 
-- **Find layer 3's attention difference.** Fed the dump's inputs, layer 3's attention output differs in 1,978 of 5,120 elements at step 8, while layers 4–7, configured the same, match exactly. In the engine it's where the runs first diverge, and the state carries it forward (milestone 5). Dump the reference's attention internals for layer 3 (q, the new kv row, the core's output before the inverse RoPE) and compare them with ours.
-- **Judge the engine against the noise floor, not single steps.** Over steps 8–159, our engine agrees with the reference's top token 91% of the time, with KL averaging about 0.08 at the dumped steps. The reference against itself, batched against single-token, agrees 92–97%, with KL averaging about 0.006 ([PERFORMANCE.md](../PERFORMANCE.md#batches-dont-match-single-tokens)). Score both with `smoke/score_official.py`'s sets once the engine can prefill.
+- **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
 - **Make compute faster than the reference.** At 62 ms per token with every expert cached, it's slower than the reference runtime's 49 ms. Profile per kernel first. Likely costs: `attn_core` (one thread per key, a 512-long dot product each), the 41 syncs, `hc_mix`'s one threadgroup over 20,480 values, and Engram's 48 row reads in series (about 4 ms per token).
 6. **Expert store.** Slabs, `preadv` with `F_NOCACHE`, IO threads, LRU, hits first, the routing event. Measure decode tok/s with real reads.
 7. **Prefill,** chunked, with bounded replay.
@@ -14,11 +13,22 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Done
 
+- **The engine's drift is the reference's own noise,** 2026-11-09.
+  - **Layer 3 is a rounding near-tie, not a bug.** [tests/debug_attention.py](tests/debug_attention.py) rebuilt layer 3's attention from the reference's code and compared its internals with ours ([log](logs/debug-attention-L03-20261109.txt)). q and the new kv row are identical. One value of the core's output differs: head 5, dim 437, whose f32 value, 0.0604247972, lies 3e-10 below the midpoint between two bf16 values. MLX's summation order rounds it down, ours rounds it up. fp8 fake-quant widens the step (0.0586 against 0.0625), and `wo_a` and `wo_b` spread it to 1,978 outputs. Matching it would take MLX's exact matmul order inside our attention kernel.
+  - **On this test, the reference drifts as far from itself.** `smoke/dump_reference.py --perturb` moves every hc mix weight by one unit in the last place during decoding; three seeds were compared with the unperturbed dump by [tests/compare_runs.py](tests/compare_runs.py) ([log](logs/compare-noise-20261109.txt)):
+
+    | Against the reference, steps 8–159 | Top-token agreement | KL mean | KL median | KL max |
+    |---|---:|---:|---:|---:|
+    | Reference, 1-ULP noise, seeds 1–3 | 90.8–91.4% | 0.041–0.067 | 0.0061–0.0074 | 0.16–0.31 |
+    | dsnative | 90.8% | 0.080 | 0.0094 | 0.33 |
+
+    Over 152 steps of accumulated state, one-ULP differences anywhere move about 9% of top tokens. dsnative sits at the edge of that range, as expected of a port whose sums run in a different order everywhere.
+  - The noise dumps are at `~/dsnative-ref/noise{1,2,3}` on the Mac ([meta and per-step records](logs/)).
 - **5. One token, all in memory,** 2026-11-09. [src/engine.c](src/engine.c) chains the tested kernels into a decode step: embedding, Engram, 40 layers, head, and every state update (window rings, compressed rows and indexer keys, compressor tails, Engram history). It syncs once per layer, to read the routing ids and load missing experts into an LRU slab, so 41 times per token. [src/dsn_run.c](src/dsn_run.c) decodes the dump's tokens from its saved state ([log](logs/run-decode160-20261109.jsonl)):
   - **It runs end to end.** The same top token as the reference at 138 of 152 steps.
-  - **Layers 0–2 match within one element; layer 3 is where runs diverge,** as its attention check predicted. At later steps the divergence moves into layers 0 and 1, because each step reads window and compressed rows that earlier steps wrote: rare one-step differences accumulate in the state.
+  - **Layers 0–2 match within one element; layer 3 is where runs diverge,** as its attention check predicted, from a rounding near-tie (above). At later steps the divergence moves into layers 0 and 1, because each step reads window and compressed rows that earlier steps wrote: rare one-step differences accumulate in the state.
   - **Logits at the 9 dumped steps:** the same top token at 8; KL from 2e-8 to 0.33, averaging about 0.08.
-  - **Speed:** 151 ms per token on the first pass with a 48 GiB cache, 76 ms of it reading experts. Replaying 20 tokens with every expert cached: **62 ms per token**, 56 ms of it waiting on the GPU, against the reference runtime's 49 ms.
+  - **Speed:** 151 ms per token on the first pass with a 48 GiB cache, 76 ms of it reading experts. Replaying 20 tokens with every expert cached: **62 ms per token**, 56 ms of it waiting on the GPU, against the reference runtime's 49 ms. (The saved log is a later rerun, made with the server accidentally still loaded: 157 and 63 ms, the same results otherwise.)
 - **4. One layer,** 2026-11-09. [metal/ops.metal](metal/ops.metal) holds every other op of a decode step, each mirroring the reference's MLX code. [src/dsn_layer_test.c](src/dsn_layer_test.c) checks them against the reference dump. Each stage takes the dump's inputs, so a difference points at that stage alone ([summary](logs/layer-summary-20261109.txt), raw `logs/layer-*-20261109.jsonl`):
 
   | Stage | Checked | Result |

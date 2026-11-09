@@ -2,7 +2,7 @@
 
 Our own inference engine for DeepSeek V4.1 Flash on the Mac, written in C, Objective-C and Metal. It reads the same build as the reference runtime (`~/models/dsv41-mac`) and streams routed experts from the SSD.
 
-**Status:** the engine decodes, starting from a reference dump's saved state, with every op checked against the reference runtime. It agrees with the reference's top token 91% of the time over 152 steps, and takes 62 ms per token with all experts cached, slower than the reference's 49 ms so far. It can't prefill or serve yet. See [TODO.md](TODO.md).
+**Status:** the engine decodes, starting from a reference dump's saved state, with every op checked against the reference runtime. It agrees with the reference's top token 91% of the time over 152 steps, which is the reference's own agreement with itself under one-ULP noise, and takes 62 ms per token with all experts cached, slower than the reference's 49 ms so far. It can't prefill or serve yet. See [TODO.md](TODO.md).
 
 **Why:** the reference runtime's speed is limited by MLX's per-op overhead, not by the GPU. A native engine can encode whole layers ahead and sync once per layer or less. The aim is the project's target of 20–25 tok/s ([TODO.md](../TODO.md#target)).
 
@@ -27,6 +27,8 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | `tests/check_kernels.py` | Recomputes `dsn_kernels`' outputs with MLX and checks they're identical. Usage is in its docstring |
 | `../smoke/dump_reference.py` | Saves the reference runtime's state and per-layer activations for fixed tokens, to check dsnative against |
 | `tests/check_dump.py DUMP_DIR` | Checks that such a dump holds together |
+| `tests/compare_runs.py BASE_DUMP OTHER...` | Top-token agreement and KL of other dumps (such as `--perturb` noise runs) or `dsn_run` logs against a base dump |
+| `tests/debug_attention.py` | Compares one layer's attention internals with the reference's, from `dsn_layer_test --attn` with `DSN_DEBUG_LAYER` set |
 | `build/dsn_layer_test MODEL_DIR metal DUMP_DIR STEP` | Checks each layer's block and MoE stages against the dump at one step; `--attn` and `--engram` check attention and Engram at the first step after the dump's prefill |
 | `build/dsn_run MODEL_DIR metal DUMP_DIR [--cache-gib 48] [--replay 20]` | Decodes a dump's tokens from its saved state with the engine, compares with the reference at every step, and times a replay with every expert cached |
 | `../smoke/export_engram_hash.py` | Saves the Engram hash constants to `engram_hash.json` in the build folder; needed once per build |

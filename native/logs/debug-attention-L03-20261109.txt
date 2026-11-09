@@ -1,0 +1,9 @@
+setup check, full call against the dump's attn.out: identical
+compiled _core against its steps run one by one: identical | compiled against the full call: identical
+q     differ      0 of  32768  
+kv    differ      0 of    512  
+core  differ      1 of  32768  [2997] ref 0.0603027 ours 0.0605469
+      head 5 dim 437: the reference's f32 value before rounding is 0.0604247972
+oq    differ      1 of  32768  [2997] ref 0.0585938 ours 0.0625
+oa    differ    262 of   8192  [3] ref -0.0219727 ours -0.0220947, [5] ref -0.00196838 ours -0.00198364, [12] ref 0.0132446 ours 0.0131836, [18] ref -0.155273 ours -0.154297
+out   differ   1978 of   5120  [2] ref 0.242188 ours 0.241211, [4] ref 0.59375 ours 0.589844, [9] ref 0.233398 ours 0.232422, [11] ref -0.0639648 ours -0.0634766

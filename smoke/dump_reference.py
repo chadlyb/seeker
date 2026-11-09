@@ -33,7 +33,12 @@ index of what each holds and its original dtype.
 Runs the runtime without speed patches, so the values follow MLX's plain ops. Run through
 run-smoke.sh; the output folder must be under /tmp.
 
-    dump_reference.py --code DIR --model DIR --corpus FILE --out /tmp/dsn-ref [--tokens 160]
+--perturb SEED measures this test's noise floor: every hc mix weight (pre, post, comb) is moved
+by a random -1, 0 or +1 units in the last place of its f32 value, a difference far below what
+any port's summation order makes. Comparing such a run with an unperturbed one shows how far the
+reference drifts from itself.
+
+    dump_reference.py --code DIR --model DIR --corpus FILE --out /tmp/dsn-ref [--tokens 160] [--perturb SEED]
 """
 
 import argparse
@@ -56,6 +61,7 @@ def main():
     ap.add_argument("--prefill", type=int, default=8)
     ap.add_argument("--steps", default=DEFAULT_STEPS, help="steps that get full per-layer dumps")
     ap.add_argument("--cache-gb", type=float, default=32.0)
+    ap.add_argument("--perturb", type=int, default=0, help="seed for one-ULP noise on the hc mixes; 0 for none")
     a = ap.parse_args()
     sys.path[:0] = [str(a.code), str(a.model)]
 
@@ -102,8 +108,18 @@ def main():
         save(self.layer_id, "block.ffn_pre_out", ffn_pre)
         return out, ffn_pre
 
+    noise = np.random.default_rng(a.perturb) if a.perturb else None
+
+    def ulp_noise(v):
+        # each value moved by -1, 0 or +1 in the last place of its f32 bits
+        bits = np.array(v.astype(mx.float32)).view(np.int32)
+        bits = bits + noise.integers(-1, 2, size=bits.shape, dtype=np.int32)
+        return mx.array(bits.view(np.float32))
+
     def hc_mixes_hook(self, x, kind):
         pre, post, comb = hc_mixes(self, x, kind)
+        if noise is not None and ctx["step"] >= 0:  # decode steps only: the saved state stays the same
+            pre, post, comb = ulp_noise(pre), ulp_noise(post), ulp_noise(comb)
         for n, v in (("pre", pre), ("post", post), ("comb", comb)):
             save(self.layer_id, f"hc_{kind}.{n}", v)
         return pre, post, comb
@@ -192,7 +208,7 @@ def main():
     digest = hashlib.sha256()
     for p in sorted(a.out.rglob("*.npy")):
         digest.update(p.read_bytes())
-    meta = {"tokens": tokens, "prefill": a.prefill, "state": state_meta, "dump_steps": steps, "model": str(a.model), "mlx": mx.__version__, "seconds": round(elapsed, 1),
+    meta = {"tokens": tokens, "prefill": a.prefill, "perturb": a.perturb, "state": state_meta, "dump_steps": steps, "model": str(a.model), "mlx": mx.__version__, "seconds": round(elapsed, 1),
             "arrays": sum(1 for _ in a.out.rglob("*.npy")), "npy_sha256": digest.hexdigest()}
     (a.out / "meta.json").write_text(json.dumps(meta, indent=1))
     (a.out / "steps.jsonl").write_text("".join(json.dumps(s) + "\n" for s in per_step))

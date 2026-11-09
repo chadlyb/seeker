@@ -1,4 +1,5 @@
-{"event": "open", "seconds": 1.0, "cache_gib": 48}
+{"event": "open", "seconds": 0.8, "cache_gib": 48}
+{"event": "step", "step": 8, "top": 5100, "ref_top": 5100, "logsumexp": 28.976814}
 {"event": "layer", "step": 8, "layer": 0, "n": 20480, "differ": 1, "max_ulp": 1, "max_abs": 9.54e-07, "ref_max": 0.688}
 {"event": "layer", "step": 8, "layer": 1, "n": 20480, "differ": 1, "max_ulp": 1, "max_abs": 9.54e-07, "ref_max": 1.41}
 {"event": "layer", "step": 8, "layer": 2, "n": 20480, "differ": 1, "max_ulp": 1, "max_abs": 0.000977, "ref_max": 0.953}
@@ -40,6 +41,7 @@
 {"event": "layer", "step": 8, "layer": 38, "n": 20480, "differ": 20181, "max_ulp": 32247, "max_abs": 1.7, "ref_max": 17}
 {"event": "layer", "step": 8, "layer": 39, "n": 20480, "differ": 20180, "max_ulp": 32383, "max_abs": 28, "ref_max": 292}
 {"event": "logits", "step": 8, "same": 3058, "n": 129280, "top": 5100, "ref_top": 5100, "kl": 0.0264}
+{"event": "step", "step": 9, "top": 43019, "ref_top": 43019, "logsumexp": 41.750000}
 {"event": "layer", "step": 9, "layer": 0, "n": 20480, "differ": 1, "max_ulp": 1, "max_abs": 0.000122, "ref_max": 1.01}
 {"event": "layer", "step": 9, "layer": 1, "n": 20480, "differ": 1, "max_ulp": 1, "max_abs": 2.38e-07, "ref_max": 1.3}
 {"event": "layer", "step": 9, "layer": 2, "n": 20480, "differ": 6, "max_ulp": 19, "max_abs": 0.000488, "ref_max": 1.36}
@@ -81,6 +83,7 @@
 {"event": "layer", "step": 9, "layer": 38, "n": 20480, "differ": 20216, "max_ulp": 32435, "max_abs": 2.34, "ref_max": 20.5}
 {"event": "layer", "step": 9, "layer": 39, "n": 20480, "differ": 20209, "max_ulp": 32506, "max_abs": 4.5, "ref_max": 75.5}
 {"event": "logits", "step": 9, "same": 1730, "n": 129280, "top": 43019, "ref_top": 43019, "kl": 1.77e-08}
+{"event": "step", "step": 10, "top": 201, "ref_top": 201, "logsumexp": 26.159922}
 {"event": "layer", "step": 10, "layer": 0, "n": 20480, "differ": 3, "max_ulp": 1, "max_abs": 0.000488, "ref_max": 1.16}
 {"event": "layer", "step": 10, "layer": 1, "n": 20480, "differ": 2, "max_ulp": 2, "max_abs": 0.000488, "ref_max": 1.89}
 {"event": "layer", "step": 10, "layer": 2, "n": 20480, "differ": 32, "max_ulp": 3, "max_abs": 0.00195, "ref_max": 2.33}
@@ -122,6 +125,7 @@
 {"event": "layer", "step": 10, "layer": 38, "n": 20480, "differ": 20320, "max_ulp": 33791, "max_abs": 87.5, "ref_max": 252}
 {"event": "layer", "step": 10, "layer": 39, "n": 20480, "differ": 20444, "max_ulp": 34877, "max_abs": 3.42e+03, "ref_max": 1.12e+04}
 {"event": "logits", "step": 10, "same": 566, "n": 129280, "top": 201, "ref_top": 201, "kl": 0.00938}
+{"event": "step", "step": 11, "top": 201, "ref_top": 201, "logsumexp": 14.949100}
 {"event": "layer", "step": 11, "layer": 0, "n": 20480, "differ": 8, "max_ulp": 1, "max_abs": 3.05e-05, "ref_max": 0.816}
 {"event": "layer", "step": 11, "layer": 1, "n": 20480, "differ": 83, "max_ulp": 3, "max_abs": 0.000488, "ref_max": 1.16}
 {"event": "layer", "step": 11, "layer": 2, "n": 20480, "differ": 13396, "max_ulp": 30220, "max_abs": 0.00696, "ref_max": 0.605}
@@ -163,6 +167,59 @@
 {"event": "layer", "step": 11, "layer": 38, "n": 20480, "differ": 14492, "max_ulp": 33600, "max_abs": 512, "ref_max": 9.11e+04}
 {"event": "layer", "step": 11, "layer": 39, "n": 20480, "differ": 14445, "max_ulp": 33441, "max_abs": 512, "ref_max": 9.16e+04}
 {"event": "logits", "step": 11, "same": 30871, "n": 129280, "top": 201, "ref_top": 201, "kl": 0.000376}
+{"event": "step", "step": 12, "top": 32917, "ref_top": 32917, "logsumexp": 27.934480}
+{"event": "step", "step": 13, "top": 439, "ref_top": 439, "logsumexp": 33.250007}
+{"event": "step", "step": 14, "top": 67619, "ref_top": 67619, "logsumexp": 33.250001}
+{"event": "step", "step": 15, "top": 1662, "ref_top": 1662, "logsumexp": 27.875015}
+{"event": "step", "step": 16, "top": 3844, "ref_top": 3844, "logsumexp": 31.754658}
+{"event": "step", "step": 17, "top": 439, "ref_top": 439, "logsumexp": 38.000000}
+{"event": "step", "step": 18, "top": 48432, "ref_top": 48432, "logsumexp": 32.750003}
+{"event": "step", "step": 19, "top": 201, "ref_top": 201, "logsumexp": 29.044857}
+{"event": "step", "step": 20, "top": 201, "ref_top": 30, "logsumexp": 14.949652}
+{"event": "step", "step": 21, "top": 32917, "ref_top": 32917, "logsumexp": 28.416584}
+{"event": "step", "step": 22, "top": 13397, "ref_top": 13397, "logsumexp": 35.250000}
+{"event": "step", "step": 23, "top": 1662, "ref_top": 1662, "logsumexp": 29.375007}
+{"event": "step", "step": 24, "top": 14790, "ref_top": 14790, "logsumexp": 27.470988}
+{"event": "step", "step": 25, "top": 727, "ref_top": 727, "logsumexp": 47.250000}
+{"event": "step", "step": 26, "top": 89364, "ref_top": 89364, "logsumexp": 44.500000}
+{"event": "step", "step": 27, "top": 201, "ref_top": 201, "logsumexp": 24.084295}
+{"event": "step", "step": 28, "top": 5356, "ref_top": 5356, "logsumexp": 28.897625}
+{"event": "step", "step": 29, "top": 32917, "ref_top": 32917, "logsumexp": 28.570974}
+{"event": "step", "step": 30, "top": 1662, "ref_top": 1662, "logsumexp": 27.250047}
+{"event": "step", "step": 31, "top": 10649, "ref_top": 10649, "logsumexp": 27.698686}
+{"event": "step", "step": 32, "top": 282, "ref_top": 282, "logsumexp": 44.750000}
+{"event": "step", "step": 33, "top": 14, "ref_top": 14, "logsumexp": 30.125271}
+{"event": "step", "step": 34, "top": 1897, "ref_top": 1897, "logsumexp": 30.558528}
+{"event": "step", "step": 35, "top": 34536, "ref_top": 34536, "logsumexp": 26.420456}
+{"event": "step", "step": 36, "top": 201, "ref_top": 201, "logsumexp": 28.680787}
+{"event": "step", "step": 37, "top": 1897, "ref_top": 1897, "logsumexp": 28.349229}
+{"event": "step", "step": 38, "top": 34536, "ref_top": 34536, "logsumexp": 29.900873}
+{"event": "step", "step": 39, "top": 121779, "ref_top": 121779, "logsumexp": 28.453350}
+{"event": "step", "step": 40, "top": 435, "ref_top": 435, "logsumexp": 41.250000}
+{"event": "step", "step": 41, "top": 31759, "ref_top": 31759, "logsumexp": 30.279770}
+{"event": "step", "step": 42, "top": 412, "ref_top": 412, "logsumexp": 35.507216}
+{"event": "step", "step": 43, "top": 1632, "ref_top": 1632, "logsumexp": 36.251873}
+{"event": "step", "step": 44, "top": 201, "ref_top": 201, "logsumexp": 30.421937}
+{"event": "step", "step": 45, "top": 1897, "ref_top": 1897, "logsumexp": 28.951493}
+{"event": "step", "step": 46, "top": 34536, "ref_top": 34536, "logsumexp": 32.501629}
+{"event": "step", "step": 47, "top": 121779, "ref_top": 121779, "logsumexp": 31.054878}
+{"event": "step", "step": 48, "top": 4658, "ref_top": 412, "logsumexp": 31.882746}
+{"event": "step", "step": 49, "top": 74329, "ref_top": 74329, "logsumexp": 40.750000}
+{"event": "step", "step": 50, "top": 412, "ref_top": 412, "logsumexp": 29.500444}
+{"event": "step", "step": 51, "top": 447, "ref_top": 447, "logsumexp": 32.251260}
+{"event": "step", "step": 52, "top": 201, "ref_top": 201, "logsumexp": 29.576385}
+{"event": "step", "step": 53, "top": 5356, "ref_top": 5356, "logsumexp": 27.930099}
+{"event": "step", "step": 54, "top": 4440, "ref_top": 4440, "logsumexp": 28.473878}
+{"event": "step", "step": 55, "top": 1816, "ref_top": 1816, "logsumexp": 24.008152}
+{"event": "step", "step": 56, "top": 65, "ref_top": 65, "logsumexp": 30.342233}
+{"event": "step", "step": 57, "top": 50294, "ref_top": 576, "logsumexp": 23.832831}
+{"event": "step", "step": 58, "top": 966, "ref_top": 966, "logsumexp": 40.250004}
+{"event": "step", "step": 59, "top": 12297, "ref_top": 12297, "logsumexp": 30.555715}
+{"event": "step", "step": 60, "top": 201, "ref_top": 201, "logsumexp": 28.113885}
+{"event": "step", "step": 61, "top": 2374, "ref_top": 2374, "logsumexp": 22.706258}
+{"event": "step", "step": 62, "top": 1816, "ref_top": 1816, "logsumexp": 26.623197}
+{"event": "step", "step": 63, "top": 54, "ref_top": 14073, "logsumexp": 25.463073}
+{"event": "step", "step": 64, "top": 26793, "ref_top": 26793, "logsumexp": 27.390003}
 {"event": "layer", "step": 64, "layer": 0, "n": 20480, "differ": 4, "max_ulp": 1, "max_abs": 0.000122, "ref_max": 1.36}
 {"event": "layer", "step": 64, "layer": 1, "n": 20480, "differ": 11089, "max_ulp": 30528, "max_abs": 0.0156, "ref_max": 1.55}
 {"event": "layer", "step": 64, "layer": 2, "n": 20480, "differ": 17213, "max_ulp": 31288, "max_abs": 0.0859, "ref_max": 1.08}
@@ -204,6 +261,69 @@
 {"event": "layer", "step": 64, "layer": 38, "n": 20480, "differ": 20260, "max_ulp": 32457, "max_abs": 2.5, "ref_max": 19}
 {"event": "layer", "step": 64, "layer": 39, "n": 20480, "differ": 20247, "max_ulp": 32578, "max_abs": 4.59, "ref_max": 16.9}
 {"event": "logits", "step": 64, "same": 1391, "n": 129280, "top": 26793, "ref_top": 26793, "kl": 0.195}
+{"event": "step", "step": 65, "top": 201, "ref_top": 201, "logsumexp": 32.706408}
+{"event": "step", "step": 66, "top": 5356, "ref_top": 5356, "logsumexp": 32.000201}
+{"event": "step", "step": 67, "top": 576, "ref_top": 576, "logsumexp": 28.015916}
+{"event": "step", "step": 68, "top": 1662, "ref_top": 1662, "logsumexp": 23.305053}
+{"event": "step", "step": 69, "top": 27054, "ref_top": 52448, "logsumexp": 29.074160}
+{"event": "step", "step": 70, "top": 1662, "ref_top": 1662, "logsumexp": 33.087459}
+{"event": "step", "step": 71, "top": 14997, "ref_top": 14997, "logsumexp": 24.886647}
+{"event": "step", "step": 72, "top": 16412, "ref_top": 16412, "logsumexp": 37.502981}
+{"event": "step", "step": 73, "top": 65, "ref_top": 7302, "logsumexp": 34.400023}
+{"event": "step", "step": 74, "top": 14997, "ref_top": 14997, "logsumexp": 26.330410}
+{"event": "step", "step": 75, "top": 16412, "ref_top": 16412, "logsumexp": 38.750953}
+{"event": "step", "step": 76, "top": 65, "ref_top": 65, "logsumexp": 32.333221}
+{"event": "step", "step": 77, "top": 16860, "ref_top": 16860, "logsumexp": 32.274467}
+{"event": "step", "step": 78, "top": 14, "ref_top": 14, "logsumexp": 30.547744}
+{"event": "step", "step": 79, "top": 29278, "ref_top": 29278, "logsumexp": 28.087862}
+{"event": "step", "step": 80, "top": 16412, "ref_top": 16412, "logsumexp": 34.750250}
+{"event": "step", "step": 81, "top": 7302, "ref_top": 7302, "logsumexp": 37.303084}
+{"event": "step", "step": 82, "top": 11991, "ref_top": 55463, "logsumexp": 30.707750}
+{"event": "step", "step": 83, "top": 25278, "ref_top": 17239, "logsumexp": 34.360859}
+{"event": "step", "step": 84, "top": 12376, "ref_top": 12376, "logsumexp": 44.500000}
+{"event": "step", "step": 85, "top": 14, "ref_top": 14, "logsumexp": 34.211964}
+{"event": "step", "step": 86, "top": 29278, "ref_top": 29278, "logsumexp": 26.757237}
+{"event": "step", "step": 87, "top": 16412, "ref_top": 16412, "logsumexp": 29.127591}
+{"event": "step", "step": 88, "top": 32684, "ref_top": 32684, "logsumexp": 39.789959}
+{"event": "step", "step": 89, "top": 12281, "ref_top": 12281, "logsumexp": 41.000001}
+{"event": "step", "step": 90, "top": 201, "ref_top": 201, "logsumexp": 26.913745}
+{"event": "step", "step": 91, "top": 5356, "ref_top": 5356, "logsumexp": 30.875506}
+{"event": "step", "step": 92, "top": 34536, "ref_top": 34536, "logsumexp": 25.503475}
+{"event": "step", "step": 93, "top": 1662, "ref_top": 1662, "logsumexp": 31.887663}
+{"event": "step", "step": 94, "top": 8825, "ref_top": 8825, "logsumexp": 22.020535}
+{"event": "step", "step": 95, "top": 361, "ref_top": 361, "logsumexp": 28.005859}
+{"event": "step", "step": 96, "top": 7263, "ref_top": 17370, "logsumexp": 24.202012}
+{"event": "step", "step": 97, "top": 65, "ref_top": 65, "logsumexp": 35.752232}
+{"event": "step", "step": 98, "top": 30738, "ref_top": 30738, "logsumexp": 36.250079}
+{"event": "step", "step": 99, "top": 989, "ref_top": 989, "logsumexp": 34.750985}
+{"event": "step", "step": 100, "top": 361, "ref_top": 361, "logsumexp": 33.270568}
+{"event": "step", "step": 101, "top": 50594, "ref_top": 50594, "logsumexp": 25.146305}
+{"event": "step", "step": 102, "top": 26, "ref_top": 26, "logsumexp": 36.500056}
+{"event": "step", "step": 103, "top": 65, "ref_top": 65, "logsumexp": 33.752708}
+{"event": "step", "step": 104, "top": 651, "ref_top": 123395, "logsumexp": 30.337836}
+{"event": "step", "step": 105, "top": 65, "ref_top": 65, "logsumexp": 38.250049}
+{"event": "step", "step": 106, "top": 30738, "ref_top": 30738, "logsumexp": 38.750005}
+{"event": "step", "step": 107, "top": 989, "ref_top": 989, "logsumexp": 33.750043}
+{"event": "step", "step": 108, "top": 361, "ref_top": 361, "logsumexp": 32.500402}
+{"event": "step", "step": 109, "top": 50594, "ref_top": 50594, "logsumexp": 27.935137}
+{"event": "step", "step": 110, "top": 26, "ref_top": 26, "logsumexp": 34.000913}
+{"event": "step", "step": 111, "top": 91925, "ref_top": 91925, "logsumexp": 36.251048}
+{"event": "step", "step": 112, "top": 109053, "ref_top": 109053, "logsumexp": 33.779720}
+{"event": "step", "step": 113, "top": 989, "ref_top": 989, "logsumexp": 31.004116}
+{"event": "step", "step": 114, "top": 361, "ref_top": 361, "logsumexp": 30.625507}
+{"event": "step", "step": 115, "top": 50594, "ref_top": 68101, "logsumexp": 26.086532}
+{"event": "step", "step": 116, "top": 26, "ref_top": 26, "logsumexp": 36.876956}
+{"event": "step", "step": 117, "top": 15810, "ref_top": 15810, "logsumexp": 36.001407}
+{"event": "step", "step": 118, "top": 109053, "ref_top": 109053, "logsumexp": 42.250001}
+{"event": "step", "step": 119, "top": 989, "ref_top": 989, "logsumexp": 35.750337}
+{"event": "step", "step": 120, "top": 361, "ref_top": 361, "logsumexp": 29.875992}
+{"event": "step", "step": 121, "top": 1178, "ref_top": 68101, "logsumexp": 23.982114}
+{"event": "step", "step": 122, "top": 69, "ref_top": 69, "logsumexp": 24.725576}
+{"event": "step", "step": 123, "top": 78998, "ref_top": 78998, "logsumexp": 26.639029}
+{"event": "step", "step": 124, "top": 4731, "ref_top": 4731, "logsumexp": 35.023718}
+{"event": "step", "step": 125, "top": 54001, "ref_top": 54001, "logsumexp": 30.629121}
+{"event": "step", "step": 126, "top": 61011, "ref_top": 61011, "logsumexp": 36.250274}
+{"event": "step", "step": 127, "top": 989, "ref_top": 989, "logsumexp": 34.258683}
 {"event": "layer", "step": 127, "layer": 0, "n": 20480, "differ": 197, "max_ulp": 47, "max_abs": 0.000977, "ref_max": 1.48}
 {"event": "layer", "step": 127, "layer": 1, "n": 20480, "differ": 12583, "max_ulp": 30588, "max_abs": 0.0215, "ref_max": 2.88}
 {"event": "layer", "step": 127, "layer": 2, "n": 20480, "differ": 17167, "max_ulp": 30820, "max_abs": 0.0352, "ref_max": 1.88}
@@ -245,6 +365,7 @@
 {"event": "layer", "step": 127, "layer": 38, "n": 20480, "differ": 20344, "max_ulp": 32630, "max_abs": 3.02, "ref_max": 14.6}
 {"event": "layer", "step": 127, "layer": 39, "n": 20480, "differ": 20355, "max_ulp": 32656, "max_abs": 5.5, "ref_max": 194}
 {"event": "logits", "step": 127, "same": 1009, "n": 129280, "top": 989, "ref_top": 989, "kl": 0.000325}
+{"event": "step", "step": 128, "top": 361, "ref_top": 361, "logsumexp": 30.820653}
 {"event": "layer", "step": 128, "layer": 0, "n": 20480, "differ": 12343, "max_ulp": 29890, "max_abs": 0.00391, "ref_max": 1.33}
 {"event": "layer", "step": 128, "layer": 1, "n": 20480, "differ": 15223, "max_ulp": 30302, "max_abs": 0.00946, "ref_max": 0.883}
 {"event": "layer", "step": 128, "layer": 2, "n": 20480, "differ": 16377, "max_ulp": 30586, "max_abs": 0.0159, "ref_max": 0.494}
@@ -286,6 +407,7 @@
 {"event": "layer", "step": 128, "layer": 38, "n": 20480, "differ": 20321, "max_ulp": 32543, "max_abs": 2.78, "ref_max": 13.3}
 {"event": "layer", "step": 128, "layer": 39, "n": 20480, "differ": 20310, "max_ulp": 32715, "max_abs": 52, "ref_max": 488}
 {"event": "logits", "step": 128, "same": 1082, "n": 129280, "top": 361, "ref_top": 361, "kl": 0.00182}
+{"event": "step", "step": 129, "top": 50594, "ref_top": 50594, "logsumexp": 21.962302}
 {"event": "layer", "step": 129, "layer": 0, "n": 20480, "differ": 10425, "max_ulp": 29514, "max_abs": 0.00122, "ref_max": 1.37}
 {"event": "layer", "step": 129, "layer": 1, "n": 20480, "differ": 14571, "max_ulp": 30208, "max_abs": 0.00537, "ref_max": 0.727}
 {"event": "layer", "step": 129, "layer": 2, "n": 20480, "differ": 16119, "max_ulp": 30212, "max_abs": 0.00781, "ref_max": 0.57}
@@ -327,6 +449,36 @@
 {"event": "layer", "step": 129, "layer": 38, "n": 20480, "differ": 20201, "max_ulp": 32425, "max_abs": 1.66, "ref_max": 15.8}
 {"event": "layer", "step": 129, "layer": 39, "n": 20480, "differ": 20240, "max_ulp": 32309, "max_abs": 1.63, "ref_max": 16.6}
 {"event": "logits", "step": 129, "same": 2018, "n": 129280, "top": 50594, "ref_top": 50594, "kl": 0.157}
+{"event": "step", "step": 130, "top": 65, "ref_top": 65, "logsumexp": 37.500007}
+{"event": "step", "step": 131, "top": 2313, "ref_top": 2313, "logsumexp": 38.750034}
+{"event": "step", "step": 132, "top": 80, "ref_top": 80, "logsumexp": 46.000000}
+{"event": "step", "step": 133, "top": 989, "ref_top": 989, "logsumexp": 30.257832}
+{"event": "step", "step": 134, "top": 361, "ref_top": 361, "logsumexp": 32.193628}
+{"event": "step", "step": 135, "top": 5356, "ref_top": 5356, "logsumexp": 28.875153}
+{"event": "step", "step": 136, "top": 34536, "ref_top": 34536, "logsumexp": 24.217797}
+{"event": "step", "step": 137, "top": 1662, "ref_top": 1662, "logsumexp": 33.000759}
+{"event": "step", "step": 138, "top": 44917, "ref_top": 44917, "logsumexp": 32.053923}
+{"event": "step", "step": 139, "top": 271, "ref_top": 271, "logsumexp": 28.149953}
+{"event": "step", "step": 140, "top": 5356, "ref_top": 5356, "logsumexp": 27.393000}
+{"event": "step", "step": 141, "top": 34536, "ref_top": 34536, "logsumexp": 29.086679}
+{"event": "step", "step": 142, "top": 65, "ref_top": 9181, "logsumexp": 25.986704}
+{"event": "step", "step": 143, "top": 30280, "ref_top": 30280, "logsumexp": 25.828985}
+{"event": "step", "step": 144, "top": 753, "ref_top": 753, "logsumexp": 29.001795}
+{"event": "step", "step": 145, "top": 14, "ref_top": 14, "logsumexp": 31.395098}
+{"event": "step", "step": 146, "top": 30280, "ref_top": 30280, "logsumexp": 24.358580}
+{"event": "step", "step": 147, "top": 54, "ref_top": 54, "logsumexp": 35.750002}
+{"event": "step", "step": 148, "top": 271, "ref_top": 271, "logsumexp": 23.538374}
+{"event": "step", "step": 149, "top": 5, "ref_top": 5, "logsumexp": 25.843642}
+{"event": "step", "step": 150, "top": 223, "ref_top": 223, "logsumexp": 22.595440}
+{"event": "step", "step": 151, "top": 270, "ref_top": 270, "logsumexp": 25.712825}
+{"event": "step", "step": 152, "top": 2184, "ref_top": 2184, "logsumexp": 28.453263}
+{"event": "step", "step": 153, "top": 270, "ref_top": 270, "logsumexp": 26.675682}
+{"event": "step", "step": 154, "top": 27068, "ref_top": 27068, "logsumexp": 29.888202}
+{"event": "step", "step": 155, "top": 7025, "ref_top": 7025, "logsumexp": 38.750564}
+{"event": "step", "step": 156, "top": 848, "ref_top": 848, "logsumexp": 24.739382}
+{"event": "step", "step": 157, "top": 603, "ref_top": 603, "logsumexp": 27.758625}
+{"event": "step", "step": 158, "top": 1505, "ref_top": 1505, "logsumexp": 25.705043}
+{"event": "step", "step": 159, "top": 2645, "ref_top": 8224, "logsumexp": 26.180208}
 {"event": "layer", "step": 159, "layer": 0, "n": 20480, "differ": 3, "max_ulp": 44, "max_abs": 2.38e-07, "ref_max": 1.37}
 {"event": "layer", "step": 159, "layer": 1, "n": 20480, "differ": 11430, "max_ulp": 30223, "max_abs": 0.00586, "ref_max": 0.848}
 {"event": "layer", "step": 159, "layer": 2, "n": 20480, "differ": 14995, "max_ulp": 30357, "max_abs": 0.00989, "ref_max": 0.512}
@@ -368,6 +520,6 @@
 {"event": "layer", "step": 159, "layer": 38, "n": 20480, "differ": 20360, "max_ulp": 32722, "max_abs": 3.65, "ref_max": 13.5}
 {"event": "layer", "step": 159, "layer": 39, "n": 20480, "differ": 20344, "max_ulp": 32677, "max_abs": 7.5, "ref_max": 83.5}
 {"event": "logits", "step": 159, "same": 1469, "n": 129280, "top": 2645, "ref_top": 8224, "kl": 0.33}
-{"event": "run", "steps": 152, "top_agree": 138, "max_lse_diff": 2.627, "seconds": 22.92, "ms_per_token": 150.8, "expert_hits": 30112, "expert_misses": 6368, "read_s": 11.60, "gpu_wait_s": 10.97, "syncs_per_token": 41.0}
-{"event": "replay", "pass": 0, "tokens": 20, "top_agree": 18, "ms_per_token": 63.8, "expert_misses": 0, "read_ms_per_token": 4.8, "gpu_wait_ms_per_token": 56.9}
-{"event": "replay", "pass": 1, "tokens": 20, "top_agree": 18, "ms_per_token": 62.3, "expert_misses": 0, "read_ms_per_token": 4.2, "gpu_wait_ms_per_token": 56.0}
+{"event": "run", "steps": 152, "top_agree": 138, "max_lse_diff": 2.627, "seconds": 23.91, "ms_per_token": 157.3, "expert_hits": 30112, "expert_misses": 6368, "read_s": 11.66, "gpu_wait_s": 11.87, "syncs_per_token": 41.0}
+{"event": "replay", "pass": 0, "tokens": 20, "top_agree": 18, "ms_per_token": 64.3, "expert_misses": 0, "read_ms_per_token": 5.0, "gpu_wait_ms_per_token": 57.2}
+{"event": "replay", "pass": 1, "tokens": 20, "top_agree": 18, "ms_per_token": 63.4, "expert_misses": 0, "read_ms_per_token": 5.1, "gpu_wait_ms_per_token": 56.2}
