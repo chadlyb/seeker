@@ -525,6 +525,19 @@ inline float round_e2m1(float x) {
     for (uint i = lid; i < dim; i += nt) out[s * dim + i] = bfloat16_t(float(hs[i]) + gate * float(value[i]));
 }
 
+// ---- copies
+
+[[kernel]] void copy_bf16(const device bfloat16_t *x [[buffer(0)]], device bfloat16_t *y [[buffer(1)]],
+                          const constant uint &n [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+    if (i < n) y[i] = x[i];
+}
+
+// the embedding into all four streams: Transformer.forward's mx.repeat(h[:, None, :], hc_mult)
+[[kernel]] void repeat4_bf16(const device bfloat16_t *x [[buffer(0)]], device bfloat16_t *y [[buffer(1)]],
+                             const constant uint &n [[buffer(2)]], uint2 p [[thread_position_in_grid]]) {
+    if (p.x < n && p.y < 4) y[p.y * n + p.x] = x[p.x];
+}
+
 // ---- conversions
 
 [[kernel]] void bf16_to_f32(const device bfloat16_t *x [[buffer(0)]], device float *y [[buffer(1)]],

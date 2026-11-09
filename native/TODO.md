@@ -4,7 +4,9 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Next
 
-5. **One token, all in memory.** An engine module from the tested pieces: all 40 layers chained on our own values, the head, the state updates (window ring, compressed rows, tails, Engram history), with every needed expert loaded. Start from the dump's saved state and decode its steps 8–159. Check: per-layer outputs at the dumped steps, and top tokens and logits at every step. Measure compute per token against the reference runtime's 49 ms.
+- **Find layer 3's attention difference.** Fed the dump's inputs, layer 3's attention output differs in 1,978 of 5,120 elements at step 8, while layers 4–7, configured the same, match exactly. In the engine it's where the runs first diverge, and the state carries it forward (milestone 5). Dump the reference's attention internals for layer 3 (q, the new kv row, the core's output before the inverse RoPE) and compare them with ours.
+- **Judge the engine against the noise floor, not single steps.** Over steps 8–159, our engine agrees with the reference's top token 91% of the time, with KL averaging about 0.08 at the dumped steps. The reference against itself, batched against single-token, agrees 92–97%, with KL averaging about 0.006 ([PERFORMANCE.md](../PERFORMANCE.md#batches-dont-match-single-tokens)). Score both with `smoke/score_official.py`'s sets once the engine can prefill.
+- **Make compute faster than the reference.** At 62 ms per token with every expert cached, it's slower than the reference runtime's 49 ms. Profile per kernel first. Likely costs: `attn_core` (one thread per key, a 512-long dot product each), the 41 syncs, `hc_mix`'s one threadgroup over 20,480 values, and Engram's 48 row reads in series (about 4 ms per token).
 6. **Expert store.** Slabs, `preadv` with `F_NOCACHE`, IO threads, LRU, hits first, the routing event. Measure decode tok/s with real reads.
 7. **Prefill,** chunked, with bounded replay.
 8. **DSpark** verify batches and the state repair.
@@ -12,6 +14,11 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Done
 
+- **5. One token, all in memory,** 2026-11-09. [src/engine.c](src/engine.c) chains the tested kernels into a decode step: embedding, Engram, 40 layers, head, and every state update (window rings, compressed rows and indexer keys, compressor tails, Engram history). It syncs once per layer, to read the routing ids and load missing experts into an LRU slab, so 41 times per token. [src/dsn_run.c](src/dsn_run.c) decodes the dump's tokens from its saved state ([log](logs/run-decode160-20261109.jsonl)):
+  - **It runs end to end.** The same top token as the reference at 138 of 152 steps.
+  - **Layers 0–2 match within one element; layer 3 is where runs diverge,** as its attention check predicted. At later steps the divergence moves into layers 0 and 1, because each step reads window and compressed rows that earlier steps wrote: rare one-step differences accumulate in the state.
+  - **Logits at the 9 dumped steps:** the same top token at 8; KL from 2e-8 to 0.33, averaging about 0.08.
+  - **Speed:** 151 ms per token on the first pass with a 48 GiB cache, 76 ms of it reading experts. Replaying 20 tokens with every expert cached: **62 ms per token**, 56 ms of it waiting on the GPU, against the reference runtime's 49 ms.
 - **4. One layer,** 2026-11-09. [metal/ops.metal](metal/ops.metal) holds every other op of a decode step, each mirroring the reference's MLX code. [src/dsn_layer_test.c](src/dsn_layer_test.c) checks them against the reference dump. Each stage takes the dump's inputs, so a difference points at that stage alone ([summary](logs/layer-summary-20261109.txt), raw `logs/layer-*-20261109.jsonl`):
 
   | Stage | Checked | Result |

@@ -1,0 +1,52 @@
+// The decode engine: the model's weights on the GPU, one sequence's state, and a step that feeds
+// one token and returns its logits. See ../ARCHITECTURE.md.
+//
+// This version reads missing experts synchronously when a layer's routing is known, and syncs with
+// the GPU once per layer for that. Overlapping reads with compute is milestone 6.
+
+#ifndef DSN_ENGINE_H
+#define DSN_ENGINE_H
+
+#include "build.h"
+#include "gpu.h"
+
+#include <stdint.h>
+
+typedef struct dsn_engine dsn_engine;
+
+typedef struct {
+    double cache_gib;        // expert cache size
+    const char *metal_dir;   // where quantized.metal and ops.metal are
+} dsn_engine_opts;
+
+dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);
+void dsn_engine_close(dsn_engine *e);
+
+const dsn_args *dsn_engine_args(const dsn_engine *e);
+dsn_gpu *dsn_engine_gpu(dsn_engine *e);
+
+// The sequence state from a reference dump's saved state (smoke/dump_reference.py): window rings,
+// compressed rows, indexer keys, compressor tails, the position and the Engram history.
+int dsn_engine_load_dump_state(dsn_engine *e, const char *dump_dir, char *err, size_t errlen);
+
+// Feeds one token at the current position. logits, if given, gets vocab_size floats.
+int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen);
+
+// After each layer of the next steps, copy the streams [4, dim] bf16 into keep[layer]
+// (n_layers * 4 * dim uint16 values), or NULL to stop.
+void dsn_engine_keep_layer_outputs(dsn_engine *e, uint16_t *keep);
+
+// A copy of the sequence state, to rerun the same tokens.
+typedef struct dsn_snapshot dsn_snapshot;
+dsn_snapshot *dsn_engine_snapshot(dsn_engine *e);
+void dsn_engine_restore(dsn_engine *e, const dsn_snapshot *s);
+void dsn_snapshot_free(dsn_snapshot *s);
+
+typedef struct {
+    uint64_t steps, expert_hits, expert_misses, gpu_syncs;
+    double read_s, gpu_wait_s, step_s;
+} dsn_engine_stats;
+dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e);
+void dsn_engine_stats_reset(dsn_engine *e);
+
+#endif

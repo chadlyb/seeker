@@ -2,7 +2,7 @@
 
 Our own inference engine for DeepSeek V4.1 Flash on the Mac, written in C, Objective-C and Metal. It reads the same build as the reference runtime (`~/models/dsv41-mac`) and streams routed experts from the SSD.
 
-**Status:** every op of a decode step has a kernel, checked stage by stage against the reference runtime: most outputs are bit-identical. The pieces don't yet run as one engine. See [TODO.md](TODO.md).
+**Status:** the engine decodes, starting from a reference dump's saved state, with every op checked against the reference runtime. It agrees with the reference's top token 91% of the time over 152 steps, and takes 62 ms per token with all experts cached, slower than the reference's 49 ms so far. It can't prefill or serve yet. See [TODO.md](TODO.md).
 
 **Why:** the reference runtime's speed is limited by MLX's per-op overhead, not by the GPU. A native engine can encode whole layers ahead and sync once per layer or less. The aim is the project's target of 20–25 tok/s ([TODO.md](../TODO.md#target)).
 
@@ -28,6 +28,7 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | `../smoke/dump_reference.py` | Saves the reference runtime's state and per-layer activations for fixed tokens, to check dsnative against |
 | `tests/check_dump.py DUMP_DIR` | Checks that such a dump holds together |
 | `build/dsn_layer_test MODEL_DIR metal DUMP_DIR STEP` | Checks each layer's block and MoE stages against the dump at one step; `--attn` and `--engram` check attention and Engram at the first step after the dump's prefill |
+| `build/dsn_run MODEL_DIR metal DUMP_DIR [--cache-gib 48] [--replay 20]` | Decodes a dump's tokens from its saved state with the engine, compares with the reference at every step, and times a replay with every expert cached |
 | `../smoke/export_engram_hash.py` | Saves the Engram hash constants to `engram_hash.json` in the build folder; needed once per build |
 
 ## Documents
@@ -52,8 +53,9 @@ Terms are in the project's [GLOSSARY.md](../GLOSSARY.md).
 | `src/resident.c` | Copies dense tensors into GPU buffers at aligned offsets |
 | `metal/quantized.metal` | Quantized matrix-vector kernels: dense `mxfp8`, expert `mxfp4`, the 8-bit head |
 | `metal/ops.metal` | Every other op of a decode step: hc mixes, norms, fake-quant, RoPE, attention, routing, Engram |
+| `src/engine.c` | The decode engine: weights on the GPU, the sequence state, the expert cache, one step per token |
 | `src/npy.c` | Reads the reference dumps' `.npy` files |
-| `src/dsn_inspect.c`, `src/dsn_kernels.c`, `src/dsn_layer_test.c`, `src/metal_smoke.m` | The tools above |
+| `src/dsn_inspect.c`, `src/dsn_kernels.c`, `src/dsn_layer_test.c`, `src/dsn_run.c`, `src/metal_smoke.m` | The tools above |
 | `tests/` | Checks against MLX and the reference runtime |
 | `logs/` | Raw output of those checks |
 | `Makefile` | Builds into `build/` |

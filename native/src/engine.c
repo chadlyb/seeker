@@ -1,0 +1,919 @@
+#include "engine.h"
+
+#include "json.h"
+#include "npy.h"
+#include "resident.h"
+
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#define WIN_MAX 128
+#define COMP_CAP 8192  // compressed rows per source layer: 16K tokens at ratio 2
+#define MAX_K 16       // routed experts per token
+
+enum {
+    P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
+    P_ROUTER, P_SWIGLU, P_MOESUM, P_ROPE, P_FP4Q, P_SCALE, P_ISCORE, P_ISEL, P_POOL2, P_ATTN, P_EDQ, P_EGATE,
+    P_COPY, P_REP4, P_COUNT
+};
+static const char *const pso_names[P_COUNT] = {
+    "qmv_fast_mxfp8_bf16", "qmv_mxfp8_bf16", "gather_qmv_fast_mxfp4_bf16", "gather_qmv_mxfp4_bf16", "qmv_affine8_bf16",
+    "act_quant_bf16", "rms_norm_bf16", "hc_mix", "hc_pre", "hc_post", "matvec_bf16_bf16_f32", "matvec_bf16_bf16_bf16",
+    "router_topk", "swiglu_bf16", "moe_sum", "rope_tail_bf16", "fp4_act_quant_bf16", "scale_bf16", "index_score",
+    "index_select_all", "compress_pool2", "attn_core", "engram_dequant", "engram_gate", "copy_bf16", "repeat4_bf16",
+};
+
+typedef struct {
+    int kv, index_k;  // COMP_CAP rows each
+    int rows;         // f32 [2, head_dim] kv, then [2, head_dim] score: the carried tail and the new row
+    int n, n_index, has_tail;
+} comp_t;
+
+struct dsn_engine {
+    dsn_build bd;
+    dsn_gpu *g;
+    int pso[P_COUNT];
+    dsn_resident w[DSN_MAX_LAYERS], gw;
+    int is_source[DSN_MAX_LAYERS], is_index[DSN_MAX_LAYERS], engram_of[DSN_MAX_LAYERS];
+    int inv_base, inv_comp;
+
+    // sequence state
+    int ring[DSN_MAX_LAYERS];  // [window + 1, head_dim] bf16: the window, then the new row
+    int32_t ring_pos[DSN_MAX_LAYERS][WIN_MAX];
+    comp_t comp[DSN_MAX_LAYERS];
+    int64_t *cids;
+    size_t n_cids, cap_cids;
+    int pos;
+
+    // Engram hashing
+    int en, eheads;
+    int64_t epad, emult[DSN_MAX_ENGRAM][8], eprimes[DSN_MAX_ENGRAM][8][16], eoffs[DSN_MAX_ENGRAM][128];
+    npy_array tmap;
+
+    // working buffers
+    int x, s2, mix_a, mix_f, pre0, t1, attn_in, ffn_in, xq, qr, qrq, q, o, oa, oaq, attn_out, latent;
+    int qi, wts, score, topk, cand, posb, gposb, wkeys;
+    int logits, ids, rw, gs, us, hs, hq, shared_bf, shared, ge, ue, he, oe, moe_out, pairs1, pairs2;
+    int eraw, erows, erq, ekv, head_x, head_out, keepb;
+
+    // the expert cache: one slab of fixed-size slots, least recently used first out
+    int slab, n_slots;
+    int cur_source, cur_index_k;  // within a step: the latest compressing source layer, and indexer-key owner
+    uint64_t slot_stride, tick;
+    int32_t *slot_of;   // [n_layers * n_routed] -> slot or -1
+    int32_t *slot_key;  // slot -> key or -1
+    uint64_t *slot_used;
+
+    uint16_t *keep;
+    dsn_engine_stats st;
+    char err[512];
+    int bad;
+};
+
+static double now_s(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec / 1e9;
+}
+
+static int fail(dsn_engine *e, const char *fmt, ...) {
+    if (!e->bad) {
+        va_list ap;
+        va_start(ap, fmt);
+        vsnprintf(e->err, sizeof e->err, fmt, ap);
+        va_end(ap);
+    }
+    e->bad = 1;
+    return -1;
+}
+
+static int alloc(dsn_engine *e, size_t bytes) {
+    char m[256];
+    int b = dsn_gpu_alloc(e->g, bytes, m, sizeof m);
+    if (b < 0) fail(e, "%s", m);
+    return b;
+}
+
+#define C(b) dsn_gpu_contents(e->g, (b))
+#define BUF(b) {(b), 0, NULL, 0}
+#define AT(b, o) {(b), (uint64_t)(o), NULL, 0}
+#define VAL(v) {-1, 0, &(v), sizeof(v)}
+
+static void run(dsn_engine *e, dsn_batch *b, int p, const dsn_arg *a, int n, uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx,
+                uint32_t ty) {
+    if (e->bad || !gx || !gy || !gz) return;
+    uint32_t grid[3] = {gx, gy, gz}, tg[3] = {tx, ty, 1};
+    char m[256];
+    if (dsn_batch_dispatch(b, e->pso[p], a, n, grid, tg, m, sizeof m)) fail(e, "%s: %s", pso_names[p], m);
+}
+
+static int end_batch(dsn_engine *e, dsn_batch *b) {
+    char m[256];
+    double t = now_s();
+    int rc = dsn_batch_end(b, NULL, m, sizeof m);
+    e->st.gpu_wait_s += now_s() - t;
+    e->st.gpu_syncs++;
+    if (rc) return fail(e, "%s", m);
+    return e->bad ? -1 : 0;
+}
+
+static uint64_t woff(dsn_engine *e, int layer, const char *name) {
+    const st_file *f = layer < 0 ? &e->bd.globals : &e->bd.dense[layer];
+    const dsn_resident *r = layer < 0 ? &e->gw : &e->w[layer];
+    int64_t o = dsn_resident_offset(r, f, name);
+    if (o < 0) fail(e, "%s: no tensor %s", f->path, name);
+    return o < 0 ? 0 : (uint64_t)o;
+}
+
+static int wbuf(dsn_engine *e, int layer) { return layer < 0 ? e->gw.buf : e->w[layer].buf; }
+
+// ---- op helpers, each encoding into a batch
+
+static void act_quant(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int y, uint64_t yo, uint32_t n) {
+    uint32_t nb = n / 32;
+    dsn_arg a[] = {AT(x, xo), AT(y, yo), VAL(nb)};
+    run(e, b, P_ACTQ, a, 3, (nb + 63) / 64, 1, 1, 64, 1);
+}
+
+static void rms_norm(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int layer, const char *wname, int y, uint64_t yo, uint32_t n) {
+    float eps = (float)e->bd.args.norm_eps;
+    dsn_arg a[] = {AT(x, xo), AT(wbuf(e, layer), woff(e, layer, wname)), AT(y, yo), VAL(n), VAL(eps)};
+    run(e, b, P_RMS, a, 5, 1, 1, 1, 1024, 1);
+}
+
+// model.Linear for mxfp8 weights: fp8 fake-quant of the input, then the matvec
+static void linear8(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int xq, int layer, const char *name, int y, uint64_t yo,
+                    int32_t K) {
+    char wn[160], sn[160];
+    snprintf(wn, sizeof wn, "%s.weight", name);
+    snprintf(sn, sizeof sn, "%s.scales", name);
+    const st_tensor *t = st_find(&e->bd.dense[layer], wn);
+    if (!t) {
+        fail(e, "no tensor %s", wn);
+        return;
+    }
+    int32_t N = (int32_t)t->shape[0];
+    act_quant(e, b, x, xo, xq, 0, (uint32_t)K);
+    int fast = N % 8 == 0 && K % 256 == 0;
+    dsn_arg a[] = {AT(wbuf(e, layer), woff(e, layer, wn)), AT(wbuf(e, layer), woff(e, layer, sn)), BUF(xq), AT(y, yo), VAL(K), VAL(N)};
+    run(e, b, fast ? P_QMV8F : P_QMV8, a, 6, 1, (uint32_t)(N + 7) / 8, 1, 32, 2);
+}
+
+static void matvec(dsn_engine *e, dsn_batch *b, int f32_out, int x, uint64_t xo, int layer, const char *wname, int y, uint64_t yo,
+                   uint32_t K, uint32_t N) {
+    dsn_arg a[] = {AT(x, xo), AT(wbuf(e, layer), woff(e, layer, wname)), AT(y, yo), VAL(K), VAL(N)};
+    run(e, b, f32_out ? P_MV_F32 : P_MV_BF16, a, 5, N, 1, 1, 32, 1);
+}
+
+static void rope(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, uint32_t rows, uint32_t dim, int posb, uint64_t po, int inv,
+                 uint32_t per, uint32_t inverse) {
+    dsn_arg a[] = {AT(x, xo), AT(posb, po), BUF(inv), VAL(dim), VAL(per), VAL(inverse)};
+    run(e, b, P_ROPE, a, 6, 1, rows, 1, 32, 1);
+}
+
+static void fp4q(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, uint32_t n, uint32_t block, uint32_t e4m3) {
+    uint32_t nb = n / block;
+    dsn_arg a[] = {AT(x, xo), VAL(nb), VAL(block), VAL(e4m3)};
+    run(e, b, P_FP4Q, a, 4, (nb + 63) / 64, 1, 1, 64, 1);
+}
+
+static void copy(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int y, uint64_t yo, uint32_t n) {
+    dsn_arg a[] = {AT(x, xo), AT(y, yo), VAL(n)};
+    run(e, b, P_COPY, a, 3, (n + 255) / 256, 1, 1, 256, 1);
+}
+
+static void hc_mix(dsn_engine *e, dsn_batch *b, int x, int layer, const char *kind, int out, uint64_t oo) {
+    const dsn_args *A = &e->bd.args;
+    char fn[32], sc[32], bs[32];
+    snprintf(fn, sizeof fn, "hc_%s_fn", kind);
+    snprintf(sc, sizeof sc, "hc_%s_scale", kind);
+    snprintf(bs, sizeof bs, "hc_%s_base", kind);
+    uint32_t n = 4 * (uint32_t)A->dim;
+    float norm_eps = (float)A->norm_eps, hc_eps = (float)A->hc_eps;
+    int wb = wbuf(e, layer);
+    dsn_arg a[] = {BUF(x), AT(wb, woff(e, layer, fn)), AT(wb, woff(e, layer, sc)), AT(wb, woff(e, layer, bs)), AT(out, oo),
+                   VAL(n), VAL(norm_eps), VAL(hc_eps)};
+    run(e, b, P_HCMIX, a, 8, 1, 1, 1, 1024, 1);
+}
+
+static void hc_pre(dsn_engine *e, dsn_batch *b, int x, int pre, uint64_t po, int y) {
+    uint32_t n = (uint32_t)e->bd.args.dim;
+    dsn_arg a[] = {BUF(x), AT(pre, po), BUF(y), VAL(n)};
+    run(e, b, P_HCPRE, a, 4, (n + 255) / 256, 1, 1, 256, 1);
+}
+
+static void hc_post(dsn_engine *e, dsn_batch *b, int h, int residual, int mix, uint64_t mo, int y) {
+    uint32_t n = (uint32_t)e->bd.args.dim;
+    dsn_arg a[] = {BUF(h), BUF(residual), AT(mix, mo), BUF(y), VAL(n)};
+    run(e, b, P_HCPOST, a, 5, (n + 255) / 256, 4, 1, 256, 1);
+}
+
+// ---- the expert cache
+
+static int expert_slot(dsn_engine *e, int layer, int expert) {
+    const int key = layer * e->bd.args.n_routed_experts + expert;
+    int s = e->slot_of[key];
+    e->tick++;
+    if (s >= 0) {
+        e->slot_used[s] = e->tick;
+        e->st.expert_hits++;
+        return s;
+    }
+    // the least recently used slot; this layer's other experts were just touched, so they stay
+    uint64_t best = UINT64_MAX;
+    for (int i = 0; i < e->n_slots; i++)
+        if (e->slot_used[i] < best) {
+            best = e->slot_used[i];
+            s = i;
+        }
+    if (e->slot_key[s] >= 0) e->slot_of[e->slot_key[s]] = -1;
+    double t = now_s();
+    if (dsn_expert_read(&e->bd.experts[layer], expert, (char *)C(e->slab) + e->slot_stride * (uint64_t)s))
+        return fail(e, "reading expert %d of layer %d", expert, layer);
+    e->st.read_s += now_s() - t;
+    e->st.expert_misses++;
+    e->slot_key[s] = key;
+    e->slot_of[key] = s;
+    e->slot_used[s] = e->tick;
+    return s;
+}
+
+// ---- Engram
+
+static void engram_ids(dsn_engine *e, int li, int64_t *ids) {
+    // NgramHasher.__call__ for the token just appended to cids
+    const int n = e->en, P = (int)e->n_cids - 1;
+    int64_t toks[8];
+    int blocked = 0;
+    for (int s = 0; s < n; s++) {
+        int idx = P - s;
+        int64_t src = idx >= 0 ? e->cids[idx] : e->epad;
+        blocked |= idx < 0 || src == -1;
+        toks[s] = blocked ? e->epad : src;
+    }
+    uint64_t rolling = (uint64_t)toks[0] * (uint64_t)e->emult[li][0];
+    for (int i = 1; i < n; i++) {
+        rolling ^= (uint64_t)toks[i] * (uint64_t)e->emult[li][i];
+        for (int h = 0; h < e->eheads; h++) {
+            int64_t p = e->eprimes[li][i - 1][h];
+            int64_t m = (int64_t)rolling % p;
+            if (m < 0) m += p;  // Python's modulo takes the divisor's sign
+            ids[(i - 1) * e->eheads + h] = m + e->eoffs[li][(i - 1) * e->eheads + h];
+        }
+    }
+}
+
+static int read_engram_rows(dsn_engine *e) {
+    const dsn_args *A = &e->bd.args;
+    const int n_ids = (e->en - 1) * e->eheads;
+    double t = now_s();
+    for (int li = 0; li < A->n_engram; li++) {
+        int64_t ids[128];
+        engram_ids(e, li, ids);
+        const dsn_engram_file *ef = &e->bd.engram[li];
+        for (int r = 0; r < n_ids; r++) {
+            char *dst = (char *)C(e->eraw) + ((size_t)li * n_ids + r) * ef->row_bytes;
+            if (pread(ef->fd, dst, ef->row_bytes, (off_t)((uint64_t)ids[r] * ef->row_bytes)) != (ssize_t)ef->row_bytes)
+                return fail(e, "%s: row %lld", ef->path, (long long)ids[r]);
+        }
+    }
+    e->st.read_s += now_s() - t;
+    return 0;
+}
+
+static void engram(dsn_engine *e, dsn_batch *b, int layer, int li) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, n_ids = (uint32_t)((e->en - 1) * e->eheads), K = n_ids * 256;
+    const dsn_engram_file *ef = &e->bd.engram[li];
+    uint32_t rb = (uint32_t)ef->row_bytes;
+    float eps = (float)A->norm_eps, isd = (float)pow(D, -0.5);
+    dsn_arg dq[] = {AT(e->eraw, (uint64_t)li * n_ids * rb), BUF(e->erows), VAL(n_ids), VAL(rb)};
+    run(e, b, P_EDQ, dq, 4, 1, n_ids, 1, 128, 1);
+    linear8(e, b, e->erows, 0, e->erq, layer, "engram.wkv", e->ekv, 0, (int32_t)K);
+    int wb = wbuf(e, layer);
+    dsn_arg ga[] = {BUF(e->x), BUF(e->ekv), AT(wb, woff(e, layer, "engram.q_weight")), AT(wb, woff(e, layer, "engram.k_weight")),
+                    BUF(e->s2), VAL(D), VAL(eps), VAL(isd)};
+    run(e, b, P_EGATE, ga, 8, 4, 1, 1, 1024, 1);
+    int t = e->x;  // the gated streams become the block's input
+    e->x = e->s2;
+    e->s2 = t;
+}
+
+// ---- attention for one layer at position e->pos: Attention.__call__ with L = 1
+
+static void attention(dsn_engine *e, dsn_batch *b, int layer) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, HD = (uint32_t)A->head_dim, H = (uint32_t)A->n_heads, QL = (uint32_t)A->q_lora_rank;
+    const uint32_t IH = (uint32_t)A->index_n_heads, IHD = (uint32_t)A->index_head_dim, WIN = (uint32_t)A->window_size;
+    const uint32_t TOPK = (uint32_t)A->index_topk, OG = (uint32_t)A->o_groups;
+    const int ratio = A->compress_ratios[layer], P = e->pos;
+    const int inv = ratio ? e->inv_comp : e->inv_base, ring = e->ring[layer];
+    const uint32_t zero = 0, one = 1, per_q = H, per_i = IH;
+
+    // the window: keys from the ring, the new row last
+    int32_t *wk = (int32_t *)C(e->wkeys) + (size_t)layer * WIN;
+    for (uint32_t j = 0; j < WIN; j++) {
+        int wpos = P - (int)WIN + 1 + (int)j, slot = ((wpos % (int)WIN) + (int)WIN) % (int)WIN;
+        wk[j] = wpos >= P ? (int)WIN : (wpos >= 0 && e->ring_pos[layer][slot] == wpos ? slot : -1);
+    }
+    const uint64_t wko = (uint64_t)layer * WIN * 4, newrow = (uint64_t)WIN * HD * 2;
+
+    linear8(e, b, e->attn_in, 0, e->xq, layer, "attn.wq_a", e->t1, 0, (int32_t)D);
+    rms_norm(e, b, e->t1, 0, layer, "attn.q_norm.weight", e->qr, 0, QL);
+    linear8(e, b, e->qr, 0, e->qrq, layer, "attn.wq_b", e->q, 0, (int32_t)QL);
+    rope(e, b, e->q, 0, H, HD, e->posb, 0, inv, per_q, zero);
+    linear8(e, b, e->attn_in, 0, e->xq, layer, "attn.wkv", e->t1, 0, (int32_t)D);
+    rms_norm(e, b, e->t1, 0, layer, "attn.kv_norm.weight", ring, newrow, HD);
+    rope(e, b, ring, newrow, 1, HD, e->posb, 0, inv, 1, zero);
+    act_quant(e, b, ring, newrow, ring, newrow, HD);
+
+    uint32_t nc = 0;
+    int compbuf = ring;
+    if (ratio) {
+        if (e->is_source[layer]) e->cur_source = layer;
+        comp_t *c = &e->comp[e->cur_source];
+        const int first_group = c->n;
+        int have_latent = 0;
+        int32_t *gp = (int32_t *)C(e->gposb) + layer;
+        *gp = first_group * ratio;
+        const uint64_t gpo = (uint64_t)layer * 4;
+        if (e->is_source[layer]) {
+            if (ratio == 1) {
+                matvec(e, b, 0, e->attn_in, 0, layer, "attn.compressor.wkv.weight", e->t1, 0, D, HD);
+                rms_norm(e, b, e->t1, 0, layer, "attn.compressor.norm.weight", e->latent, 0, HD);
+                have_latent = 1;
+            } else {
+                // rows: kv [2, HD] then score [2, HD]; row 0 holds a carried tail
+                const uint64_t at = c->has_tail ? HD * 4 : 0, score0 = 2 * HD * 4;
+                matvec(e, b, 1, e->attn_in, 0, layer, "attn.compressor.wkv.weight", c->rows, at, D, HD);
+                matvec(e, b, 1, e->attn_in, 0, layer, "attn.compressor.wgate.weight", c->rows, score0 + at, D, HD);
+                if (c->has_tail) {
+                    dsn_arg a[] = {AT(c->rows, 0), AT(c->rows, score0), BUF(e->t1), VAL(HD)};
+                    run(e, b, P_POOL2, a, 4, (HD + 255) / 256, 1, 1, 256, 1);
+                    rms_norm(e, b, e->t1, 0, layer, "attn.compressor.norm.weight", e->latent, 0, HD);
+                    have_latent = 1;
+                    c->has_tail = 0;
+                } else {
+                    c->has_tail = 1;
+                }
+            }
+        }
+        if (e->is_index[layer]) {
+            const uint32_t visible = (uint32_t)((P + 1) / ratio), T = visible;
+            if (e->is_source[layer]) {
+                e->cur_index_k = e->cur_source;
+                if (have_latent) {
+                    const uint64_t row = (uint64_t)c->n_index * IHD * 2;
+                    matvec(e, b, 0, e->latent, 0, layer, "attn.indexer.wk.weight", e->t1, 0, HD, IHD);
+                    rms_norm(e, b, e->t1, 0, layer, "attn.indexer.k_norm.weight", c->index_k, row, IHD);
+                    rope(e, b, c->index_k, row, 1, IHD, e->gposb, gpo, inv, 1, zero);
+                    fp4q(e, b, c->index_k, row, IHD, 32, 0);
+                    c->n_index++;
+                }
+            }
+            if (T > TOPK) {
+                fail(e, "layer %d: %u compressed positions; only the T <= %u path exists", layer, T, TOPK);
+                return;
+            }
+            linear8(e, b, e->qr, 0, e->qrq, layer, "attn.indexer.wq_b", e->qi, 0, (int32_t)QL);
+            rope(e, b, e->qi, 0, IH, IHD, e->posb, 0, inv, per_i, zero);
+            fp4q(e, b, e->qi, 0, IH * IHD, 32, 0);
+            matvec(e, b, 0, e->attn_in, 0, layer, "attn.indexer.weights_proj.weight", e->wts, 0, D, IH);
+            float wscale = (float)(pow(IHD, -0.5) * pow(IH, -0.5));
+            dsn_arg ws[] = {BUF(e->wts), BUF(e->wts), VAL(wscale), VAL(IH)};
+            run(e, b, P_SCALE, ws, 4, 1, 1, 1, 32, 1);
+            dsn_arg is[] = {BUF(e->qi), BUF(e->comp[e->cur_index_k].index_k), BUF(e->wts), BUF(e->score), VAL(IH), VAL(IHD), VAL(T), VAL(visible)};
+            run(e, b, P_ISCORE, is, 8, (T + 63) / 64, 1, 1, 64, 1);
+            uint32_t mode = layer == A->candidate_source_layer ? 1 : layer > A->candidate_source_layer ? 2 : 0;
+            uint32_t cblk = (uint32_t)A->candidate_block_size;
+            dsn_arg sel[] = {BUF(e->score), BUF(e->topk), BUF(e->cand), VAL(T), VAL(visible), VAL(TOPK), VAL(mode), VAL(cblk)};
+            run(e, b, P_ISEL, sel, 8, 1, 1, 1, 32, 1);
+        }
+        if (have_latent) {
+            rope(e, b, e->latent, 0, 1, HD, e->gposb, gpo, inv, 1, zero);
+            fp4q(e, b, e->latent, 0, HD, 16, one);
+            if (c->n >= COMP_CAP) {
+                fail(e, "layer %d: more than %d compressed rows", layer, COMP_CAP);
+                return;
+            }
+            copy(e, b, e->latent, 0, c->kv, (uint64_t)c->n * HD * 2, HD);
+            c->n++;
+        }
+        nc = TOPK;
+        compbuf = e->comp[e->cur_source].kv;
+    }
+
+    // the core, inverse rope, act_quant, wo_a by group, wo_b
+    float scale = 1.0f / sqrtf((float)HD);
+    uint32_t win = WIN;
+    dsn_arg a[] = {BUF(e->q), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ratio ? (dsn_arg)BUF(e->topk) : (dsn_arg)AT(e->wkeys, wko),
+                   AT(wbuf(e, layer), woff(e, layer, "attn.attn_sink")), BUF(e->o), VAL(HD), VAL(win), VAL(nc), VAL(scale)};
+    run(e, b, P_ATTN, a, 11, H, 1, 1, 1024, 1);
+    rope(e, b, e->o, 0, H, HD, e->posb, 0, inv, per_q, one);
+    act_quant(e, b, e->o, 0, e->o, 0, H * HD);
+    const st_tensor *wt = st_find(&e->bd.dense[layer], "attn.wo_a.weight");
+    const int32_t N = (int32_t)(wt->shape[0] / OG), K = (int32_t)(H * HD / OG);
+    const uint64_t wao = woff(e, layer, "attn.wo_a.weight"), sao = woff(e, layer, "attn.wo_a.scales");
+    for (uint32_t gi = 0; gi < OG; gi++) {
+        dsn_arg q8[] = {AT(wbuf(e, layer), wao + (uint64_t)gi * N * K), AT(wbuf(e, layer), sao + (uint64_t)gi * N * (K / 32)),
+                        AT(e->o, (uint64_t)gi * K * 2), AT(e->oa, (uint64_t)gi * N * 2), VAL(K), VAL(N)};
+        run(e, b, P_QMV8F, q8, 6, 1, (uint32_t)(N + 7) / 8, 1, 32, 2);
+    }
+    linear8(e, b, e->oa, 0, e->oaq, layer, "attn.wo_b", e->attn_out, 0, (int32_t)(OG * N));
+
+    // the new row joins the window, in the slot of the position that just left it
+    const int slot = P % (int)WIN;
+    copy(e, b, ring, newrow, ring, (uint64_t)slot * HD * 2, HD);
+    e->ring_pos[layer][slot] = P;
+}
+
+// ---- the routed experts of one layer, once its ids are known
+
+static int routed(dsn_engine *e, dsn_batch *b, int layer) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, I = (uint32_t)A->moe_inter_dim, k = (uint32_t)A->n_activated_experts;
+    const uint32_t *ids = C(e->ids);
+    uint32_t p1[MAX_K][2], p2[MAX_K][2];
+    for (uint32_t i = 0; i < k; i++) {
+        int s = expert_slot(e, layer, (int)ids[i]);
+        if (s < 0) return -1;
+        p1[i][0] = 0, p1[i][1] = (uint32_t)s;
+        p2[i][0] = i, p2[i][1] = (uint32_t)s;
+    }
+    uint32_t *pb1 = (uint32_t *)C(e->pairs1) + (size_t)layer * MAX_K * 2, *pb2 = (uint32_t *)C(e->pairs2) + (size_t)layer * MAX_K * 2;
+    memcpy(pb1, p1, k * 8);
+    memcpy(pb2, p2, k * 8);
+    const uint64_t po = (uint64_t)layer * MAX_K * 8;
+    const dsn_expert_file *ef = &e->bd.experts[layer];
+    float limit = (float)A->swiglu_limit;
+    for (int pj = 0; pj < 3; pj++) {
+        const dsn_proj *pr = &ef->proj[pj];
+        struct {
+            uint64_t slot_stride, q_off, s_off;
+            int32_t K, N;
+        } ga = {e->slot_stride, pr->q_off, pr->s_off, pr->in, pr->out};
+        int fast = pr->out % 8 == 0 && pr->in % 512 == 0;
+        if (pj == 2) {
+            dsn_arg s[] = {BUF(e->ge), BUF(e->ue), BUF(e->rw), BUF(e->he), VAL(I), VAL(limit), VAL(k)};
+            uint32_t use = 1;
+            s[6] = (dsn_arg)VAL(use);
+            run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, k, 1, 256, 1);
+            act_quant(e, b, e->he, 0, e->he, 0, k * I);
+        }
+        int xin = pj < 2 ? e->xq : e->he, yout = pj == 0 ? e->ge : pj == 1 ? e->ue : e->oe;
+        dsn_arg a[] = {BUF(e->slab), BUF(xin), BUF(yout), AT(pj < 2 ? e->pairs1 : e->pairs2, po), VAL(ga)};
+        run(e, b, fast ? P_G4F : P_G4, a, 5, 1, (uint32_t)(pr->out + 7) / 8, k, 32, 2);
+    }
+    dsn_arg s[] = {BUF(e->shared), BUF(e->oe), BUF(e->moe_out), VAL(D), VAL(k)};
+    run(e, b, P_MOESUM, s, 5, (D + 255) / 256, 1, 1, 256, 1);
+    return 0;
+}
+
+// ---- one step
+
+int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, I = (uint32_t)A->moe_inter_dim, n_exp = (uint32_t)A->n_routed_experts;
+    const uint32_t k = (uint32_t)A->n_activated_experts, V = (uint32_t)A->vocab_size;
+    double t0 = now_s();
+    e->bad = 0;
+    if (token < 0 || token >= A->vocab_size) {
+        snprintf(err, errlen, "token %d out of range", token);
+        return -1;
+    }
+
+    // Engram history and rows: the hashes depend only on tokens, so their reads go first
+    if (e->n_cids == e->cap_cids) {
+        e->cap_cids = e->cap_cids ? e->cap_cids * 2 : 4096;
+        e->cids = realloc(e->cids, e->cap_cids * sizeof *e->cids);
+    }
+    e->cids[e->n_cids++] = ((const int64_t *)e->tmap.data)[token];
+    if (A->n_engram) read_engram_rows(e);
+    *(int32_t *)C(e->posb) = e->pos;
+
+    dsn_batch *b = dsn_batch_begin(e->g);
+    // the embedding row into all four streams
+    memcpy(C(e->head_x), e->bd.embed + (size_t)token * D, D * 2);
+    {
+        dsn_arg a[] = {BUF(e->head_x), BUF(e->x), VAL(D)};
+        run(e, b, P_REP4, a, 3, (D + 255) / 256, 4, 1, 256, 1);
+    }
+    float route_scale = (float)A->route_scale, limit = (float)A->swiglu_limit;
+    uint32_t zero = 0;
+    for (int layer = 0; layer < A->n_layers && !e->bad; layer++) {
+        const uint64_t mo = (uint64_t)layer * 24 * 4;
+        if (e->engram_of[layer] >= 0) engram(e, b, layer, e->engram_of[layer]);
+        hc_mix(e, b, e->x, layer, "attn", e->mix_a, mo);
+        hc_pre(e, b, e->x, layer ? e->mix_f : e->pre0, layer ? mo - 24 * 4 : 0, e->t1);
+        rms_norm(e, b, e->t1, 0, layer, "attn_norm.weight", e->attn_in, 0, D);
+        attention(e, b, layer);
+        hc_post(e, b, e->attn_out, e->x, e->mix_a, mo, e->s2);
+        hc_mix(e, b, e->s2, layer, "ffn", e->mix_f, mo);
+        hc_pre(e, b, e->s2, e->mix_a, mo, e->t1);
+        rms_norm(e, b, e->t1, 0, layer, "ffn_norm.weight", e->ffn_in, 0, D);
+        // routing, and the shared expert, which doesn't wait for it
+        matvec(e, b, 1, e->ffn_in, 0, layer, "ffn.gate.weight", e->logits, 0, D, n_exp);
+        {
+            int wb = wbuf(e, layer);
+            dsn_arg r[] = {BUF(e->logits), AT(wb, woff(e, layer, "ffn.gate.bias")), BUF(e->ids), BUF(e->rw), VAL(n_exp), VAL(k),
+                           VAL(route_scale)};
+            run(e, b, P_ROUTER, r, 7, 1, 1, 1, 512, 1);
+        }
+        linear8(e, b, e->ffn_in, 0, e->xq, layer, "ffn.shared_experts.w1", e->gs, 0, (int32_t)D);
+        linear8(e, b, e->ffn_in, 0, e->xq, layer, "ffn.shared_experts.w3", e->us, 0, (int32_t)D);
+        {
+            dsn_arg s[] = {BUF(e->gs), BUF(e->us), BUF(e->rw), BUF(e->hs), VAL(I), VAL(limit), VAL(zero)};
+            run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, 1, 1, 256, 1);
+        }
+        linear8(e, b, e->hs, 0, e->hq, layer, "ffn.shared_experts.w2", e->shared_bf, 0, (int32_t)I);
+        act_quant(e, b, e->ffn_in, 0, e->xq, 0, D);  // the routed experts' input
+        // the one sync per layer: which experts to read
+        int synced = end_batch(e, b);
+        b = NULL;
+        if (synced) break;
+        b = dsn_batch_begin(e->g);
+        {
+            // bf16 -> f32 for the shared output: moe_sum takes f32
+            float *sh = C(e->shared);
+            const uint16_t *sb = C(e->shared_bf);
+            for (uint32_t i = 0; i < D; i++) {
+                uint32_t u = (uint32_t)sb[i] << 16;
+                memcpy(&sh[i], &u, 4);
+            }
+        }
+        if (routed(e, b, layer)) break;
+        hc_post(e, b, e->moe_out, e->s2, e->mix_f, mo, e->x);
+        if (e->keep) copy(e, b, e->x, 0, e->keepb, (uint64_t)layer * 4 * D * 2, 4 * D);
+    }
+    if (!e->bad) {
+        const uint64_t last = (uint64_t)(A->n_layers - 1) * 24 * 4;
+        hc_pre(e, b, e->x, e->mix_f, last, e->t1);
+        rms_norm(e, b, e->t1, 0, -1, "norm.weight", e->head_x, 0, D);
+        int gb = e->gw.buf;
+        int32_t KK = (int32_t)D, NN = (int32_t)V;
+        dsn_arg a[] = {AT(gb, woff(e, -1, "head.weight")), AT(gb, woff(e, -1, "head.scales")), AT(gb, woff(e, -1, "head.biases")),
+                       BUF(e->head_x), BUF(e->head_out), VAL(KK), VAL(NN)};
+        run(e, b, P_AFF8, a, 7, 1, V / 8, 1, 32, 2);
+    }
+    if (b && end_batch(e, b) && !e->bad) fail(e, "batch");
+    if (e->bad) {
+        snprintf(err, errlen, "%s", e->err);
+        return -1;
+    }
+    if (logits) {
+        const uint16_t *lb = C(e->head_out);
+        for (uint32_t i = 0; i < V; i++) {
+            uint32_t u = (uint32_t)lb[i] << 16;
+            memcpy(&logits[i], &u, 4);
+        }
+    }
+    if (e->keep) memcpy(e->keep, C(e->keepb), (size_t)A->n_layers * 4 * D * 2);
+    e->pos++;
+    e->st.steps++;
+    e->st.step_s += now_s() - t0;
+    return 0;
+}
+
+// ---- setup
+
+static int load_engram_hash(dsn_engine *e, char *err, size_t errlen) {
+    const dsn_args *A = &e->bd.args;
+    if (!A->n_engram) return 0;
+    char path[4096];
+    snprintf(path, sizeof path, "%s/engram_hash.json", e->bd.dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        snprintf(err, errlen, "%s missing: run smoke/export_engram_hash.py once for this build", path);
+        return -1;
+    }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *t = malloc((size_t)n);
+    size_t got = fread(t, 1, (size_t)n, f);
+    fclose(f);
+    json_value h;
+    int rc = json_parse(t, got, &h, err, errlen);
+    free(t);
+    if (rc) return -1;
+    int64_t en, heads, pad;
+    const json_value *mult = json_get(&h, "multipliers"), *primes = json_get(&h, "primes"), *offs = json_get(&h, "offsets");
+    if (json_get_int(&h, "max_ngram_size", &en) || json_get_int(&h, "n_heads", &heads) || json_get_int(&h, "pad", &pad) || !mult ||
+        !primes || !offs || en > 8 || heads > 16 || (int)mult->len != A->n_engram) {
+        snprintf(err, errlen, "%s: unexpected contents", path);
+        json_free(&h);
+        return -1;
+    }
+    e->en = (int)en, e->eheads = (int)heads, e->epad = pad;
+    for (int li = 0; li < A->n_engram; li++) {
+        for (int s = 0; s < e->en; s++) e->emult[li][s] = (int64_t)mult->items[li].items[s].number;
+        for (int i = 0; i < e->en - 1; i++)
+            for (int hh = 0; hh < e->eheads; hh++) e->eprimes[li][i][hh] = (int64_t)primes->items[li].items[i].items[hh].number;
+        for (int c = 0; c < (e->en - 1) * e->eheads; c++) e->eoffs[li][c] = (int64_t)offs->items[li].items[c].number;
+    }
+    json_free(&h);
+    snprintf(path, sizeof path, "%s/engram_token_map.npy", e->bd.dir);
+    return npy_load(path, &e->tmap, err, errlen);
+}
+
+// rope_table in ops.py, in float32 as numpy computes it
+static void rope_inv(float *inv, int dim, int original_seq_len, double base, double factor, int beta_fast, int beta_slow) {
+    for (int i = 0; i < dim / 2; i++) inv[i] = 1.0f / powf((float)base, (float)(2 * i) / (float)dim);
+    if (original_seq_len <= 0) return;
+    double cd_fast = dim * log(original_seq_len / (beta_fast * 2 * M_PI)) / (2 * log(base));
+    double cd_slow = dim * log(original_seq_len / (beta_slow * 2 * M_PI)) / (2 * log(base));
+    int low = (int)fmax(floor(cd_fast), 0), high = (int)fmin(ceil(cd_slow), dim - 1);
+    float span = high - low > 0 ? (float)(high - low) : 1e-3f;
+    for (int i = 0; i < dim / 2; i++) {
+        float ramp = ((float)i - (float)low) / span;
+        ramp = ramp < 0 ? 0 : ramp > 1 ? 1 : ramp;
+        float smooth = 1 - ramp;
+        inv[i] = inv[i] / (float)factor * (1 - smooth) + inv[i] * smooth;
+    }
+}
+
+dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen) {
+    dsn_engine *e = calloc(1, sizeof *e);
+    if (dsn_build_open(&e->bd, model_dir, err, errlen)) {
+        free(e);
+        return NULL;
+    }
+    const dsn_args *A = &e->bd.args;
+    if (!(e->g = dsn_gpu_open(err, errlen))) goto fail;
+    const char *libs[] = {"quantized.metal", "ops.metal"};
+    for (int i = 0; i < 2; i++) {
+        char path[4096];
+        snprintf(path, sizeof path, "%s/%s", o->metal_dir, libs[i]);
+        if (dsn_gpu_library(e->g, path, err, errlen)) goto fail;
+    }
+    for (int p = 0; p < P_COUNT; p++)
+        if ((e->pso[p] = dsn_gpu_pipeline(e->g, pso_names[p], err, errlen)) < 0) goto fail;
+    if (load_engram_hash(e, err, errlen)) goto fail;
+
+    for (int i = 0; i < A->n_layers; i++) e->engram_of[i] = -1;
+    for (int i = 0; i < A->n_engram; i++) e->engram_of[A->engram_layer_ids[i]] = i;
+    for (int i = 0; i < A->n_kv_source; i++) e->is_source[A->kv_source_layers[i]] = 1;
+    for (int i = 0; i < A->n_index_source; i++) e->is_index[A->index_source_layers[i]] = 1;
+
+    // resident weights
+    for (int i = 0; i < A->n_layers; i++)
+        if (dsn_resident_load(e->g, &e->bd.dense[i], &e->w[i], err, errlen)) goto fail;
+    if (dsn_resident_load(e->g, &e->bd.globals, &e->gw, err, errlen)) goto fail;
+
+    const uint32_t D = (uint32_t)A->dim, HD = (uint32_t)A->head_dim, H = (uint32_t)A->n_heads, I = (uint32_t)A->moe_inter_dim;
+    const uint32_t WIN = (uint32_t)A->window_size;
+    if (WIN > WIN_MAX || (uint32_t)A->n_activated_experts > MAX_K) {
+        snprintf(err, errlen, "window %u or %d experts per token is more than this engine holds", WIN, A->n_activated_experts);
+        goto fail;
+    }
+    float inv[64];
+    e->inv_base = alloc(e, 64 * 4);
+    e->inv_comp = alloc(e, 64 * 4);
+    rope_inv(inv, A->rope_head_dim, 0, A->rope_theta, A->rope_factor, A->beta_fast, A->beta_slow);
+    memcpy(C(e->inv_base), inv, sizeof inv);
+    rope_inv(inv, A->rope_head_dim, A->original_seq_len, A->compress_rope_theta, A->rope_factor, A->beta_fast, A->beta_slow);
+    memcpy(C(e->inv_comp), inv, sizeof inv);
+
+    for (int i = 0; i < A->n_layers; i++) {
+        e->ring[i] = alloc(e, (WIN + 1) * HD * 2);
+        for (uint32_t j = 0; j < WIN; j++) e->ring_pos[i][j] = -1;
+        if (e->is_source[i]) {
+            e->comp[i].kv = alloc(e, (size_t)COMP_CAP * HD * 2);
+            e->comp[i].index_k = alloc(e, (size_t)COMP_CAP * A->index_head_dim * 2);
+            e->comp[i].rows = alloc(e, 4 * HD * 4);
+        }
+    }
+    const size_t n_ids = 128, row_bytes = A->n_engram ? e->bd.engram[0].row_bytes : 160;
+    e->x = alloc(e, 4 * D * 2), e->s2 = alloc(e, 4 * D * 2);
+    e->mix_a = alloc(e, (size_t)A->n_layers * 24 * 4), e->mix_f = alloc(e, (size_t)A->n_layers * 24 * 4);
+    e->pre0 = alloc(e, 16);
+    e->t1 = alloc(e, 32768 * 2), e->attn_in = alloc(e, D * 2), e->ffn_in = alloc(e, D * 2), e->xq = alloc(e, 32768 * 2);
+    e->qr = alloc(e, A->q_lora_rank * 2), e->qrq = alloc(e, A->q_lora_rank * 2), e->q = alloc(e, H * HD * 2), e->o = alloc(e, H * HD * 2);
+    e->oa = alloc(e, 8192 * 2), e->oaq = alloc(e, 8192 * 2), e->attn_out = alloc(e, D * 2), e->latent = alloc(e, HD * 2);
+    e->qi = alloc(e, (size_t)A->index_n_heads * A->index_head_dim * 2), e->wts = alloc(e, (size_t)A->index_n_heads * 2);
+    e->score = alloc(e, COMP_CAP * 4), e->topk = alloc(e, (size_t)A->index_topk * 4), e->cand = alloc(e, COMP_CAP);
+    e->posb = alloc(e, 16), e->gposb = alloc(e, (size_t)A->n_layers * 4), e->wkeys = alloc(e, (size_t)A->n_layers * WIN * 4);
+    e->logits = alloc(e, (size_t)A->n_routed_experts * 4), e->ids = alloc(e, MAX_K * 4), e->rw = alloc(e, MAX_K * 4);
+    e->gs = alloc(e, I * 2), e->us = alloc(e, I * 2), e->hs = alloc(e, I * 2), e->hq = alloc(e, I * 2);
+    e->shared_bf = alloc(e, D * 2), e->shared = alloc(e, D * 4);
+    e->ge = alloc(e, MAX_K * I * 2), e->ue = alloc(e, MAX_K * I * 2), e->he = alloc(e, MAX_K * I * 2), e->oe = alloc(e, MAX_K * D * 2);
+    e->moe_out = alloc(e, D * 2);
+    e->pairs1 = alloc(e, (size_t)A->n_layers * MAX_K * 8), e->pairs2 = alloc(e, (size_t)A->n_layers * MAX_K * 8);
+    e->eraw = alloc(e, DSN_MAX_ENGRAM * n_ids * row_bytes), e->erows = alloc(e, n_ids * 256 * 2), e->erq = alloc(e, n_ids * 256 * 2);
+    e->ekv = alloc(e, 5 * D * 2);
+    e->head_x = alloc(e, D * 2), e->head_out = alloc(e, (size_t)A->vocab_size * 2);
+    e->keepb = alloc(e, (size_t)A->n_layers * 4 * D * 2);
+    float pre0[4] = {1, 0, 0, 0};
+    if (!e->bad) memcpy(C(e->pre0), pre0, sizeof pre0);
+
+    // the expert cache
+    e->slot_stride = e->bd.experts[0].stride;
+    e->n_slots = (int)(o->cache_gib * 1073741824.0 / (double)e->slot_stride);
+    if (e->n_slots < 2 * A->n_activated_experts) {
+        snprintf(err, errlen, "expert cache of %.1f GiB holds too few experts", o->cache_gib);
+        goto fail;
+    }
+    e->slab = alloc(e, (size_t)e->n_slots * e->slot_stride);
+    e->slot_of = malloc((size_t)A->n_layers * A->n_routed_experts * sizeof *e->slot_of);
+    e->slot_key = malloc((size_t)e->n_slots * sizeof *e->slot_key);
+    e->slot_used = calloc((size_t)e->n_slots, sizeof *e->slot_used);
+    for (int i = 0; i < A->n_layers * A->n_routed_experts; i++) e->slot_of[i] = -1;
+    for (int i = 0; i < e->n_slots; i++) e->slot_key[i] = -1;
+    if (e->bad) {
+        snprintf(err, errlen, "%s", e->err);
+        goto fail;
+    }
+    return e;
+fail:
+    dsn_engine_close(e);
+    return NULL;
+}
+
+void dsn_engine_close(dsn_engine *e) {
+    if (!e) return;
+    for (int i = 0; i < DSN_MAX_LAYERS; i++) dsn_resident_free(&e->w[i]);
+    dsn_resident_free(&e->gw);
+    dsn_gpu_close(e->g);
+    npy_free(&e->tmap);
+    dsn_build_close(&e->bd);
+    free(e->cids);
+    free(e->slot_of);
+    free(e->slot_key);
+    free(e->slot_used);
+    free(e);
+}
+
+const dsn_args *dsn_engine_args(const dsn_engine *e) { return &e->bd.args; }
+dsn_gpu *dsn_engine_gpu(dsn_engine *e) { return e->g; }
+void dsn_engine_keep_layer_outputs(dsn_engine *e, uint16_t *keep) { e->keep = keep; }
+dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e) { return e->st; }
+void dsn_engine_stats_reset(dsn_engine *e) { memset(&e->st, 0, sizeof e->st); }
+
+// ---- state from a reference dump
+
+static int load_state_array(const char *dump, int layer, const char *point, npy_array *a, char *err, size_t errlen) {
+    char path[4096];
+    snprintf(path, sizeof path, "%s/state/L%02d.%s.npy", dump, layer, point);
+    if (access(path, R_OK)) {
+        memset(a, 0, sizeof *a);
+        return 1;  // not saved: that part of the state is empty
+    }
+    return npy_load(path, a, err, errlen) ? -1 : 0;
+}
+
+static void f32_to_bf16_rows(uint16_t *dst, const npy_array *a) {
+    for (size_t i = 0; i < a->count; i++) {
+        uint32_t u;
+        memcpy(&u, (float *)a->data + i, 4);
+        dst[i] = (uint16_t)(u >> 16);  // the dump's floats hold bf16 values exactly
+    }
+}
+
+int dsn_engine_load_dump_state(dsn_engine *e, const char *dump_dir, char *err, size_t errlen) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t HD = (uint32_t)A->head_dim, WIN = (uint32_t)A->window_size;
+    for (int i = 0; i < A->n_layers; i++) {
+        npy_array kv, pos;
+        if (load_state_array(dump_dir, i, "state.ring_kv", &kv, err, errlen) ||
+            load_state_array(dump_dir, i, "state.ring_pos", &pos, err, errlen)) {
+            if (!err[0]) snprintf(err, errlen, "%s: no ring state for layer %d", dump_dir, i);
+            return -1;
+        }
+        f32_to_bf16_rows(C(e->ring[i]), &kv);
+        for (uint32_t j = 0; j < WIN; j++) e->ring_pos[i][j] = ((int32_t *)pos.data)[j];
+        npy_free(&kv);
+        npy_free(&pos);
+        if (!e->is_source[i]) continue;
+        comp_t *c = &e->comp[i];
+        npy_array a;
+        int rc = load_state_array(dump_dir, i, "state.comp_kv", &a, err, errlen);
+        if (rc < 0) return -1;
+        c->n = rc ? 0 : (int)a.shape[0];
+        if (!rc) f32_to_bf16_rows(C(c->kv), &a), npy_free(&a);
+        rc = load_state_array(dump_dir, i, "state.index_k", &a, err, errlen);
+        if (rc < 0) return -1;
+        c->n_index = rc ? 0 : (int)a.shape[0];
+        if (!rc) f32_to_bf16_rows(C(c->index_k), &a), npy_free(&a);
+        rc = load_state_array(dump_dir, i, "state.tail_kv", &a, err, errlen);
+        if (rc < 0) return -1;
+        c->has_tail = !rc;
+        if (!rc) {
+            memcpy(C(c->rows), a.data, HD * 4);
+            npy_free(&a);
+            if (load_state_array(dump_dir, i, "state.tail_score", &a, err, errlen)) return -1;
+            memcpy((char *)C(c->rows) + 2 * HD * 4, a.data, HD * 4);
+            npy_free(&a);
+        }
+    }
+    // position and Engram history
+    char path[4096];
+    snprintf(path, sizeof path, "%s/meta.json", dump_dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        snprintf(err, errlen, "%s: cannot open", path);
+        return -1;
+    }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *t = malloc((size_t)n);
+    size_t got = fread(t, 1, (size_t)n, f);
+    fclose(f);
+    json_value m;
+    int rc = json_parse(t, got, &m, err, errlen);
+    free(t);
+    if (rc) return -1;
+    const json_value *st = json_get(&m, "state"), *hist = json_get(st, "compressed_ids");
+    int64_t pos;
+    if (!st || !hist || json_get_int(st, "pos", &pos)) {
+        snprintf(err, errlen, "%s: no state", path);
+        json_free(&m);
+        return -1;
+    }
+    e->pos = (int)pos;
+    e->n_cids = 0;
+    for (size_t i = 0; i < hist->len; i++) {
+        if (e->n_cids == e->cap_cids) {
+            e->cap_cids = e->cap_cids ? e->cap_cids * 2 : 4096;
+            e->cids = realloc(e->cids, e->cap_cids * sizeof *e->cids);
+        }
+        e->cids[e->n_cids++] = (int64_t)hist->items[i].number;
+    }
+    json_free(&m);
+    return 0;
+}
+
+// ---- snapshots
+
+struct dsn_snapshot {
+    int pos;
+    size_t n_cids;
+    int64_t *cids;
+    int32_t ring_pos[DSN_MAX_LAYERS][WIN_MAX];
+    void *ring[DSN_MAX_LAYERS];
+    comp_t comp[DSN_MAX_LAYERS];
+    void *comp_kv[DSN_MAX_LAYERS], *comp_index_k[DSN_MAX_LAYERS], *comp_rows[DSN_MAX_LAYERS];
+};
+
+dsn_snapshot *dsn_engine_snapshot(dsn_engine *e) {
+    const dsn_args *A = &e->bd.args;
+    const size_t HD = (size_t)A->head_dim, ring_bytes = ((size_t)A->window_size + 1) * HD * 2;
+    dsn_snapshot *s = calloc(1, sizeof *s);
+    s->pos = e->pos;
+    s->n_cids = e->n_cids;
+    s->cids = malloc(e->n_cids * sizeof *s->cids + 1);
+    memcpy(s->cids, e->cids, e->n_cids * sizeof *s->cids);
+    memcpy(s->ring_pos, e->ring_pos, sizeof s->ring_pos);
+    for (int i = 0; i < A->n_layers; i++) {
+        s->ring[i] = malloc(ring_bytes);
+        memcpy(s->ring[i], C(e->ring[i]), ring_bytes);
+        if (!e->is_source[i]) continue;
+        comp_t *c = &e->comp[i];
+        s->comp[i] = *c;
+        size_t kvb = (size_t)c->n * HD * 2 + 1, ikb = (size_t)c->n_index * A->index_head_dim * 2 + 1;
+        s->comp_kv[i] = malloc(kvb);
+        memcpy(s->comp_kv[i], C(c->kv), kvb - 1);
+        s->comp_index_k[i] = malloc(ikb);
+        memcpy(s->comp_index_k[i], C(c->index_k), ikb - 1);
+        s->comp_rows[i] = malloc(4 * HD * 4);
+        memcpy(s->comp_rows[i], C(c->rows), 4 * HD * 4);
+    }
+    return s;
+}
+
+void dsn_engine_restore(dsn_engine *e, const dsn_snapshot *s) {
+    const dsn_args *A = &e->bd.args;
+    const size_t HD = (size_t)A->head_dim, ring_bytes = ((size_t)A->window_size + 1) * HD * 2;
+    e->pos = s->pos;
+    e->n_cids = s->n_cids;
+    memcpy(e->cids, s->cids, s->n_cids * sizeof *e->cids);
+    memcpy(e->ring_pos, s->ring_pos, sizeof s->ring_pos);
+    for (int i = 0; i < A->n_layers; i++) {
+        memcpy(C(e->ring[i]), s->ring[i], ring_bytes);
+        if (!e->is_source[i]) continue;
+        comp_t *c = &e->comp[i];
+        int kv = c->kv, ik = c->index_k, rows = c->rows;
+        *c = s->comp[i];
+        c->kv = kv, c->index_k = ik, c->rows = rows;
+        memcpy(C(c->kv), s->comp_kv[i], (size_t)c->n * HD * 2);
+        memcpy(C(c->index_k), s->comp_index_k[i], (size_t)c->n_index * A->index_head_dim * 2);
+        memcpy(C(c->rows), s->comp_rows[i], 4 * HD * 4);
+    }
+}
+
+void dsn_snapshot_free(dsn_snapshot *s) {
+    if (!s) return;
+    free(s->cids);
+    for (int i = 0; i < DSN_MAX_LAYERS; i++) {
+        free(s->ring[i]);
+        free(s->comp_kv[i]);
+        free(s->comp_index_k[i]);
+        free(s->comp_rows[i]);
+    }
+    free(s);
+}
