@@ -330,7 +330,20 @@ Timed the same way, twice each ([log](smoke/logs/time-sampling-fast.log)):
 | 1.0 | 12.45, 12.42 | 5.02, 5.02 | 1.88 → 0.74 ms |
 | 0.95 | 109.8, 109.7 | 18.8, 18.9 | 8.9 → 1.9 ms |
 
-At `top_p` 1.0 this saves about 7.4 ms per round, or about 2.5–3% of decode. What remains is the 5 draft copies with their syncs (1.2–1.7 ms), the draft's samples, `accept`, and the log-softmax per emitted token. The server runs it, but no real session has measured the gain yet.
+At `top_p` 1.0 this saves about 7.4 ms per round. What remains is the 5 draft copies with their syncs (1.2–1.7 ms), the draft's samples, `accept`, and the log-softmax per emitted token.
+
+**In real decoding it gives about +2.5%.** [sweep-sampling.sh](smoke/sweep-sampling.sh) runs DSpark with the server's other defaults, temperature 1, an 8K prompt and 400 tokens, three times per setting ([log](smoke/logs/sweep-sampling.log), `smoke/logs/speed-fs-*.log`). `dspark_speed.py` now also reports host time inside sampling per steady token.
+
+The fast draw often gives the same text as the runtime's. Both pick by inverse CDF in token order from the same uniform number, so they differ only at rounding edges. That allows like-for-like pairs:
+
+| Workload, same text | Runtime tok/s | Fast tok/s | Sampling ms per token |
+|---|---|---|---:|
+| Prose (`a799…`) | 13.65, 13.68 | 14.12 | 2.65 → 0.84 |
+| Code (`26ca…`) | 14.31, 14.07, 14.20 | 14.63, 14.58, 14.38 | 2.29 → 0.79 |
+
+- **Prose:** +3.3% on the same text. Other prose texts ran at 14.52 (runtime) and 14.62–14.74 (fast), but they don't pair.
+- **Code:** +2.4% on the mean, the same text in all six runs.
+- **The saving matches the host time removed.** Sampling fell by 1.5–1.8 ms per token, about 2–2.5% of a 68–73 ms token.
 
 ### What's left
 
@@ -338,7 +351,6 @@ At 15 tok/s in real sessions, the target of 20–25 needs about 15–25 ms less 
 - Segmented LRU in the real store: about 1 fewer miss per token in simulation ([Cache policies](#cache-policies)).
 - Guesses during batches: about +5% in short tests, now on by default, but not yet checked in a real session.
 - The partial-accept re-feed in DSpark.
-- Cheaper host sampling: about 2.5–3% at `top_p` 1.0, on by default, but no real session has measured it yet ([Host sampling](#host-sampling)).
 - Fewer per-op costs in compute, which likely needs work below MLX's op model.
 
 ## What this doesn't show

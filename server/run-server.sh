@@ -28,7 +28,7 @@ EOF
 #   DEEPINFER_ENABLE_MTP_VARLEN: DSpark speculative decoding.
 #   DEEPINFER_ASYNC_EXPERTS, DEEPINFER_NO_INDEX_EVAL, DEEPINFER_SMALL_BATCH: the speed patches in speed_patches.py.
 #   DEEPINFER_SPEC_BATCH: expert guesses during small batches, about 5% more in short tests. Needs DEEPINFER_SMALL_BATCH.
-#   DEEPINFER_FAST_SAMPLING: cheaper host sampling, the same distribution. About 7 ms less per DSpark round.
+#   DEEPINFER_FAST_SAMPLING: cheaper host sampling, the same distribution. About 2.5% more in DSpark decoding.
 export DEEPINFER_HC_KERNEL=${DEEPINFER_HC_KERNEL-1}
 export DEEPINFER_ENABLE_MTP_VARLEN=${DEEPINFER_ENABLE_MTP_VARLEN-1}
 export DEEPINFER_ASYNC_EXPERTS=${DEEPINFER_ASYNC_EXPERTS-1}

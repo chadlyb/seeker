@@ -25,7 +25,7 @@ pkill -f dsserve.py
 - expert guesses during small batches (`DEEPINFER_SPEC_BATCH`),
 - cheaper host sampling, with the same distribution (`DEEPINFER_FAST_SAMPLING`).
 
-The first three decoded about 1.5x faster in real agent sessions, and the guesses add about 5% in short tests ([results](../PERFORMANCE.md#speed-patches)). Fast sampling saves about 7 ms per DSpark round, and about 90 ms when a client sends `top_p` below 1 ([results](../PERFORMANCE.md#host-sampling)). To turn one off, set its variable to empty, for example `DEEPINFER_ENABLE_MTP_VARLEN= ./run-server.sh ...`. The `loaded` line in the log shows which are on.
+The first three decoded about 1.5x faster in real agent sessions, and the guesses add about 5% in short tests ([results](../PERFORMANCE.md#speed-patches)). Fast sampling adds about 2.5% to DSpark decoding, and saves about 90 ms per round when a client sends `top_p` below 1 ([results](../PERFORMANCE.md#host-sampling)). To turn one off, set its variable to empty, for example `DEEPINFER_ENABLE_MTP_VARLEN= ./run-server.sh ...`. The `loaded` line in the log shows which are on.
 
 To reach it from the PC, open a tunnel:
 

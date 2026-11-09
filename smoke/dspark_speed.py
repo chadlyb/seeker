@@ -47,8 +47,25 @@ def main():
     from deepinfer_mac.model import model as M
     from encoding import encode_messages
 
+    from deepinfer_mac import dspark as D
+    from deepinfer_mac import engine as E
+
     hc_kernel.install_from_env(M)
-    speed_patches.install_from_env(M)
+    patches = speed_patches.install_from_env(M)
+
+    # host time inside sampling, which doesn't depend on which experts the output reads
+    sampling_s = [0.0]
+
+    def timed(f):
+        def g(*args, **kw):
+            t = time.perf_counter()
+            try:
+                return f(*args, **kw)
+            finally:
+                sampling_s[0] += time.perf_counter() - t
+        return g
+
+    E.sample_lp, D.accept, E.log_softmax = timed(E.sample_lp), timed(D.accept), timed(E.log_softmax)
     llm = LLM(a.model, expert_cache_gb=a.cache_gb, speculative=a.spec, draft_len=a.draft_len)
     if a.spec:
         llm.dspark.ADAPTIVE = a.adaptive
@@ -70,7 +87,7 @@ def main():
             t_first = now - t_start
         tokens.append(o.token_id)
         if len(tokens) == a.warmup:
-            t_warm, s_warm = now, dict(store.stats)
+            t_warm, s_warm, samp_warm = now, dict(store.stats), sampling_s[0]
         if o.draft_tok:
             rounds += 1
             drafted += o.draft_tok - 1
@@ -93,7 +110,9 @@ def main():
             "steady_tok_s": round(steady / (end - t_warm), 2),
             "GB_token": round((s["bytes"] - s_warm["bytes"]) / steady / 1e9, 3),
             "ssd_wait_ms": round((s["wait_s"] - s_warm["wait_s"]) / steady * 1e3, 1),
+            "sampling_ms": round((sampling_s[0] - samp_warm) / steady * 1e3, 2),
         }
+    result["patches"] = patches
     print(json.dumps(result), flush=True)
     print(json.dumps({"event": "text", "start": llm.tokenizer.decode(tokens[:60], skip_special_tokens=False)}), flush=True)
     if a.tokens_out:

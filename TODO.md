@@ -14,7 +14,6 @@ Reach 20–25 tok/s in real decode, with reads still real and no loss of quality
 - Log DSpark acceptance per request, to explain slow spots such as 10–20K prompts on the hard pair.
 - Try segmented LRU in the real store: about 1 fewer decode miss per token, and about a fifth fewer prefill misses in simulation ([results](PERFORMANCE.md#cache-policies)).
 - Fix DSpark's partial-accept re-feed.
-- Check `DEEPINFER_FAST_SAMPLING=1` in a real agent session: compare decode tok/s with the overnight runs. It passed the parity checks, it's on by default in `run-server.sh`, and the server on the Mac runs it since 2026-11-08 ([results](PERFORMANCE.md#host-sampling)).
 - Find out why sampled speculative runs don't repeat with the same seed.
 - Find out why the indexer patch alone changes the logits, while the indexer and `async_eval` patches together don't.
 - Test a cheaper reviewer in the agent team: a fresh Qwen session, and DeepSeek with tools ([report](eval/results/custom-go/team-qwen-deepseek-r1/REPORT.md)).

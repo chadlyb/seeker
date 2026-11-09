@@ -1,0 +1,13 @@
+fs-off-prose-a 0 sha=a799080122002fed steady=13.65 ssd=35.4 sampling=2.65 per_round=3.47
+fs-on-prose-a 0 sha=a799080122002fed steady=14.12 ssd=35.1 sampling=0.84 per_round=3.47
+fs-off-code-a 0 sha=26caef33014170d4 steady=14.31 ssd=37.6 sampling=2.29 per_round=4.43
+fs-on-code-a 0 sha=26caef33014170d4 steady=14.63 ssd=37.7 sampling=0.79 per_round=4.43
+fs-off-prose-b 0 sha=708fbb2af1819b2b steady=14.52 ssd=31.3 sampling=2.67 per_round=3.47
+fs-on-prose-b 0 sha=6b8639e20cafa51e steady=14.74 ssd=32.6 sampling=0.85 per_round=3.19
+fs-off-code-b 0 sha=26caef33014170d4 steady=14.07 ssd=38.5 sampling=2.28 per_round=4.43
+fs-on-code-b 0 sha=26caef33014170d4 steady=14.58 ssd=37.9 sampling=0.79 per_round=4.43
+fs-off-prose-c 0 sha=a799080122002fed steady=13.68 ssd=35.5 sampling=2.62 per_round=3.47
+fs-on-prose-c 0 sha=6b8639e20cafa51e steady=14.62 ssd=33.0 sampling=0.88 per_round=3.19
+fs-off-code-c 0 sha=26caef33014170d4 steady=14.2 ssd=38.0 sampling=2.29 per_round=4.43
+fs-on-code-c 0 sha=26caef33014170d4 steady=14.38 ssd=38.6 sampling=0.79 per_round=4.43
+ALLDONE
