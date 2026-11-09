@@ -4,8 +4,11 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Next
 
-- **The indexer's real top-k.** Past about 512 compressed positions (512 tokens on the ratio-1 layers, 1,024 on ratio-2 layers), the indexer must pick the best 512 with `topk_positions`' total order (bf16 score, then the earlier position on ties), and candidate blocks must pick their best 2,048. The engine stops with an error there now. This blocks any run longer than about 500 tokens, and so the steady-state speed test below.
-- **Steady-state decode speed against the reference.** The cold test (Done) is dominated by reads. Real sessions run with a warm 90 GiB cache and 10–17 misses per token. Run both engines teacher-forced over 1,000+ tokens of a longer prompt (`dump_reference.py` with a larger body and `--steps ""` for timing only), and compare tok/s once the cache is warm. Needs the top-k above, and either a 90 GiB cache over two slabs (Metal caps one buffer at 80.6 GiB) or a comparison at 80 GiB.
+- **Fewer read waits.** On the long run (Done), half of each step is waiting on expert reads: 25–32 misses per token, and they don't fall as the cache fills. Options, cheapest first:
+  - A 90 GiB cache over two slabs (Metal caps one buffer at 80.6 GiB).
+  - Compare the reference runtime's miss count on the same tokens. If it misses less, its cache policy has something ours lacks.
+  - The cache policies in [PERFORMANCE.md](../PERFORMANCE.md) (segmented LRU and others), and more overlap (below).
+- **Compare against the patched reference runtime.** The long run's reference ran without speed patches. The patched runtime decodes plain text at about 11.4 tok/s with a 90 GiB cache ([PERFORMANCE.md](../PERFORMANCE.md)), on free generation rather than these tokens. Time it on the same dump, or time dsnative on free generation once it can sample.
 - **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
 - **Faster compute: 42 ms per token now.** The token moves about 12 GB (7.7 dense, 4.5 experts), a floor of about 24 ms at 500 GB/s. The latest profile ([log](logs/profile-fast-20261109.jsonl), 44.8 ms of GPU time over 1,736 dispatches) points at:
   1. **Small kernels' fixed cost.** `act_quant`, `rms_norm` and `rope_tail` take 13–16 µs each whatever their size, about 240 dispatches per token. Fusing `act_quant` into the next matvec's input load, and the norm and RoPE into the projections around them, removes most of them.
@@ -19,6 +22,24 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Done
 
+- **Steady-state speed,** 2026-11-09. Both engines decoded 1,200 teacher-forced tokens of a longer prompt, after an 8-token prefill, with an 80 GiB expert cache ([spans](logs/long1200-spans-20261109.txt), [run](logs/run-long1200-c80-20261109.jsonl), [checks](logs/topk-checks-20261109.txt)):
+
+  | Engine | ms per token | tok/s | Misses per token | Waiting on reads |
+  |---|---:|---:|---:|---:|
+  | Reference runtime, no speed patches | 121.9 | 8.21 | | |
+  | dsnative | 99.6 | 10.04 | 27.8 | 55.0 ms |
+
+  - **18% faster on the same tokens,** in every 200-token span: 91–107 ms against 118–126.
+  - **The cache doesn't warm on this text.** Misses stay at 25–32 per token from start to end, so read waits stay at 48–62 ms. The rest of the step, mostly compute, grows from 42 to 45 ms as the context grows.
+  - **Still at the noise floor:** 1,141 of 1,200 top tokens agree, against 1,138 for the reference with one-ULP noise. Both have about 21 steps whose log-sum-exp differs by more than 5. All of them follow token 223, where the logits are very large (log-sum-exp up to 190).
+  - `dsn_run`'s step events now carry the running miss count and read wait, so any span can be broken down.
+- **The indexer's real top-k,** 2026-11-09. `index_select` in [metal/ops.metal](metal/ops.metal) replaces the path that only worked while every position fit. It picks the best 512 positions in `topk_positions`' total order: higher bf16 score first, then the earlier position on ties. It also picks the best 2,048 candidate blocks. One threadgroup of 1,024 threads runs a radix select over the 16-bit order keys: a histogram of the high byte, then the low byte, finds the threshold and how many ties to take. Ties go earliest first, and picks are written in ascending order. A new dump, `~/dsnative-ref/decode700p600`, prefills 600 tokens so every compressing layer has 300–601 positions ([checks](logs/topk-checks-20261109.txt)):
+  - **Chosen positions are identical in all 38 compressing layers.**
+  - **Attention output differs in 19 of 40 layers,** against 3 on the short dump, by at most 0.026. All the cases traced were near-ties or the reference's own variation:
+    - Layer 6: one value of `qr` sits exactly on a bf16 midpoint (1.31640625), so the norm's last f32 bit decides it, and every `q` value then shifts.
+    - Layer 10: the reference's compiled attention core differs from its own uncompiled steps. Ours matches the uncompiled steps exactly.
+  - **End to end, at the noise floor:** 99 of 100 top tokens agree over steps 600–699, against 96–100 for three noise seeds. KL at step 699 is 0.25, against 0.08–0.12 for the noise seeds against the reference and up to 0.18 between two seeds. Three dumped steps are too few to say more.
+  - The engine handles up to 8,192 compressed positions per source layer (`COMP_CAP`), about 8,000 tokens on the ratio-1 layers.
 - **6. Expert store,** 2026-11-09. Missing experts are read in parallel on a GCD queue with `F_NOCACHE`, into slots of one LRU slab. Cached experts go first, in a command buffer committed at once, so the GPU computes them while the rest load. The same pre-sync batch runs the next layer's router on this layer's ffn input and picks 3 guesses, whose reads start once this layer's own misses have landed, as in the reference runtime. Measured on the dump's 152 tokens from a cold 48 GiB cache ([no guesses](logs/run-store-k0-20261109.jsonl), [3 guesses](logs/run-store-k3-20261109.jsonl), [reference](logs/reference-cold-decode-20261109.txt)):
 
   | Engine | ms per token | tok/s | Misses per token | Waiting on reads |
@@ -89,7 +110,7 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
   - Layer 3's attention output differs in 1,978 of 5,120 elements, by at most 0.0078: one bf16 step at magnitude 2, spread by the output projection. Likely a single rounding upstream. Not traced.
   - Attention and Engram are checked at step 8 only, since they need state, and the dump saves it only after the prefill. Milestone 5 covers the rest.
-  - The indexer has only the path where every visible position fits in its top 512, and candidates only where every block fits. The dump never goes past 160 tokens. **The real top-k is needed before contexts above 1,024 tokens** (512 compressed rows at ratio 2).
+  - The indexer had only the path where every visible position fits in its top 512. The real top-k came later (above).
   - Engram's hash multipliers come from NumPy's seeded generator. [smoke/export_engram_hash.py](../smoke/export_engram_hash.py) saves them, with the primes and offsets, to `engram_hash.json` in the build folder.
   - Some MLX details that mattered: its softmax multiplies by `1/sum`; Metal has no `log1p`, so MLX defines its own; `np.save` can write MLX arrays in Fortran order.
 - **3. Reference dumps,** 2026-11-09. [smoke/dump_reference.py](../smoke/dump_reference.py) runs the reference runtime without speed patches. It prefills the first 8 tokens of a fixed prompt, saves the sequence state, then decodes to 160 tokens one at a time, crossing the 128-slot window. At 9 steps it saves 18 points per layer, attention's compressed positions and the logits. That's 6,955 arrays, 165 MB, in `~/dsnative-ref/decode160` on the Mac ([meta and per-step record](logs/dump-decode160-20261109/)).

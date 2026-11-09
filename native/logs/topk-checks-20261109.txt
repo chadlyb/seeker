@@ -1,0 +1,41 @@
+Indexer top-k checks, 2026-11-09, the Mac. Raw outputs: attn-topk-decode700p600-20261109.jsonl,
+run-topk-decode700p600-20261109.jsonl, run-long1200-c80-20261109.jsonl, dump-*/ (meta, per-step records).
+
+== Dump decode700p600: prefill 600, decode steps 600-699, full dumps at 600, 650, 699
+dump_reference.py --body-tokens 1200 --prefill 600 --tokens 700 --steps 600,650,699 --cache-gb 48
+check_dump.py: 357 checks, 0 problems
+
+== dsn_layer_test --attn, step 600 (every compressing layer has 300-601 positions, so the radix select runs)
+attn.topk: 0 of 512 differ, all 38 compressing layers
+attn.out: differs in 19 of 40 layers (decode160, step 8: 3 of 40), by at most 0.026 (ref_max 1.2-18)
+
+debug_attention.py, first stage that differs:
+  L6:  qr, 1 of 1280: [288] ref 1.3125 ours 1.32031. The reference's unrounded value is 1.31640625,
+       exactly the bf16 midpoint, so the f32 noise of the norm's sum decides it. q then differs
+       in 15558 of 32768.
+  L3, L5, L7, L16: core, 3-36 of 32768 (near-ties, as on decode160's layer 3)
+  L10: "compiled _core against its steps run one by one: DIFFERENT". The reference's compiled
+       core disagrees with its own uncompiled steps; ours equals the uncompiled steps (out 0 differ).
+  L15, L18: core differs in 3-4 values; the output projection hides them in the uncompiled steps.
+  (The tool's setup doesn't model ratio-1 layers 21+; their rows are not meaningful.)
+
+== End to end, steps 600-699, against the reference (compare_runs.py and dsn_run)
+                         top agree   KL at 600 / 650 / 699
+  reference, perturb 1      96/100   0.00085 / 0.00011 / 0.0959
+  reference, perturb 2      99/100   0.00066 / 0.0002  / 0.0777
+  reference, perturb 3     100/100   0.00065 / 0.0036  / 0.118
+  dsnative                  99/100   0.00074 / 0.0004  / 0.253
+  perturb 1 vs perturb 2    97/100   0.0001  / 0.00015 / 0.0637
+  perturb 1 vs perturb 3    96/100   0.00021 / 0.0033  / 0.175
+  logsumexp |diff|, median / max: dsnative 0.48 / 4.08, perturb 1 0.50 / 4.75
+
+== Long run long1200: prefill 8, 1200 decode steps, timing only, 80 GiB cache both
+dump_reference.py --body-tokens 1400 --prefill 8 --tokens 1208 --steps "" --cache-gb 80 (no speed patches)
+                         top agree   logsumexp |diff| median / max   steps over 5
+  reference, perturb 1   1138/1200   0.375 / 73.5                     21
+  dsnative               1141/1200   0.375 / 95.9                     22
+All steps over 5 feed token 223, where the logits are very large (logsumexp 28-190) and both agree
+on the top token.
+
+Timing: see long1200-spans-20261109.txt. dsnative 99.6 ms per token (10.04 tok/s), 27.8 misses,
+55.0 ms read wait, 42.6 ms GPU wait. Reference 121.9 ms per token (8.21 tok/s, 146.2 s) over the same tokens.

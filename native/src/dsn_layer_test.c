@@ -621,8 +621,8 @@ static void test_attention(const dsn_build *bd) {
                         comp[cur_source].n_index++;
                     }
                 }
-                if (T > TOPK) {
-                    snprintf(err, sizeof err, "layer %d: %u compressed positions; only the T <= %u path exists", layer, T, TOPK);
+                if (T > CAP || (T + A->candidate_block_size - 1) / A->candidate_block_size > (uint32_t)A->candidate_topk_blocks) {
+                    snprintf(err, sizeof err, "layer %d: %u compressed positions is more than this test handles", layer, T);
                     die("indexer");
                 }
                 int qi = scratch(IH * IHD * 2), wts = scratch(IH * 2), sc = scratch(CAP * 4);
@@ -642,7 +642,7 @@ static void test_attention(const dsn_build *bd) {
                 uint32_t mode = layer == A->candidate_source_layer ? 1 : layer > A->candidate_source_layer ? 2 : 0;
                 uint32_t cblk = (uint32_t)A->candidate_block_size;
                 dsn_arg sel[] = {BUF(sc), BUF(topk), BUF(cand), VAL(T), VAL(visible), VAL(TOPK), VAL(mode), VAL(cblk)};
-                run(b, pso("index_select_all"), sel, 8, 1, 1, 1, 32, 1);
+                run(b, pso("index_select"), sel, 8, 1, 1, 1, 1024, 1);
             }
             if (have_latent) {
                 // rope and fp4 the latent in place; it is copied into the next compressed row below
@@ -710,7 +710,8 @@ static void test_attention(const dsn_build *bd) {
                 int buf;
                 uint64_t off, bytes;
             } parts[] = {
-                {"q", q, 0, (uint64_t)H * HD * 2},          {"kv", wsrc, (uint64_t)WIN * HD * 2, HD * 2},
+                {"qr", qr, 0, (uint64_t)QL * 2},            {"q", q, 0, (uint64_t)H * HD * 2},
+                {"kv", wsrc, (uint64_t)WIN * HD * 2, HD * 2},
                 {"core", dbg_core, 0, (uint64_t)H * HD * 2}, {"oq", dbg_oq, 0, (uint64_t)H * HD * 2},
                 {"oa", oa, 0, (uint64_t)OG * 1024 * 2},     {"out", out, 0, (uint64_t)D * 2},
                 {"wkeys", wkeys_buf, 0, (uint64_t)WIN * 4}, {"topk", topk, 0, (uint64_t)TOPK * 4},

@@ -392,32 +392,118 @@ inline float round_e2m1(float x) {
     }
 }
 
-// ---- which compressed positions a query attends to, when every visible one fits (T <= topk):
-// Attention._index_block's k == T path, with select_candidate_blocks when every block fits.
+// ---- which compressed positions a query attends to: Attention._index_block from the score on.
 //   mode 0: plain; 1: this layer is the candidate source (writes cand); 2: apply cand.
-// idx [topk]: ascending kept positions, then -1. One threadgroup, run by thread 0.
+// Candidates: select_candidate_blocks when every block fits in its top 2048 (the host checks):
+// a block is kept unless all its scores are -inf, and the query's own last block always is.
+// Then, when T <= topk, every position; otherwise topk_positions' best topk under its total
+// order (the bf16 score, ties to the earlier position), found by radix select on a 16-bit key.
+// Either way idx [topk] holds the chosen positions ascending, with -1 for any whose score is
+// -inf or that lies at or past visible, then -1 to the end. One threadgroup of 1024.
 
-[[kernel]] void index_select_all(device float *score [[buffer(0)]], device int *idx [[buffer(1)]],
-                                 device uchar *cand [[buffer(2)]], const constant uint &T [[buffer(3)]],
-                                 const constant uint &visible [[buffer(4)]], const constant uint &topk [[buffer(5)]],
-                                 const constant uint &mode [[buffer(6)]], const constant uint &block [[buffer(7)]],
-                                 uint lid [[thread_position_in_threadgroup]]) {
-    if (lid != 0) return;
+// topk_positions' key: monotone in the bf16 value, -0 as +0, NaN as -inf
+inline uint order_key(float s) {
+    s = s == 0.0f ? 0.0f : isnan(s) ? -INFINITY : s;
+    uint b = as_type<ushort>(bfloat16_t(s));
+    return b >= 0x8000 ? 0xFFFF - b : b | 0x8000;
+}
+
+// exclusive prefix sum of v over the threadgroup; total gets the sum
+inline uint tg_scan(uint v, threadgroup uint *scratch, uint lid, uint nt, thread uint &total) {
+    uint lane = lid % 32, sg = lid / 32, n_sg = (nt + 31) / 32;
+    uint pre = simd_prefix_exclusive_sum(v);
+    if (lane == 31) scratch[sg] = pre + v;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (sg == 0) {
+        uint t = lane < n_sg ? scratch[lane] : 0;
+        uint p = simd_prefix_exclusive_sum(t);
+        if (lane < n_sg) scratch[32 + lane] = p;
+        if (lane == n_sg - 1) scratch[64] = p + t;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    uint r = scratch[32 + sg] + pre;
+    total = scratch[64];
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    return r;
+}
+
+[[kernel]] void index_select(device float *score [[buffer(0)]], device int *idx [[buffer(1)]],
+                             device uchar *cand [[buffer(2)]], const constant uint &T [[buffer(3)]],
+                             const constant uint &visible [[buffer(4)]], const constant uint &topk [[buffer(5)]],
+                             const constant uint &mode [[buffer(6)]], const constant uint &block [[buffer(7)]],
+                             uint lid [[thread_position_in_threadgroup]], uint nt [[threads_per_threadgroup]]) {
+    threadgroup atomic_uint hist[256];
+    threadgroup uint scratch[72];
+    threadgroup uint pick[3];  // the threshold key, how many ties to take, how many keys lie above
     if (mode == 1) {
-        // every block is a candidate when all fit, but a block whose scores are all -inf is
-        // dropped, except the query's own last block
-        uint nb = (T + block - 1) / block, last = (visible - 1) / block;
-        for (uint b = 0; b < nb; b++) {
+        const uint nb = (T + block - 1) / block, last = (visible - 1) / block;
+        for (uint b = lid; b < nb; b += nt) {
             bool keep = b == last;
             for (uint t = b * block; t < min(T, (b + 1) * block) && !keep; t++) keep = score[t] > -INFINITY;
             for (uint t = b * block; t < min(T, (b + 1) * block); t++) cand[t] = keep;
         }
     } else if (mode == 2) {
-        for (uint t = 0; t < T; t++)
+        for (uint t = lid; t < T; t += nt)
             if (!cand[t]) score[t] = -INFINITY;
     }
-    for (uint t = 0; t < T; t++) idx[t] = (t < visible && score[t] > -INFINITY) ? int(t) : -1;
-    for (uint t = T; t < topk; t++) idx[t] = -1;
+    threadgroup_barrier(mem_flags::mem_device);
+    if (T <= topk) {
+        for (uint t = lid; t < topk; t += nt) idx[t] = (t < T && t < visible && score[t] > -INFINITY) ? int(t) : -1;
+        return;
+    }
+    // the topk-th largest key: its high byte, then its low byte
+    for (uint i = lid; i < 256; i += nt) atomic_store_explicit(&hist[i], 0, memory_order_relaxed);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint t = lid; t < T; t += nt) atomic_fetch_add_explicit(&hist[order_key(score[t]) >> 8], 1, memory_order_relaxed);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (lid == 0) {
+        uint above = 0, hb = 255;
+        for (;; hb--) {
+            uint c = atomic_load_explicit(&hist[hb], memory_order_relaxed);
+            if (above + c >= topk || hb == 0) break;
+            above += c;
+        }
+        pick[0] = hb, pick[2] = above;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    const uint hb = pick[0];
+    for (uint i = lid; i < 256; i += nt) atomic_store_explicit(&hist[i], 0, memory_order_relaxed);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint t = lid; t < T; t += nt) {
+        uint k = order_key(score[t]);
+        if (k >> 8 == hb) atomic_fetch_add_explicit(&hist[k & 0xFF], 1, memory_order_relaxed);
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (lid == 0) {
+        uint above = pick[2], lb = 255;
+        for (;; lb--) {
+            uint c = atomic_load_explicit(&hist[lb], memory_order_relaxed);
+            if (above + c >= topk || lb == 0) break;
+            above += c;
+        }
+        pick[0] = hb << 8 | lb, pick[1] = topk - above;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    const uint thresh = pick[0], need = pick[1];
+    // each thread a contiguous run of positions: ties are taken earliest first, then every chosen
+    // position is written in ascending order
+    const uint per = (T + nt - 1) / nt, t0 = min(T, lid * per), t1 = min(T, t0 + per);
+    uint ties = 0;
+    for (uint t = t0; t < t1; t++) ties += order_key(score[t]) == thresh;
+    uint total;
+    uint tie_rank = tg_scan(ties, scratch, lid, nt, total);
+    uint chosen = 0;
+    for (uint t = t0, r = tie_rank; t < t1; t++) {
+        uint k = order_key(score[t]);
+        if (k > thresh) chosen++;
+        else if (k == thresh) chosen += r++ < need;
+    }
+    uint out = tg_scan(chosen, scratch, lid, nt, total);
+    for (uint t = t0, r = tie_rank; t < t1; t++) {
+        uint k = order_key(score[t]);
+        bool take = k > thresh || (k == thresh && r++ < need);
+        if (take) idx[out++] = (t < visible && score[t] > -INFINITY) ? int(t) : -1;
+    }
 }
 
 // ---- the compressor's pooling for ratio 2 at decode: _compress with one new row. rows [2, dim]

@@ -140,7 +140,10 @@ int main(int argc, char **argv) {
         int top;
         double lse = logsumexp(logits, V, &top);
         agree += top == ref_top[s];
-        printf("{\"event\": \"step\", \"step\": %d, \"top\": %d, \"ref_top\": %d, \"logsumexp\": %.6f}\n", s, top, ref_top[s], lse);
+        dsn_engine_stats so_far = dsn_engine_stats_get(e);
+        printf("{\"event\": \"step\", \"step\": %d, \"top\": %d, \"ref_top\": %d, \"logsumexp\": %.6f, \"t\": %.4f, \"misses\": %llu, "
+               "\"read_wait\": %.4f}\n",
+               s, top, ref_top[s], lse, now_s() - t1, (unsigned long long)so_far.expert_misses, so_far.read_s);
         steps++;
         if (fabs(lse - ref_lse[s]) > max_lse) max_lse = fabs(lse - ref_lse[s]);
         if (!dumped) continue;

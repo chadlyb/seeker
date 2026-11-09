@@ -57,14 +57,14 @@ The kernels read MLX's layouts directly, so the build needs no repack. The DSpar
 |---|---|
 | Hyper-Connections | `hc_mix_partial` and `hc_mix_finish` (the mix, then its 20-step Sinkhorn on one simdgroup), `hc_pre`, `hc_post` |
 | Norms and fake-quant | `rms_norm_bf16`, `act_quant_bf16` (fp8, before every `mxfp8` projection), `fp4_act_quant_bf16` |
-| Attention | `rope_tail_bf16`, `compress_pool2`, `index_score`, `index_select_all`, `attn_core` |
+| Attention | `rope_tail_bf16`, `compress_pool2`, `index_score`, `index_select`, `attn_core` |
 | MoE | `matvec_*` (the gate and other unquantized weights), `router_topk`, `swiglu_bf16`, `moe_sum` |
 | Attention output | `grouped_qmv_fast_mxfp8_bf16` in `quantized.metal`: `wo_a`'s eight groups in one dispatch |
 | Engram | `engram_dequant`, `engram_gate` |
 
 Where the reference sums in an order we don't control (MLX's reductions and matmuls), results can differ from it in the last bit. In practice most outputs match exactly ([TODO.md](TODO.md#done), milestone 4).
 
-Two pieces are partial. The indexer selects positions only when every visible one fits in its top 512, and candidate blocks only when every block fits. Both need a real top-k before contexts above about 1,000 tokens.
+`index_select` picks the indexer's best 512 positions and the best 2,048 candidate blocks, in the reference's total order: higher bf16 score first, then the earlier position. It maps each score to a 16-bit key that sorts in that order. Then one threadgroup runs a radix select: a histogram of the keys' high byte, then of the low byte, gives the threshold key and how many ties to take. Each thread then scans a contiguous chunk, so ties go to the earliest positions, and a prefix sum writes the picks in ascending order. The engine holds up to 8,192 compressed rows per source layer.
 
 ## Engram hashing
 

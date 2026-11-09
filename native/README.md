@@ -2,7 +2,7 @@
 
 Our own inference engine for DeepSeek V4.1 Flash on the Mac, written in C, Objective-C and Metal. It reads the same build as the reference runtime (`~/models/dsv41-mac`) and streams routed experts from the SSD.
 
-**Status:** the engine decodes, starting from a reference dump's saved state, with every op checked against the reference runtime. It agrees with the reference's top token 91% of the time over 152 steps, which is the reference's own agreement with itself under one-ULP noise, and takes 42 ms per token with all experts cached, against the reference runtime's 49 ms. With experts read from the SSD, a cold-cache test runs at 8.9 tok/s against the reference's 7.7. It can't prefill, serve, or run past about 500 tokens yet. See [TODO.md](TODO.md).
+**Status:** the engine decodes, starting from a reference dump's saved state, with every op checked against the reference runtime. It agrees with the reference's top token 91% of the time over 152 steps, which is the reference's own agreement with itself under one-ULP noise, and takes 42 ms per token with all experts cached, against the reference runtime's 49 ms. With experts read from the SSD and an 80 GiB cache, it decodes 1,200 tokens at 10.0 tok/s, against 8.2 for the reference runtime without its speed patches. Agreement stays at the noise floor over that run. It can't prefill or serve yet. See [TODO.md](TODO.md).
 
 **Why:** the reference runtime's speed is limited by MLX's per-op overhead, not by the GPU. A native engine can encode whole layers ahead and sync once per layer or less. The aim is the project's target of 20–25 tok/s ([TODO.md](../TODO.md#target)).
 

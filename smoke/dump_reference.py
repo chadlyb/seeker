@@ -11,7 +11,8 @@ port start decoding from the same point:
   state.tail_kv, state.tail_score  its unfinished group, when there is one
   meta.json                      tokens fed, Engram ids history (compressed_ids), position
 
-For every step it records the top token and the logits' log-sum-exp. At the chosen --steps it
+For every step it records the top token, the logits' log-sum-exp and the seconds since decoding
+began, so `--steps ""` gives a timing-only run. --body-tokens sets the prompt's length. At the chosen --steps it
 also records, per layer:
 
   block.x_in, block.pre_mix_in   the layer's input streams [1, 4, dim] and the previous ffn_pre
@@ -59,6 +60,7 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--tokens", type=int, default=160)
     ap.add_argument("--prefill", type=int, default=8)
+    ap.add_argument("--body-tokens", type=int, default=400, help="corpus tokens in the prompt, before the question")
     ap.add_argument("--steps", default=DEFAULT_STEPS, help="steps that get full per-layer dumps")
     ap.add_argument("--cache-gb", type=float, default=32.0)
     ap.add_argument("--perturb", type=int, default=0, help="seed for one-ULP noise on the hc mixes; 0 for none")
@@ -170,7 +172,7 @@ def main():
     m = llm.model
     corpus = a.corpus.read_text().replace("｜", "|")
     ids = llm.tokenizer.encode(corpus, add_special_tokens=False).ids
-    body = llm.tokenizer.decode(ids[:400], skip_special_tokens=False)
+    body = llm.tokenizer.decode(ids[: a.body_tokens], skip_special_tokens=False)
     text = encode_messages([{"role": "user", "content": body + "\n\nSummarize the text above."}], thinking_mode="chat")
     tokens = llm.tokenizer.encode(text, add_special_tokens=False).ids[: a.tokens]
 
@@ -200,7 +202,7 @@ def main():
         mx.eval(lg, lse, top)
         if ctx["dump"]:
             save(-1, "logits", lg)
-        per_step.append({"step": i, "token": int(t), "top": int(top), "logsumexp": float(lse),
+        per_step.append({"step": i, "token": int(t), "top": int(top), "logsumexp": float(lse), "t": round(time.perf_counter() - t0, 4),
                          "top_logprob": float(lg[top] - lse)})
     index.close()
     elapsed = time.perf_counter() - t0

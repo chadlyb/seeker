@@ -108,6 +108,7 @@ def main():
 
     H, HD = args.n_heads, args.head_dim
     for name, ref, shape in (
+        ("qr", qr, (-1,)),
         ("q", q, (H * HD,)),
         ("kv", kv, (HD,)),
         ("core", o_core, (H * HD,)),

@@ -28,7 +28,7 @@ static const char *const pso_names[P_COUNT] = {
     "qmv_fast_mxfp8_bf16", "qmv_mxfp8_bf16", "gather_qmv_fast_mxfp4_bf16", "gather_qmv_mxfp4_bf16", "qmv_affine8_bf16",
     "act_quant_bf16", "rms_norm_bf16", "hc_mix_partial", "hc_pre", "hc_post", "matvec_bf16_bf16_f32", "matvec_bf16_bf16_bf16",
     "router_topk", "swiglu_bf16", "moe_sum", "rope_tail_bf16", "fp4_act_quant_bf16", "scale_bf16", "index_score",
-    "index_select_all", "compress_pool2", "attn_core", "engram_dequant", "engram_gate", "copy_bf16", "repeat4_bf16", "grouped_qmv_fast_mxfp8_bf16", "hc_mix_finish",
+    "index_select", "compress_pool2", "attn_core", "engram_dequant", "engram_gate", "copy_bf16", "repeat4_bf16", "grouped_qmv_fast_mxfp8_bf16", "hc_mix_finish",
 };
 
 typedef struct {
@@ -430,8 +430,8 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer) {
                     c->n_index++;
                 }
             }
-            if (T > TOPK) {
-                fail(e, "layer %d: %u compressed positions; only the T <= %u path exists", layer, T, TOPK);
+            if (T > COMP_CAP || (T + A->candidate_block_size - 1) / A->candidate_block_size > (uint32_t)A->candidate_topk_blocks) {
+                fail(e, "layer %d: %u compressed positions is more than this engine handles", layer, T);
                 return;
             }
             qmv8(e, b, e->qrq, layer, "attn.indexer.wq_b", e->qi, 0, (int32_t)QL);
@@ -446,7 +446,7 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer) {
             uint32_t mode = layer == A->candidate_source_layer ? 1 : layer > A->candidate_source_layer ? 2 : 0;
             uint32_t cblk = (uint32_t)A->candidate_block_size;
             dsn_arg sel[] = {BUF(e->score), BUF(e->topk), BUF(e->cand), VAL(T), VAL(visible), VAL(TOPK), VAL(mode), VAL(cblk)};
-            run(e, b, P_ISEL, sel, 8, 1, 1, 1, 32, 1);
+            run(e, b, P_ISEL, sel, 8, 1, 1, 1, 1024, 1);
         }
         if (have_latent) {
             LABEL("attn.compress");

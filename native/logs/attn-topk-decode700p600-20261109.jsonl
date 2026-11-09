@@ -1,0 +1,78 @@
+{"step": 600, "layer": 0, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 4.88}
+{"step": 600, "layer": 1, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 4.69}
+{"step": 600, "layer": 2, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 2, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.52}
+{"step": 600, "layer": 3, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 3, "stage": "attn.out", "n": 5120, "differ": 496, "max_ulp": 28544, "max_abs": 0.00391, "ref_max": 2.16}
+{"step": 600, "layer": 4, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 4, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 1.38}
+{"step": 600, "layer": 5, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 5, "stage": "attn.out", "n": 5120, "differ": 193, "max_ulp": 42, "max_abs": 0.00391, "ref_max": 1.34}
+{"step": 600, "layer": 6, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 6, "stage": "attn.out", "n": 5120, "differ": 4715, "max_ulp": 30737, "max_abs": 0.0264, "ref_max": 1.99}
+{"step": 600, "layer": 7, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 7, "stage": "attn.out", "n": 5120, "differ": 1767, "max_ulp": 29495, "max_abs": 0.00391, "ref_max": 1.2}
+{"step": 600, "layer": 8, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 8, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 9.06}
+{"step": 600, "layer": 9, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 9, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 5.31}
+{"step": 600, "layer": 10, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 10, "stage": "attn.out", "n": 5120, "differ": 1899, "max_ulp": 29629, "max_abs": 0.00781, "ref_max": 4.22}
+{"step": 600, "layer": 11, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 11, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 1.38}
+{"step": 600, "layer": 12, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 12, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.36}
+{"step": 600, "layer": 13, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 13, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 1.73}
+{"step": 600, "layer": 14, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 14, "stage": "attn.out", "n": 5120, "differ": 1440, "max_ulp": 29583, "max_abs": 0.00781, "ref_max": 2.48}
+{"step": 600, "layer": 15, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 15, "stage": "attn.out", "n": 5120, "differ": 918, "max_ulp": 211, "max_abs": 0.00781, "ref_max": 1.32}
+{"step": 600, "layer": 16, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 16, "stage": "attn.out", "n": 5120, "differ": 3601, "max_ulp": 30208, "max_abs": 0.0117, "ref_max": 1.65}
+{"step": 600, "layer": 17, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 17, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 1.51}
+{"step": 600, "layer": 18, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 18, "stage": "attn.out", "n": 5120, "differ": 1534, "max_ulp": 29344, "max_abs": 0.00781, "ref_max": 1.59}
+{"step": 600, "layer": 19, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 19, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 1.93}
+{"step": 600, "layer": 20, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 20, "stage": "attn.out", "n": 5120, "differ": 1187, "max_ulp": 306, "max_abs": 0.00781, "ref_max": 1.79}
+{"step": 600, "layer": 21, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 21, "stage": "attn.out", "n": 5120, "differ": 2121, "max_ulp": 29852, "max_abs": 0.00781, "ref_max": 2.28}
+{"step": 600, "layer": 22, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 22, "stage": "attn.out", "n": 5120, "differ": 818, "max_ulp": 28860, "max_abs": 0.00781, "ref_max": 1.94}
+{"step": 600, "layer": 23, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 23, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.05}
+{"step": 600, "layer": 24, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 24, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.3}
+{"step": 600, "layer": 25, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 25, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.81}
+{"step": 600, "layer": 26, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 26, "stage": "attn.out", "n": 5120, "differ": 3730, "max_ulp": 30578, "max_abs": 0.0195, "ref_max": 2.77}
+{"step": 600, "layer": 27, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 27, "stage": "attn.out", "n": 5120, "differ": 2553, "max_ulp": 29779, "max_abs": 0.0156, "ref_max": 2.41}
+{"step": 600, "layer": 28, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 28, "stage": "attn.out", "n": 5120, "differ": 2406, "max_ulp": 29448, "max_abs": 0.0156, "ref_max": 4.38}
+{"step": 600, "layer": 29, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 29, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.86}
+{"step": 600, "layer": 30, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 30, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 2.56}
+{"step": 600, "layer": 31, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 31, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 4.34}
+{"step": 600, "layer": 32, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 32, "stage": "attn.out", "n": 5120, "differ": 1973, "max_ulp": 30022, "max_abs": 0.0156, "ref_max": 3.75}
+{"step": 600, "layer": 33, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 33, "stage": "attn.out", "n": 5120, "differ": 1276, "max_ulp": 29179, "max_abs": 0.00781, "ref_max": 3.11}
+{"step": 600, "layer": 34, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 34, "stage": "attn.out", "n": 5120, "differ": 1417, "max_ulp": 668, "max_abs": 0.0156, "ref_max": 3.84}
+{"step": 600, "layer": 35, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 35, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 6.44}
+{"step": 600, "layer": 36, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 36, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 18.2}
+{"step": 600, "layer": 37, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 37, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 15.6}
+{"step": 600, "layer": 38, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 38, "stage": "attn.out", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 5.19}
+{"step": 600, "layer": 39, "stage": "attn.topk", "n": 512, "differ": 0}
+{"step": 600, "layer": 39, "stage": "attn.out", "n": 5120, "differ": 54, "max_ulp": 14, "max_abs": 0.125, "ref_max": 384}
