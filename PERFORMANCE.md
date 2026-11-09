@@ -288,12 +288,57 @@ Only 0.6 of 5.5 possible catches land in time today. Two layers ahead lands five
 
 One layer ahead gave about 4% on the same output, and cut SSD wait by 5–9 ms. A repeat with three runs each confirmed it: on code, 13.58–13.65 tok/s rose to 14.29–14.33 with identical output, about +5% ([sweep-speed7.log](smoke/logs/sweep-speed7.log), [report](eval/results/custom-go/OVERNIGHT-2026-11-02.md#spec_batch-repeat)).
 
+### Host sampling
+
+At temperature above 0, each DSpark round samples on the host in numpy, over the full 129,280-token vocabulary:
+- The draft copies its 5 Markov rows to the host one at a time and samples each (`dspark.py:124-130`), even when the threshold keeps fewer.
+- `accept()` builds the target and draft distributions in float64 for each draft (`dspark.py:237-253`).
+- Each emitted token gets one more full log-softmax.
+
+[time_sampling.py](smoke/time_sampling.py) replays that work through the runtime's own functions, with no model loaded, for a round of 4 accepted drafts. It ran twice on the Mac while the server sat idle ([log](smoke/logs/time-sampling.log)):
+
+| `top_p` | ms per round | ms per emitted token | Largest parts |
+|---:|---:|---:|---|
+| 1.0 | 12.5, 12.6 | 2.5 | draft sampling 6.4, accept 3.1, draft copies 2.1 |
+| 0.95 | 107.1, 106.4 | 21.3 | accept 64, draft sampling 40, both in full-vocabulary `argsort` |
+
+A plain-decode sample costs 1.9 ms at `top_p` 1.0 and 8.7 ms at 0.95.
+
+- **Today it costs about 4–5%.** The relay sets `top_p` 1.0 for this model ([models.json](tools/m5relay/models.json)), and the m5ctl page doesn't send it, so dsserve's default of 1.0 applies. A real round takes about 250–290 ms.
+- **`top_p` below 1 is a trap.** A client that sends 0.95 adds about 21 ms per token, about a third of a token's time at 15 tok/s.
+- **Limits:** random logits, and every draft accepted. A partial accept runs fewer `accept` steps. The GPU wasn't timed, since the server was live.
+
+**`DEEPINFER_FAST_SAMPLING=1`** replaces `engine.sample_lp` and `dspark.accept` ([speed_patches.py](smoke/speed_patches.py)). It keeps the runtime's order of filters, and changes how the numbers are computed:
+- **Float32 weights with float64 sums.** A float64 `exp` over the vocabulary takes 490 us, and a float32 one 127 us.
+- **A smaller top-p sort.** Tokens whose weight is at most `(1 - top_p) / (2V)` of the total hold at most half of `1 - top_p` together, so the nucleus lies among the rest. Only those get sorted.
+- **A two-level draw.** It sums 256-token blocks, picks a block, then runs a cumulative sum over that block alone. `rng.choice` validates and sums the whole vocabulary on every call.
+- **Acceptance reads two probabilities.** It needs only `p[d]` and `q[d]` unless it rejects.
+
+Greedy decoding and `top_k` keep the runtime's code, so greedy output is unchanged.
+
+[sampling_parity.py](smoke/sampling_parity.py) passes ([log](smoke/logs/sampling-parity.log)):
+- **Distributions:** the same support in all 48 cases, with probabilities within 2.6e-7 and logprobs within 1.1e-6 of the runtime's.
+- **Draws:** 100,000 per case, at the right frequencies (max |z| 3.0), and none on a filtered token.
+- **Acceptance:** the first token out of speculative sampling follows the target distribution. The fast and runtime versions give the same z-scores from the same seed, so they made the same decisions.
+
+One behavior differs. The runtime's `accept` builds its distributions without the blacklist (BOS, pad, the image specials), so its bonus and residual draws could, rarely, emit those tokens. The fast version applies the blacklist everywhere, as plain sampling does.
+
+Timed the same way, twice each ([log](smoke/logs/time-sampling-fast.log)):
+
+| `top_p` | Runtime, ms per round | Fast, ms per round | Plain-decode sample, runtime → fast |
+|---:|---:|---:|---:|
+| 1.0 | 12.45, 12.42 | 5.02, 5.02 | 1.88 → 0.74 ms |
+| 0.95 | 109.8, 109.7 | 18.8, 18.9 | 8.9 → 1.9 ms |
+
+At `top_p` 1.0 this saves about 7.4 ms per round, or about 2.5–3% of decode. What remains is the 5 draft copies with their syncs (1.2–1.7 ms), the draft's samples, `accept`, and the log-softmax per emitted token. The server runs it, but no real session has measured the gain yet.
+
 ### What's left
 
 At 15 tok/s in real sessions, the target of 20–25 needs about 15–25 ms less per token. Reads still cost 32–41 ms per token in speculative runs, and compute about 49 ms per single token. The remaining ideas:
 - Segmented LRU in the real store: about 1 fewer miss per token in simulation ([Cache policies](#cache-policies)).
 - Guesses during batches: about +5% in short tests, now on by default, but not yet checked in a real session.
 - The partial-accept re-feed in DSpark.
+- Cheaper host sampling: about 2.5–3% at `top_p` 1.0, on by default, but no real session has measured it yet ([Host sampling](#host-sampling)).
 - Fewer per-op costs in compute, which likely needs work below MLX's op model.
 
 ## What this doesn't show

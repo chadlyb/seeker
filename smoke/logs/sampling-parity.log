@@ -1,0 +1,67 @@
+1. distributions
+   vocab 129280 peak 12.0 T 1.0 top_p 1.00 mask False: support differs 0, max |dp| 6.04e-08, max |dlogprob| 9.76e-10, nucleus 129275
+   vocab 129280 peak 12.0 T 1.0 top_p 1.00 mask True : support differs 0, max |dp| 2.87e-09, max |dlogprob| 2.85e-10, nucleus 90581
+   vocab 129280 peak 12.0 T 1.0 top_p 0.95 mask False: support differs 0, max |dp| 9.81e-09, max |dlogprob| 1.54e-10, nucleus 38078
+   vocab 129280 peak 12.0 T 1.0 top_p 0.95 mask True : support differs 0, max |dp| 1.11e-09, max |dlogprob| 3.63e-10, nucleus 30918
+   vocab 129280 peak 12.0 T 1.0 top_p 0.50 mask False: support differs 0, max |dp| 1.69e-08, max |dlogprob| 1.54e-09, nucleus 74
+   vocab 129280 peak 12.0 T 1.0 top_p 0.50 mask True : support differs 0, max |dp| 2.32e-08, max |dlogprob| 1.77e-08, nucleus 2
+   vocab 129280 peak 12.0 T 0.7 top_p 1.00 mask False: support differs 0, max |dp| 7.35e-08, max |dlogprob| 7.96e-07, nucleus 129275
+   vocab 129280 peak 12.0 T 0.7 top_p 1.00 mask True : support differs 0, max |dp| 1.15e-07, max |dlogprob| 7.04e-07, nucleus 90430
+   vocab 129280 peak 12.0 T 0.7 top_p 0.95 mask False: support differs 0, max |dp| 1.09e-07, max |dlogprob| 5.14e-07, nucleus 2992
+   vocab 129280 peak 12.0 T 0.7 top_p 0.95 mask True : support differs 0, max |dp| 7.16e-08, max |dlogprob| 5.31e-07, nucleus 6617
+   vocab 129280 peak 12.0 T 0.7 top_p 0.50 mask False: support differs 0, max |dp| 0.00e+00, max |dlogprob| 0.00e+00, nucleus 1
+   vocab 129280 peak 12.0 T 0.7 top_p 0.50 mask True : support differs 0, max |dp| 0.00e+00, max |dlogprob| 0.00e+00, nucleus 1
+   vocab 129280 peak  4.0 T 1.0 top_p 1.00 mask False: support differs 0, max |dp| 5.49e-11, max |dlogprob| 3.41e-10, nucleus 129275
+   vocab 129280 peak  4.0 T 1.0 top_p 1.00 mask True : support differs 0, max |dp| 5.44e-11, max |dlogprob| 6.23e-10, nucleus 90734
+   vocab 129280 peak  4.0 T 1.0 top_p 0.95 mask False: support differs 0, max |dp| 3.99e-11, max |dlogprob| 4.04e-10, nucleus 95677
+   vocab 129280 peak  4.0 T 1.0 top_p 0.95 mask True : support differs 0, max |dp| 2.82e-11, max |dlogprob| 7.15e-11, nucleus 66937
+   vocab 129280 peak  4.0 T 1.0 top_p 0.50 mask False: support differs 0, max |dp| 7.43e-11, max |dlogprob| 5.76e-10, nucleus 20487
+   vocab 129280 peak  4.0 T 1.0 top_p 0.50 mask True : support differs 0, max |dp| 4.15e-11, max |dlogprob| 5.39e-10, nucleus 14253
+   vocab 129280 peak  4.0 T 0.7 top_p 1.00 mask False: support differs 0, max |dp| 1.36e-09, max |dlogprob| 2.37e-07, nucleus 129275
+   vocab 129280 peak  4.0 T 0.7 top_p 1.00 mask True : support differs 0, max |dp| 2.14e-10, max |dlogprob| 2.40e-07, nucleus 90343
+   vocab 129280 peak  4.0 T 0.7 top_p 0.95 mask False: support differs 0, max |dp| 3.65e-10, max |dlogprob| 2.37e-07, nucleus 75155
+   vocab 129280 peak  4.0 T 0.7 top_p 0.95 mask True : support differs 0, max |dp| 6.73e-10, max |dlogprob| 3.04e-07, nucleus 52908
+   vocab 129280 peak  4.0 T 0.7 top_p 0.50 mask False: support differs 0, max |dp| 1.36e-09, max |dlogprob| 2.89e-07, nucleus 9147
+   vocab 129280 peak  4.0 T 0.7 top_p 0.50 mask True : support differs 0, max |dp| 5.28e-10, max |dlogprob| 2.20e-07, nucleus 6878
+   vocab   1000 peak 12.0 T 1.0 top_p 1.00 mask False: support differs 0, max |dp| 1.52e-08, max |dlogprob| 1.29e-09, nucleus 1000
+   vocab   1000 peak 12.0 T 1.0 top_p 1.00 mask True : support differs 0, max |dp| 3.91e-08, max |dlogprob| 9.20e-09, nucleus 727
+   vocab   1000 peak 12.0 T 1.0 top_p 0.95 mask False: support differs 0, max |dp| 3.37e-08, max |dlogprob| 1.31e-09, nucleus 3
+   vocab   1000 peak 12.0 T 1.0 top_p 0.95 mask True : support differs 0, max |dp| 7.41e-09, max |dlogprob| 1.46e-08, nucleus 4
+   vocab   1000 peak 12.0 T 1.0 top_p 0.50 mask False: support differs 0, max |dp| 1.53e-09, max |dlogprob| 4.96e-10, nucleus 3
+   vocab   1000 peak 12.0 T 1.0 top_p 0.50 mask True : support differs 0, max |dp| 0.00e+00, max |dlogprob| 0.00e+00, nucleus 1
+   vocab   1000 peak 12.0 T 0.7 top_p 1.00 mask False: support differs 0, max |dp| 6.81e-08, max |dlogprob| 1.04e-06, nucleus 1000
+   vocab   1000 peak 12.0 T 0.7 top_p 1.00 mask True : support differs 0, max |dp| 2.60e-07, max |dlogprob| 7.89e-07, nucleus 706
+   vocab   1000 peak 12.0 T 0.7 top_p 0.95 mask False: support differs 0, max |dp| 3.52e-08, max |dlogprob| 8.85e-07, nucleus 6
+   vocab   1000 peak 12.0 T 0.7 top_p 0.95 mask True : support differs 0, max |dp| 8.76e-08, max |dlogprob| 7.24e-07, nucleus 2
+   vocab   1000 peak 12.0 T 0.7 top_p 0.50 mask False: support differs 0, max |dp| 0.00e+00, max |dlogprob| 0.00e+00, nucleus 1
+   vocab   1000 peak 12.0 T 0.7 top_p 0.50 mask True : support differs 0, max |dp| 0.00e+00, max |dlogprob| 0.00e+00, nucleus 1
+   vocab   1000 peak  4.0 T 1.0 top_p 1.00 mask False: support differs 0, max |dp| 2.68e-09, max |dlogprob| 3.73e-09, nucleus 1000
+   vocab   1000 peak  4.0 T 1.0 top_p 1.00 mask True : support differs 0, max |dp| 9.02e-10, max |dlogprob| 9.00e-09, nucleus 709
+   vocab   1000 peak  4.0 T 1.0 top_p 0.95 mask False: support differs 0, max |dp| 2.57e-09, max |dlogprob| 6.73e-09, nucleus 702
+   vocab   1000 peak  4.0 T 1.0 top_p 0.95 mask True : support differs 0, max |dp| 4.56e-09, max |dlogprob| 2.71e-09, nucleus 483
+   vocab   1000 peak  4.0 T 1.0 top_p 0.50 mask False: support differs 0, max |dp| 1.30e-08, max |dlogprob| 2.55e-09, nucleus 52
+   vocab   1000 peak  4.0 T 1.0 top_p 0.50 mask True : support differs 0, max |dp| 3.31e-09, max |dlogprob| 3.13e-09, nucleus 72
+   vocab   1000 peak  4.0 T 0.7 top_p 1.00 mask False: support differs 0, max |dp| 7.21e-09, max |dlogprob| 2.31e-07, nucleus 1000
+   vocab   1000 peak  4.0 T 0.7 top_p 1.00 mask True : support differs 0, max |dp| 2.08e-08, max |dlogprob| 1.70e-07, nucleus 715
+   vocab   1000 peak  4.0 T 0.7 top_p 0.95 mask False: support differs 0, max |dp| 9.03e-09, max |dlogprob| 1.83e-07, nucleus 507
+   vocab   1000 peak  4.0 T 0.7 top_p 0.95 mask True : support differs 0, max |dp| 1.16e-08, max |dlogprob| 1.77e-07, nucleus 328
+   vocab   1000 peak  4.0 T 0.7 top_p 0.50 mask False: support differs 0, max |dp| 1.72e-08, max |dlogprob| 2.23e-07, nucleus 7
+   vocab   1000 peak  4.0 T 0.7 top_p 0.50 mask True : support differs 0, max |dp| 1.90e-08, max |dlogprob| 2.08e-07, nucleus 22
+2. draws, 100000 each
+   vocab 129280 top_p 1.00 mask False: max |z| 2.09, draws on filtered tokens 0
+   vocab 129280 top_p 0.95 mask True : max |z| 2.40, draws on filtered tokens 0
+   vocab 129280 top_p 0.50 mask False: max |z| 2.99, draws on filtered tokens 0
+   vocab   1000 top_p 1.00 mask False: max |z| 1.65, draws on filtered tokens 0
+   vocab   1000 top_p 0.95 mask True : max |z| 0.63, draws on filtered tokens 0
+   vocab   1000 top_p 0.50 mask False: max |z| 0.00, draws on filtered tokens 0
+3. acceptance, 100000 rounds each
+   vocab  512 top_p 1.0 runtime: max |z| 2.09, outside the nucleus 0
+   vocab  512 top_p 1.0 fast   : max |z| 2.09, outside the nucleus 0
+   vocab  512 top_p 0.9 runtime: max |z| 0.82, outside the nucleus 0
+   vocab  512 top_p 0.9 fast   : max |z| 0.82, outside the nucleus 0
+   vocab  300 top_p 1.0 runtime: max |z| 2.35, outside the nucleus 0
+   vocab  300 top_p 1.0 fast   : max |z| 2.35, outside the nucleus 0
+   vocab  300 top_p 0.9 runtime: max |z| 2.83, outside the nucleus 0
+   vocab  300 top_p 0.9 fast   : max |z| 2.83, outside the nucleus 0
+worst: prob 2.6e-07, logprob 1.04e-06, z 2.99, support 0, filtered draws 0
+PASS

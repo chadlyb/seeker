@@ -1,0 +1,34 @@
+vocab 129280, block 5, drafts 4, rounds 200, temperature 1.0
+
+top_p 1.0: 12.54 ms per round, 2.51 ms per emitted token at 5 tokens per round
+  draft copy       2.14 ms
+  draft sample     6.36 ms
+  verify copy      0.06 ms
+  accept           3.09 ms
+  log_softmax      0.89 ms
+  plain decode sample_lp, one token: 1.90 ms
+
+top_p 0.95: 107.09 ms per round, 21.42 ms per emitted token at 5 tokens per round
+  draft copy       1.40 ms
+  draft sample    40.15 ms
+  verify copy      0.06 ms
+  accept          64.60 ms
+  log_softmax      0.88 ms
+  plain decode sample_lp, one token: 8.70 ms
+vocab 129280, block 5, drafts 4, rounds 200, temperature 1.0
+
+top_p 1.0: 12.64 ms per round, 2.53 ms per emitted token at 5 tokens per round
+  draft copy       2.17 ms
+  draft sample     6.42 ms
+  verify copy      0.06 ms
+  accept           3.12 ms
+  log_softmax      0.88 ms
+  plain decode sample_lp, one token: 1.92 ms
+
+top_p 0.95: 106.35 ms per round, 21.27 ms per emitted token at 5 tokens per round
+  draft copy       1.40 ms
+  draft sample    40.28 ms
+  verify copy      0.06 ms
+  accept          63.73 ms
+  log_softmax      0.88 ms
+  plain decode sample_lp, one token: 8.74 ms

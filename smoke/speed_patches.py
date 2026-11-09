@@ -11,8 +11,13 @@
       batches, from the last token. The runtime guesses only on single-token forwards.
   DEEPINFER_SPEC_HORIZON=H: guess the experts of the layer H ahead instead of the next layer, which
       gives the read more time to land. Layers before H get no guess.
+  DEEPINFER_FAST_SAMPLING=1: cheaper host sampling at temperature above 0, for plain decoding and for
+      DSpark's drafts and acceptance. The same distribution, computed in float32 with float64 sums;
+      top-p sorts only the tokens that can be in the nucleus. Greedy decoding and top-k keep the
+      runtime's own code.
 """
 
+import math
 import os
 
 
@@ -125,8 +130,112 @@ def small_batch(M, limit, guess=False):
     M.MoE._experts_into = experts_into
 
 
+_BLOCK = 256  # tokens per block in a two-level draw
+
+
+class _Dist:
+    """A sampling distribution: x holds the filtered logits after temperature (-inf where filtered),
+    w = exp(x - m) the unnormalized weights in float32, and s their sum in float64."""
+
+    __slots__ = ("x", "m", "w", "s")
+
+    def __init__(self, x, m, w, s):
+        self.x, self.m, self.w, self.s = x, m, w, s
+
+    def prob(self, t):
+        return float(self.w[t]) / self.s
+
+    def logprob(self, t):
+        return float(self.x[t]) - float(self.m) - math.log(self.s)
+
+
+def _dist(np, logits, sp, mask=None):
+    """The runtime's order: mask, blacklist, temperature, softmax, then top-p."""
+    x = np.array(logits, dtype=np.float32)
+    if mask is not None:
+        x[~mask] = -np.inf
+    if sp.blacklist:
+        x[list(sp.blacklist)] = -np.inf
+    x /= sp.temperature
+    m = x.max()
+    w = np.exp(x - m)
+    s = float(w.sum(dtype=np.float64))
+    if sp.top_p < 1.0:
+        # tokens at or below this weight hold at most half of 1 - top_p together, so the nucleus
+        # lies among the rest
+        cand = np.flatnonzero(w > (1.0 - sp.top_p) * s / (2 * w.size))
+        order = cand[np.argsort(-w[cand], kind="stable")]
+        c = np.cumsum(w[order], dtype=np.float64)
+        n = min(int(np.searchsorted(c, sp.top_p * s)), c.size - 1) + 1
+        keep = order[:n]
+        x2, w2 = np.full_like(x, -np.inf), np.zeros_like(w)
+        x2[keep], w2[keep] = x[keep], w[keep]
+        x, w, s = x2, w2, float(c[n - 1])
+    return _Dist(x, m, w, s)
+
+
+def _settle(np, w, i):
+    """i, or the nearest earlier index with weight when rounding carried a draw past the last one."""
+    if i < w.size and w[i] > 0:
+        return i
+    return int(np.flatnonzero(w[: i + 1])[-1])
+
+
+def _pick(np, w, u):
+    """An inverse-CDF draw from nonnegative weights w, with u uniform on [0, 1). Blocks are summed
+    first, so only the chosen block needs a running sum."""
+    if w.size % _BLOCK:
+        c = np.cumsum(w, dtype=np.float64)
+        return _settle(np, w, int(np.searchsorted(c, u * c[-1], side="right")))
+    bs = w.reshape(-1, _BLOCK).sum(axis=1, dtype=np.float64)
+    c = np.cumsum(bs)
+    t = u * c[-1]
+    i = _settle(np, bs, int(np.searchsorted(c, t, side="right")))
+    blk = w[i * _BLOCK : (i + 1) * _BLOCK]
+    cw = np.cumsum(blk, dtype=np.float64)
+    t = (t - (c[i - 1] if i else 0.0)) / bs[i] * cw[-1]  # into the block's own running sum
+    return i * _BLOCK + _settle(np, blk, int(np.searchsorted(cw, t, side="right")))
+
+
+def fast_sampling():
+    import numpy as np
+    from deepinfer_mac import dspark as D
+    from deepinfer_mac import engine as E
+
+    sample_lp, accept = E.sample_lp, D.accept
+
+    def fast_sample_lp(logits, sp, rng, mask=None):
+        if sp.temperature <= 0 or sp.top_k:
+            return sample_lp(logits, sp, rng, mask)
+        d = _dist(np, logits, sp, mask)
+        tok = _pick(np, d.w, rng.random())
+        top = []
+        if sp.top_logprobs:
+            ids = np.argpartition(-d.x, sp.top_logprobs)[: sp.top_logprobs]
+            ids = ids[np.argsort(-d.x[ids])]
+            top = [(int(i), d.logprob(i)) for i in ids]
+        return tok, d.logprob(tok), top
+
+    def fast_accept(vlog, dlog, drafts, sp, rng):
+        if sp.temperature <= 0 or sp.top_k:
+            return accept(vlog, dlog, drafts, sp, rng)
+        for j, d in enumerate(drafts):
+            p, q = _dist(np, vlog[j], sp), _dist(np, dlog[j], sp)
+            if rng.random() * q.prob(d) > p.prob(d):  # reject with prob 1 - p/q
+                r = np.maximum(p.w / p.s - q.w / q.s, 0)
+                return j, _pick(np, r if r.any() else p.w, rng.random())
+        return len(drafts), _pick(np, _dist(np, vlog[len(drafts)], sp).w, rng.random())
+
+    # sample() and the decode loops look these up by module attribute at call time
+    E.sample_lp = fast_sample_lp
+    D.accept = fast_accept
+
+
 def install_from_env(M):
     on = {}
+    if os.environ.get("DEEPINFER_FAST_SAMPLING"):
+        fast_sampling()
+        on["fast_sampling"] = True
     n = os.environ.get("DEEPINFER_SMALL_BATCH")
     if n:
         guess = bool(os.environ.get("DEEPINFER_SPEC_BATCH"))

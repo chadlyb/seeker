@@ -1,0 +1,68 @@
+runtime sampling: vocab 129280, block 5, drafts 4, rounds 200, temperature 1.0
+
+top_p 1.0: 12.45 ms per round, 2.49 ms per emitted token at 5 tokens per round
+  draft copy       1.69 ms
+  draft sample     6.57 ms
+  verify copy      0.06 ms
+  accept           3.21 ms
+  log_softmax      0.91 ms
+  plain decode sample_lp, one token: 1.88 ms
+
+top_p 0.95: 109.81 ms per round, 21.96 ms per emitted token at 5 tokens per round
+  draft copy       1.27 ms
+  draft sample    41.48 ms
+  verify copy      0.06 ms
+  accept          66.12 ms
+  log_softmax      0.88 ms
+  plain decode sample_lp, one token: 8.86 ms
+fast sampling: vocab 129280, block 5, drafts 4, rounds 200, temperature 1.0
+
+top_p 1.0: 5.02 ms per round, 1.00 ms per emitted token at 5 tokens per round
+  draft copy       1.24 ms
+  draft sample     1.10 ms
+  verify copy      0.06 ms
+  accept           1.74 ms
+  log_softmax      0.88 ms
+  plain decode sample_lp, one token: 0.74 ms
+
+top_p 0.95: 18.83 ms per round, 3.77 ms per emitted token at 5 tokens per round
+  draft copy       1.71 ms
+  draft sample     7.62 ms
+  verify copy      0.06 ms
+  accept           8.57 ms
+  log_softmax      0.88 ms
+  plain decode sample_lp, one token: 1.87 ms
+runtime sampling: vocab 129280, block 5, drafts 4, rounds 200, temperature 1.0
+
+top_p 1.0: 12.42 ms per round, 2.48 ms per emitted token at 5 tokens per round
+  draft copy       1.79 ms
+  draft sample     6.51 ms
+  verify copy      0.06 ms
+  accept           3.16 ms
+  log_softmax      0.90 ms
+  plain decode sample_lp, one token: 1.87 ms
+
+top_p 0.95: 109.74 ms per round, 21.95 ms per emitted token at 5 tokens per round
+  draft copy       1.27 ms
+  draft sample    41.31 ms
+  verify copy      0.06 ms
+  accept          66.20 ms
+  log_softmax      0.90 ms
+  plain decode sample_lp, one token: 8.88 ms
+fast sampling: vocab 129280, block 5, drafts 4, rounds 200, temperature 1.0
+
+top_p 1.0: 5.02 ms per round, 1.00 ms per emitted token at 5 tokens per round
+  draft copy       1.23 ms
+  draft sample     1.11 ms
+  verify copy      0.06 ms
+  accept           1.75 ms
+  log_softmax      0.88 ms
+  plain decode sample_lp, one token: 0.73 ms
+
+top_p 0.95: 18.89 ms per round, 3.78 ms per emitted token at 5 tokens per round
+  draft copy       1.77 ms
+  draft sample     7.61 ms
+  verify copy      0.06 ms
+  accept           8.57 ms
+  log_softmax      0.88 ms
+  plain decode sample_lp, one token: 1.88 ms
