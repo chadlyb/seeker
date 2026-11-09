@@ -69,7 +69,7 @@ These are self-reported, and they use different builds, so they only suggest wha
 | [patched llama.cpp](https://github.com/arnavprabhu/deepseek-v4-flash-mac) | M5 Pro, 64 GB | IQ2_XXS | About 16 tok/s |
 | [mlx-node](https://github.com/mlx-node/mlx-node/pull/322) | M5 Max, 128 GB | 466 GiB GGUF | 2–3 tok/s, with a 6–24 GiB cache |
 
-ArgoDrive at 18.7 tok/s and the M5 Pro at 16 tok/s both pass our 15.5 tok/s ceiling. Other runtimes may therefore compute faster than this one, though smaller builds also touch fewer bytes per token.
+ArgoDrive at 18.7 tok/s and the M5 Pro at 16 tok/s both pass our 15.5 tok/s ceiling. [docs/argodrive-reads.md](docs/argodrive-reads.md) breaks down ArgoDrive's changes: most are already here, or are compute in a native engine. Extra drives are its one large read lever. Other runtimes may therefore compute faster than this one, though smaller builds also touch fewer bytes per token.
 
 ## Options, by expected value
 
@@ -369,6 +369,10 @@ When DSpark's verify pass accepts only some drafts, the runtime restores a snaps
 - **Prose gains more** because it accepts fewer drafts (85–90% against 94–95%), so more rounds paid for a re-feed.
 - **SSD wait fell for prose,** from 33–36 to 30–31 ms per token. The re-feed also made expert guesses, whose reads competed with demand reads.
 - **The text differs between settings,** because the one-token case differs at the batch-versus-single level. Each setting repeated its own text closely, so the gain isn't run-to-run noise.
+
+### Other CPU work slows decoding
+
+One busy shell loop in a separate process cut DSpark decoding by 20% on prose and 15% on code, on the same text, with SSD wait unchanged ([details](docs/argodrive-reads.md#what-could-transfer), [log](smoke/logs/sweep-keepalive.log)). Keep the Mac otherwise idle during speed tests and real use.
 
 ### What's left
 

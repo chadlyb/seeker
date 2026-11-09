@@ -24,6 +24,7 @@ Reach 20–25 tok/s in real decode, with reads still real and no loss of quality
 - Decide on a ds4 Q2 trial: it needs Command Line Tools and more disk. Its quality looks about equal to ours ([QUALITY.md](QUALITY.md)).
 - Before sharing this repo with [PAPER.md](PAPER.md): remove private details such as NAS addresses and user paths from `README.md`, `PLAN.md` and the raw logs.
 - Test whether read scheduling can win back speed. Reads take about 36 ms per token on the final build.
+- Decide on a second drive: a Thunderbolt 5 NVMe enclosure holding a copy of the experts, with reads split across both drives. ArgoDrive gained 13% from one enclosure ([notes](docs/argodrive-reads.md#what-could-transfer)).
 - Test quality above 32K tokens, using ds4's 64K and 96K prompts with fresh Fireworks answers.
 - Add `--layer-bits` and the chosen scheme to `converter/README.md`.
 - Score ds4's Q2 against the same 1017 answers if we run the trial. Its published scores use older answers.

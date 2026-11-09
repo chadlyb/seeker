@@ -1,0 +1,13 @@
+ka-off-prose-a 0 sha=e1cf378483b70f4b steady=16.26 ssd=30.5 sampling=0.85 per_round=3.14
+ka-on-prose-a 0 sha=e1cf378483b70f4b steady=12.97 ssd=29.8 sampling=0.88 per_round=3.14
+ka-off-code-a 0 sha=2ff9a16a2f0cb7a3 steady=15.11 ssd=39.7 sampling=0.82 per_round=4.64
+ka-on-code-a 0 sha=2ff9a16a2f0cb7a3 steady=13.11 ssd=39.2 sampling=0.79 per_round=4.64
+ka-off-prose-b 0 sha=6e5dd097b5a12986 steady=16.29 ssd=31.4 sampling=0.83 per_round=3.27
+ka-on-prose-b 0 sha=d675c98706f0e462 steady=12.72 ssd=30.7 sampling=0.87 per_round=3.07
+ka-off-code-b 0 sha=2ff9a16a2f0cb7a3 steady=15.13 ssd=39.9 sampling=0.82 per_round=4.64
+ka-on-code-b 0 sha=2ff9a16a2f0cb7a3 steady=12.57 ssd=39.2 sampling=0.8 per_round=4.64
+ka-off-prose-c 0 sha=e1cf378483b70f4b steady=16.23 ssd=30.5 sampling=0.89 per_round=3.14
+ka-on-prose-c 0 sha=e1cf378483b70f4b steady=12.9 ssd=29.9 sampling=0.88 per_round=3.14
+ka-off-code-c 0 sha=2ff9a16a2f0cb7a3 steady=14.98 ssd=40.3 sampling=0.77 per_round=4.64
+ka-on-code-c 0 sha=2ff9a16a2f0cb7a3 steady=12.67 ssd=39.3 sampling=0.82 per_round=4.64
+ALLDONE

@@ -24,6 +24,7 @@ A recent paper and its code show this working on a 24 GB MacBook Air. The plan i
 | [RESULTS.md](RESULTS.md) | Coding results, and measured speed and memory before the speed work: about 2 minutes to first token at 32K tokens, 2-second follow-ups, 8–11 tok/s decode |
 | [PERFORMANCE.md](PERFORMANCE.md) | Where decode time goes, the speed patches and speculative decoding that brought it to about 15 tok/s, and what's left |
 | [docs/speed-brainstorm-fable.md](docs/speed-brainstorm-fable.md) | An independent analysis of the compute profile, with speed ideas we then tested |
+| [docs/argodrive-reads.md](docs/argodrive-reads.md) | What ArgoDrive changed to read experts faster, and what could transfer here |
 | [eval/](eval/README.md) | Coding runs, reviews, tasks and harness scripts |
 | [tools/](tools/) | Source of the relay (`m5relay`) and server probe (`m5probe`) |
 | [QUALITY.md](QUALITY.md) | Our build scored against official API output, and compared with ds4's Q2 and Q4 builds |
