@@ -1,0 +1,26 @@
+ok   L02 attn.indexer.wq_b              bf16 qmv_fast_mxfp8_bf16          N=  4096 K= 1280 identical 16384/16384, max |diff| 0 of 14.8, 0.029 ms, 190 GB/s
+ok   L02 attn.wkv                       bf16 qmv_fast_mxfp8_bf16          N=   512 K= 5120 identical 2048/2048, max |diff| 0 of 6.66, 0.017 ms, 156 GB/s
+ok   L02 attn.wo_a                      bf16 qmv_fast_mxfp8_bf16          N=  8192 K= 4096 identical 32768/32768, max |diff| 0 of 6.5, 0.131 ms, 264 GB/s
+ok   L02 attn.wo_b                      bf16 qmv_fast_mxfp8_bf16          N=  5120 K= 8192 identical 20480/20480, max |diff| 0 of 6.94, 0.168 ms, 257 GB/s
+ok   L02 attn.wq_a                      bf16 qmv_fast_mxfp8_bf16          N=  1280 K= 5120 identical 5120/5120, max |diff| 0 of 5.84, 0.036 ms, 185 GB/s
+ok   L02 attn.wq_b                      bf16 qmv_fast_mxfp8_bf16          N= 32768 K= 1280 identical 131072/131072, max |diff| 0 of 8.62, 0.194 ms, 223 GB/s
+ok   L02 ffn.shared_experts.w1          bf16 qmv_fast_mxfp8_bf16          N=  2304 K= 5120 identical 9216/9216, max |diff| 0 of 5.19, 0.060 ms, 204 GB/s
+ok   L02 ffn.shared_experts.w2          bf16 qmv_fast_mxfp8_bf16          N=  5120 K= 2304 identical 20480/20480, max |diff| 0 of 3.88, 0.053 ms, 230 GB/s
+ok   L02 ffn.shared_experts.w3          bf16 qmv_fast_mxfp8_bf16          N=  2304 K= 5120 identical 9216/9216, max |diff| 0 of 5.81, 0.055 ms, 222 GB/s
+ok   L02 experts.w1                     bf16 gather_qmv_fast_mxfp4_bf16   N=  2304 K= 5120 identical 13824/13824, max |diff| 0 of 6.56, 0.044 ms, 857 GB/s
+ok   L02 experts.w3                     bf16 gather_qmv_fast_mxfp4_bf16   N=  2304 K= 5120 identical 13824/13824, max |diff| 0 of 6.06, 0.044 ms, 861 GB/s
+ok   L02 experts.w2                     bf16 gather_qmv_mxfp4_bf16        N=  5120 K= 2304 identical 30720/30720, max |diff| 0 of 4.59, 0.066 ms, 566 GB/s
+ok   L02 attn.indexer.wq_b              f32  qmv_fast_mxfp8_f32           N=  4096 K= 1280 identical 16384/16384, max |diff| 0 of 18.5, 0.019 ms, 291 GB/s
+ok   L02 attn.wkv                       f32  qmv_fast_mxfp8_f32           N=   512 K= 5120 identical 2048/2048, max |diff| 0 of 5.63, 0.018 ms, 151 GB/s
+ok   L02 attn.wo_a                      f32  qmv_fast_mxfp8_f32           N=  8192 K= 4096 identical 32768/32768, max |diff| 0 of 7.12, 0.107 ms, 324 GB/s
+ok   L02 attn.wo_b                      f32  qmv_fast_mxfp8_f32           N=  5120 K= 8192 identical 20480/20480, max |diff| 0 of 7.65, 0.134 ms, 323 GB/s
+ok   L02 attn.wq_a                      f32  qmv_fast_mxfp8_f32           N=  1280 K= 5120 identical 5120/5120, max |diff| 0 of 6.01, 0.024 ms, 277 GB/s
+ok   L02 attn.wq_b                      f32  qmv_fast_mxfp8_f32           N= 32768 K= 1280 identical 131072/131072, max |diff| 0 of 8.93, 0.145 ms, 299 GB/s
+ok   L02 ffn.shared_experts.w1          f32  qmv_fast_mxfp8_f32           N=  2304 K= 5120 identical 9216/9216, max |diff| 0 of 6.73, 0.041 ms, 300 GB/s
+ok   L02 ffn.shared_experts.w2          f32  qmv_fast_mxfp8_f32           N=  5120 K= 2304 identical 20480/20480, max |diff| 0 of 4.39, 0.039 ms, 313 GB/s
+ok   L02 ffn.shared_experts.w3          f32  qmv_fast_mxfp8_f32           N=  2304 K= 5120 identical 9216/9216, max |diff| 0 of 6.67, 0.040 ms, 301 GB/s
+ok   L02 experts.w1                     f32  gather_qmv_fast_mxfp4_f32    N=  2304 K= 5120 identical 13824/13824, max |diff| 0 of 6.88, 0.044 ms, 854 GB/s
+ok   L02 experts.w3                     f32  gather_qmv_fast_mxfp4_f32    N=  2304 K= 5120 identical 13824/13824, max |diff| 0 of 6.6, 0.043 ms, 867 GB/s
+ok   L02 experts.w2                     f32  gather_qmv_mxfp4_f32         N=  5120 K= 2304 identical 30720/30720, max |diff| 0 of 4.59, 0.072 ms, 520 GB/s
+ok   globals head                       bf16 qmv_affine8_bf16             N=129280 K= 5120 identical 517120/517120, max |diff| 0 of 67, 2.014 ms, 349 GB/s
+PASS

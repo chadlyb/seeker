@@ -1,0 +1,410 @@
+// Quantized matrix-vector kernels for the build's formats: mxfp8 dense weights, mxfp4 routed
+// experts, and the 8-bit affine head. y = x · Wᵀ, one input row per grid column.
+//
+// The arithmetic is MLX v0.32.2's (commit 1f8e74e), copied so that results match the reference
+// runtime bit for bit: fp4.h, fp8.h, fp_quantized.h (fp_qmv_fast_impl, fp_qmv_impl and their
+// helpers) and quantized.h (qmv_fast_impl for 8 bits). MLX is Copyright © 2023-2026 Apple Inc.,
+// MIT license. Only the entry points are ours: plain weights for dense layers, and a gather form
+// that reads experts from cache slots.
+//
+// Every kernel runs threadgroups of (32, 2, 1): two simdgroups, four output rows each.
+
+#include <metal_simdgroup>
+#include <metal_stdlib>
+
+using namespace metal;
+
+typedef bfloat bfloat16_t;
+
+constant constexpr int SIMD_SIZE = 32;
+
+// ---- element types (fp4.h, fp8.h), decoding only
+
+struct fp4_e2m1 {
+    operator half() thread {
+        half converted = as_type<half>(ushort((bits & 7) << 9));
+        converted *= 16384.0;
+        return bits & 8 ? -converted : converted;
+    }
+    operator float() thread { return static_cast<float>(this->operator half()); }
+    uint8_t bits;
+};
+
+struct fp8_e4m3 {
+    operator half() thread {
+        uint16_t v = (bits & 127) << 7;
+        half converted = as_type<half>(v);
+        converted *= 256.0;
+        auto sign = bits & 128;
+        return (sign ? -converted : converted);
+    }
+    operator float() thread { return static_cast<float>(this->operator half()); }
+    uint8_t bits;
+};
+
+struct fp8_e8m0 {
+    operator float() thread {
+        uint32_t out = (bits == 0 ? 0x400000 : (static_cast<uint16_t>(bits) << 23));
+        return as_type<float>(out);
+    }
+    uint8_t bits;
+};
+
+// ---- fp helpers (fp_quantized.h)
+
+template <int wsize = 8, int bits = 4>
+inline constexpr short get_pack_factor() { return wsize / bits; }
+
+template <int wsize = 8>
+inline constexpr short get_bytes_per_pack() { return wsize / 8; }
+
+template <typename T, int group_size>
+static inline T dequantize_scale(uint8_t s) {
+    static_assert(group_size == 32, "mx formats use e8m0 scales on groups of 32");
+    return T(*(thread fp8_e8m0 *)(&s));
+}
+
+template <int bits, typename U = float>
+struct Dequantize {
+    U operator()(uint8_t x) thread {
+        if constexpr (bits == 8) {
+            return U(*(thread fp8_e4m3 *)(&x));
+        } else {
+            return U(*(thread fp4_e2m1 *)(&x));
+        }
+    }
+};
+
+template <typename T, typename U, int values_per_thread>
+inline void load_vector(const device T *x, thread U *x_thread) {
+#pragma unroll
+    for (int i = 0; i < values_per_thread; i++) x_thread[i] = x[i];
+}
+
+template <typename T, typename U, int values_per_thread>
+inline void load_vector_safe(const device T *x, thread U *x_thread, int N) {
+    for (int i = 0; i < N; i++) x_thread[i] = x[i];
+    for (int i = N; i < values_per_thread; i++) x_thread[i] = 0;
+}
+
+template <typename U, int values_per_thread, int bits>
+inline U qdot(const device uint8_t *w, const thread U *x_thread, U scale) {
+    U accum = 0;
+    if constexpr (bits == 4) {
+        const device uint16_t *ws = (const device uint16_t *)w;
+        for (int i = 0; i < (values_per_thread / 4); i++) {
+            accum += (x_thread[4 * i] * Dequantize<4>{}(ws[i]) + x_thread[4 * i + 1] * Dequantize<4>{}(ws[i] >> 4) +
+                      x_thread[4 * i + 2] * Dequantize<4>{}(ws[i] >> 8) + x_thread[4 * i + 3] * Dequantize<4>{}(ws[i] >> 12));
+        }
+    } else {
+        for (int i = 0; i < values_per_thread; i++) accum += x_thread[i] * Dequantize<8>{}(w[i]);
+    }
+    return scale * accum;
+}
+
+template <typename U, int values_per_thread, int bits>
+inline U qdot_safe(const device uint8_t *w, const thread U *x_thread, U scale, int N) {
+    U accum = 0;
+    if constexpr (bits == 4) {
+        const device uint16_t *ws = (const device uint16_t *)w;
+        for (int i = 0; i < (N / 4); i++) {
+            accum += (x_thread[4 * i] * Dequantize<4>{}(ws[i]) + x_thread[4 * i + 1] * Dequantize<4>{}(ws[i] >> 4) +
+                      x_thread[4 * i + 2] * Dequantize<4>{}(ws[i] >> 8) + x_thread[4 * i + 3] * Dequantize<4>{}(ws[i] >> 12));
+        }
+    } else {
+        for (int i = 0; i < N; i++) accum += x_thread[i] * Dequantize<8>{}(w[i]);
+    }
+    return scale * accum;
+}
+
+// fp_qmv_fast_impl: N % 8 == 0 and K a multiple of 512 (fp4) or 256 (fp8)
+template <typename T, int group_size, int bits, int results_per_simdgroup = 4>
+METAL_FUNC void fp_qmv_fast_impl(const device uint32_t *w, const device uint8_t *scales, const device T *x, device T *y,
+                                 const constant int &in_vec_size, const constant int &out_vec_size, uint3 tid,
+                                 uint simd_gid, uint simd_lid) {
+    constexpr int packs_per_thread = 2;
+    constexpr int num_simdgroups = 2;
+    constexpr int pack_factor = get_pack_factor<32, bits>();
+    constexpr int bytes_per_pack = get_bytes_per_pack<32>();
+    constexpr int values_per_thread = pack_factor * packs_per_thread;
+    constexpr int block_size = values_per_thread * SIMD_SIZE;
+    constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+    const device uint8_t *ws = (const device uint8_t *)w;
+
+    typedef float U;
+    thread U x_thread[values_per_thread];
+    thread U result[results_per_simdgroup] = {0};
+
+    const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+    const int in_vec_size_g = in_vec_size / group_size;
+    const int out_row = tid.y * (num_simdgroups * results_per_simdgroup) + simd_gid * results_per_simdgroup;
+
+    ws += out_row * in_vec_size_w + simd_lid * packs_per_thread * bytes_per_pack;
+    scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+    x += tid.x * in_vec_size + simd_lid * values_per_thread;
+    y += tid.x * out_vec_size + out_row;
+
+    for (int k = 0; k < in_vec_size; k += block_size) {
+        load_vector<T, U, values_per_thread>(x, x_thread);
+        for (int row = 0; row < results_per_simdgroup; row++) {
+            auto wl = (const device uint8_t *)(ws + row * in_vec_size_w);
+            const device auto *sl = scales + row * in_vec_size_g;
+            U s = dequantize_scale<U, group_size>(sl[0]);
+            result[row] += qdot<U, values_per_thread, bits>(wl, x_thread, s);
+        }
+        ws += block_size * bytes_per_pack / pack_factor;
+        scales += block_size / group_size;
+        x += block_size;
+    }
+
+    for (int row = 0; row < results_per_simdgroup; row++) {
+        result[row] = simd_sum(result[row]);
+        if (simd_lid == 0) y[row] = static_cast<T>(result[row]);
+    }
+}
+
+// fp_qmv_impl: any N and K
+template <typename T, int group_size, int bits>
+METAL_FUNC void fp_qmv_impl(const device uint32_t *w, const device uint8_t *scales, const device T *x, device T *y,
+                            const constant int &in_vec_size, const constant int &out_vec_size, uint3 tid,
+                            uint simd_gid, uint simd_lid) {
+    constexpr int num_simdgroups = 2;
+    constexpr int results_per_simdgroup = 4;
+    constexpr int packs_per_thread = 1;
+    constexpr int pack_factor = get_pack_factor<32, bits>();
+    constexpr int bytes_per_pack = get_bytes_per_pack<32>();
+    constexpr int values_per_thread = pack_factor * packs_per_thread;
+    constexpr int block_size = values_per_thread * SIMD_SIZE;
+    constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+    const device uint8_t *ws = (const device uint8_t *)w;
+
+    typedef float U;
+    thread U x_thread[values_per_thread];
+    thread U result[results_per_simdgroup] = {0};
+
+    const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+    const int in_vec_size_g = in_vec_size / group_size;
+    const int out_row = tid.y * (num_simdgroups * results_per_simdgroup) + simd_gid * results_per_simdgroup;
+    const int used_out_row = min(out_vec_size - results_per_simdgroup, out_row);
+
+    if (out_row >= out_vec_size) return;
+
+    // not even one tile of rows: guard every read
+    if (out_vec_size < (num_simdgroups * results_per_simdgroup)) {
+        ws += out_row * in_vec_size_w + simd_lid * packs_per_thread * bytes_per_pack;
+        scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+        x += tid.x * in_vec_size + simd_lid * values_per_thread;
+        y += tid.x * out_vec_size + out_row;
+
+        int k = 0;
+        for (; k < in_vec_size - block_size; k += block_size) {
+            load_vector<T, U, values_per_thread>(x, x_thread);
+            for (int row = 0; row < results_per_simdgroup && out_row + row < out_vec_size; row++) {
+                auto wl = (const device uint8_t *)(ws + row * in_vec_size_w);
+                const device auto *sl = scales + row * in_vec_size_g;
+                U s = dequantize_scale<U, group_size>(sl[0]);
+                result[row] += qdot<U, values_per_thread, bits>(wl, x_thread, s);
+            }
+            ws += block_size * bytes_per_pack / pack_factor;
+            scales += block_size / group_size;
+            x += block_size;
+        }
+        const int remaining = clamp(static_cast<int>(in_vec_size - k - simd_lid * values_per_thread), 0, values_per_thread);
+        if (remaining > 0) {
+            load_vector_safe<T, U, values_per_thread>(x, x_thread, remaining);
+            for (int row = 0; row < results_per_simdgroup && out_row + row < out_vec_size; row++) {
+                auto wl = (const device uint8_t *)(ws + row * in_vec_size_w);
+                const device auto *sl = scales + row * in_vec_size_g;
+                U s = dequantize_scale<U, group_size>(sl[0]);
+                result[row] += qdot<U, values_per_thread, bits>(wl, x_thread, s);
+            }
+        }
+        for (int row = 0; row < results_per_simdgroup && out_row + row < out_vec_size; row++) {
+            result[row] = simd_sum(result[row]);
+            if (simd_lid == 0) y[row] = static_cast<T>(result[row]);
+        }
+    }
+
+    // otherwise the last tile moves back and redoes some rows
+    else {
+        ws += used_out_row * in_vec_size_w + simd_lid * packs_per_thread * bytes_per_pack;
+        scales += used_out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+        x += tid.x * in_vec_size + simd_lid * values_per_thread;
+        y += tid.x * out_vec_size + used_out_row;
+
+        int k = 0;
+        for (; k < in_vec_size - block_size; k += block_size) {
+            load_vector<T, U, values_per_thread>(x, x_thread);
+            for (int row = 0; row < results_per_simdgroup; row++) {
+                auto wl = (const device uint8_t *)(ws + row * in_vec_size_w);
+                const device auto *sl = scales + row * in_vec_size_g;
+                U s = dequantize_scale<U, group_size>(sl[0]);
+                result[row] += qdot<U, values_per_thread, bits>(wl, x_thread, s);
+            }
+            ws += block_size * bytes_per_pack / pack_factor;
+            scales += block_size / group_size;
+            x += block_size;
+        }
+        const int remaining = clamp(static_cast<int>(in_vec_size - k - simd_lid * values_per_thread), 0, values_per_thread);
+        if (remaining > 0) {
+            load_vector_safe<T, U, values_per_thread>(x, x_thread, remaining);
+            for (int row = 0; row < results_per_simdgroup; row++) {
+                auto wl = (const device uint8_t *)(ws + row * in_vec_size_w);
+                const device auto *sl = scales + row * in_vec_size_g;
+                U s = dequantize_scale<U, group_size>(sl[0]);
+                result[row] += qdot_safe<U, values_per_thread, bits>(wl, x_thread, s, remaining);
+            }
+        }
+        for (int row = 0; row < results_per_simdgroup; row++) {
+            result[row] = simd_sum(result[row]);
+            if (simd_lid == 0) y[row] = static_cast<T>(result[row]);
+        }
+    }
+}
+
+// ---- 8-bit affine (quantized.h: load_vector, qdot and qmv_fast_impl, bits == 8)
+
+template <typename T, typename U, int values_per_thread>
+inline U load_vector_affine8(const device T *x, thread U *x_thread) {
+    U sum = 0;
+    for (int i = 0; i < values_per_thread; i++) {
+        sum += x[i];
+        x_thread[i] = x[i];
+    }
+    return sum;
+}
+
+template <typename U, int values_per_thread>
+inline U qdot_affine8(const device uint8_t *w, const thread U *x_thread, U scale, U bias, U sum) {
+    U accum = 0;
+    for (int i = 0; i < values_per_thread; i++) accum += x_thread[i] * w[i];
+    return scale * accum + sum * bias;
+}
+
+// N % 8 == 0 and K % 256 == 0
+template <typename T, int group_size>
+METAL_FUNC void affine8_qmv_fast_impl(const device uint32_t *w, const device T *scales, const device T *biases,
+                                      const device T *x, device T *y, const constant int &in_vec_size,
+                                      const constant int &out_vec_size, uint3 tid, uint simd_gid, uint simd_lid) {
+    constexpr int packs_per_thread = 2;
+    constexpr int num_simdgroups = 2;
+    constexpr int results_per_simdgroup = 4;
+    constexpr int pack_factor = 4;     // get_pack_factor<8, 32>()
+    constexpr int bytes_per_pack = 4;  // get_bytes_per_pack<8, 32>()
+    constexpr int values_per_thread = pack_factor * packs_per_thread;
+    constexpr int block_size = values_per_thread * SIMD_SIZE;
+    constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+    const device uint8_t *ws = (const device uint8_t *)w;
+
+    typedef float U;
+    thread U x_thread[values_per_thread];
+    thread U result[results_per_simdgroup] = {0};
+
+    const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+    const int in_vec_size_g = in_vec_size / group_size;
+    const int out_row = tid.y * (num_simdgroups * results_per_simdgroup) + simd_gid * results_per_simdgroup;
+
+    ws += out_row * in_vec_size_w + simd_lid * packs_per_thread * bytes_per_pack;
+    scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+    biases += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+    x += tid.x * in_vec_size + simd_lid * values_per_thread;
+    y += tid.x * out_vec_size + out_row;
+
+    for (int k = 0; k < in_vec_size; k += block_size) {
+        U sum = load_vector_affine8<T, U, values_per_thread>(x, x_thread);
+        for (int row = 0; row < results_per_simdgroup; row++) {
+            auto wl = (const device uint8_t *)(ws + row * in_vec_size_w);
+            const device T *sl = scales + row * in_vec_size_g;
+            const device T *bl = biases + row * in_vec_size_g;
+            U s = sl[0];
+            U b = bl[0];
+            result[row] += qdot_affine8<U, values_per_thread>(wl, x_thread, s, b, sum);
+        }
+        ws += block_size * bytes_per_pack / pack_factor;
+        scales += block_size / group_size;
+        biases += block_size / group_size;
+        x += block_size;
+    }
+
+    for (int row = 0; row < results_per_simdgroup; row++) {
+        result[row] = simd_sum(result[row]);
+        if (simd_lid == 0) y[row] = static_cast<T>(result[row]);
+    }
+}
+
+// ---- entry points (ours)
+
+// Dense: w [N, K] quantized, x [M, K], y [M, N]. Grid (M, N/8, 1).
+template <typename T, int bits, bool fast>
+[[kernel]] void qmv_fp(const device uint32_t *w [[buffer(0)]], const device uint8_t *scales [[buffer(1)]],
+                       const device T *x [[buffer(2)]], device T *y [[buffer(3)]],
+                       const constant int &K [[buffer(4)]], const constant int &N [[buffer(5)]],
+                       uint3 tid [[threadgroup_position_in_grid]], uint simd_gid [[simdgroup_index_in_threadgroup]],
+                       uint simd_lid [[thread_index_in_simdgroup]]) {
+    if (fast) fp_qmv_fast_impl<T, 32, bits>(w, scales, x, y, K, N, tid, simd_gid, simd_lid);
+    else fp_qmv_impl<T, 32, bits>(w, scales, x, y, K, N, tid, simd_gid, simd_lid);
+}
+
+// Experts: each pair (x row, cache slot) multiplies one input row by the projection stored at
+// q_off and s_off inside that slot's record. y [P, N], one row per pair. Grid (1, N/8, P).
+struct gather_args {
+    ulong slot_stride;
+    ulong q_off;
+    ulong s_off;
+    int K;
+    int N;
+};
+
+template <typename T, int bits, bool fast>
+[[kernel]] void gather_qmv_fp(const device uint8_t *slab [[buffer(0)]], const device T *x [[buffer(1)]],
+                              device T *y [[buffer(2)]], const device uint2 *pairs [[buffer(3)]],
+                              const constant gather_args &a [[buffer(4)]],
+                              uint3 tid [[threadgroup_position_in_grid]], uint simd_gid [[simdgroup_index_in_threadgroup]],
+                              uint simd_lid [[thread_index_in_simdgroup]]) {
+    const uint2 p = pairs[tid.z];
+    const device uint8_t *rec = slab + (ulong)p.y * a.slot_stride;
+    const device uint32_t *w = (const device uint32_t *)(rec + a.q_off);
+    const device uint8_t *scales = rec + a.s_off;
+    x += (ulong)p.x * a.K;
+    y += (ulong)tid.z * a.N;
+    const uint3 t = uint3(0, tid.y, 0);
+    if (fast) fp_qmv_fast_impl<T, 32, bits>(w, scales, x, y, a.K, a.N, t, simd_gid, simd_lid);
+    else fp_qmv_impl<T, 32, bits>(w, scales, x, y, a.K, a.N, t, simd_gid, simd_lid);
+}
+
+// The head: 8-bit affine, group 64. Grid (M, N/8, 1).
+template <typename T>
+[[kernel]] void qmv_affine8(const device uint32_t *w [[buffer(0)]], const device T *scales [[buffer(1)]],
+                            const device T *biases [[buffer(2)]], const device T *x [[buffer(3)]], device T *y [[buffer(4)]],
+                            const constant int &K [[buffer(5)]], const constant int &N [[buffer(6)]],
+                            uint3 tid [[threadgroup_position_in_grid]], uint simd_gid [[simdgroup_index_in_threadgroup]],
+                            uint simd_lid [[thread_index_in_simdgroup]]) {
+    affine8_qmv_fast_impl<T, 64>(w, scales, biases, x, y, K, N, tid, simd_gid, simd_lid);
+}
+
+#define QMV(name, T, bits, fast) template [[host_name(name)]] [[kernel]] void qmv_fp<T, bits, fast>( \
+    const device uint32_t *, const device uint8_t *, const device T *, device T *, const constant int &, \
+    const constant int &, uint3, uint, uint);
+#define GATHER(name, T, bits, fast) template [[host_name(name)]] [[kernel]] void gather_qmv_fp<T, bits, fast>( \
+    const device uint8_t *, const device T *, device T *, const device uint2 *, const constant gather_args &, uint3, uint, uint);
+
+QMV("qmv_fast_mxfp8_bf16", bfloat16_t, 8, true)
+QMV("qmv_mxfp8_bf16", bfloat16_t, 8, false)
+QMV("qmv_fast_mxfp4_bf16", bfloat16_t, 4, true)
+QMV("qmv_mxfp4_bf16", bfloat16_t, 4, false)
+QMV("qmv_fast_mxfp8_f32", float, 8, true)
+QMV("qmv_mxfp8_f32", float, 8, false)
+QMV("qmv_fast_mxfp4_f32", float, 4, true)
+QMV("qmv_mxfp4_f32", float, 4, false)
+GATHER("gather_qmv_fast_mxfp4_bf16", bfloat16_t, 4, true)
+GATHER("gather_qmv_mxfp4_bf16", bfloat16_t, 4, false)
+GATHER("gather_qmv_fast_mxfp4_f32", float, 4, true)
+GATHER("gather_qmv_mxfp4_f32", float, 4, false)
+
+// the head's scales and biases are bf16, so only a bf16 variant
+template [[host_name("qmv_affine8_bf16")]] [[kernel]] void qmv_affine8<bfloat16_t>(
+    const device uint32_t *, const device bfloat16_t *, const device bfloat16_t *, const device bfloat16_t *,
+    device bfloat16_t *, const constant int &, const constant int &, uint3, uint, uint);

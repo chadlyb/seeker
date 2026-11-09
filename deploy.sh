@@ -14,7 +14,7 @@ tool_dir='~/dsconvert'
 run_dir='~/deepinfer-smoke'
 native_dir='~/dsnative'
 # dsnative builds on the Mac, so only its sources go across
-mapfile -t native_files < <(cd "$repo/native" && find Makefile src tests -type f | sort)
+mapfile -t native_files < <(cd "$repo/native" && find Makefile src tests metal -type f | sort)
 
 # Only what a text-only run needs. See AUDIT.md for why the rest of the runtime stays out.
 runtime_files=(

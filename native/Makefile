@@ -7,9 +7,9 @@ OBJCFLAGS = -O2 -g -Wall -Wextra -fobjc-arc
 FRAMEWORKS = -framework Metal -framework Foundation
 
 BUILD = build
-CORE = $(BUILD)/json.o $(BUILD)/safetensors.o $(BUILD)/build.o $(BUILD)/gpu.o
+CORE = $(BUILD)/json.o $(BUILD)/safetensors.o $(BUILD)/build.o $(BUILD)/gpu.o $(BUILD)/resident.o
 
-all: $(BUILD)/metal_smoke $(BUILD)/dsn_inspect
+all: $(BUILD)/metal_smoke $(BUILD)/dsn_inspect $(BUILD)/dsn_kernels
 
 $(BUILD)/%.o: src/%.c src/*.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -21,6 +21,9 @@ $(BUILD)/metal_smoke: src/metal_smoke.m | $(BUILD)
 	$(CC) $(OBJCFLAGS) $< -o $@ $(FRAMEWORKS)
 
 $(BUILD)/dsn_inspect: $(BUILD)/dsn_inspect.o $(CORE)
+	$(CC) $^ -o $@ $(FRAMEWORKS)
+
+$(BUILD)/dsn_kernels: $(BUILD)/dsn_kernels.o $(CORE)
 	$(CC) $^ -o $@ $(FRAMEWORKS)
 
 $(BUILD):

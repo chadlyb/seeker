@@ -18,6 +18,29 @@ const char *dsn_gpu_name(const dsn_gpu *g);
 // Returns a handle, or -1. Mapping the same pointer again returns the same handle.
 int dsn_gpu_map(dsn_gpu *g, const void *ptr, size_t len, char *err, size_t errlen);
 
+// Allocates a shared (CPU- and GPU-visible) buffer. Returns a handle, or -1.
+int dsn_gpu_alloc(dsn_gpu *g, size_t len, char *err, size_t errlen);
+void *dsn_gpu_contents(dsn_gpu *g, int buf);
+
+// Compiles a .metal source file and adds its kernels. Returns 0, or -1.
+int dsn_gpu_library(dsn_gpu *g, const char *path, char *err, size_t errlen);
+
+// A compute pipeline for a kernel in a loaded library, cached by name. Returns a handle, or -1.
+int dsn_gpu_pipeline(dsn_gpu *g, const char *name, char *err, size_t errlen);
+
+// One kernel argument: a buffer range when buf >= 0, otherwise len bytes copied from bytes.
+typedef struct {
+    int buf;
+    uint64_t off;
+    const void *bytes;
+    uint32_t len;
+} dsn_arg;
+
+// Encodes `repeats` dispatches of pipeline pso, each over grid threadgroups of tg threads, into
+// one command buffer, and waits. gpu_ms, if given, gets the GPU time per dispatch.
+int dsn_gpu_run(dsn_gpu *g, int pso, const dsn_arg *args, int nargs, const uint32_t grid[3], const uint32_t tg[3],
+                int repeats, double *gpu_ms, char *err, size_t errlen);
+
 // On the GPU, a position-weighted byte sum of n bytes at off inside a mapped buffer. The CPU
 // computes the same with dsn_checksum_cpu, so a match shows the GPU reads the mapped bytes.
 int dsn_gpu_checksum(dsn_gpu *g, int buf, uint64_t off, uint64_t n, uint64_t *out, char *err, size_t errlen);

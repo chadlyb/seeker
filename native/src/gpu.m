@@ -28,7 +28,10 @@ struct dsn_gpu {
     id<MTLCommandQueue> queue;
     id<MTLComputePipelineState> checksum;
     NSMutableArray<id<MTLBuffer>> *buffers;
-    NSMutableArray<NSNumber *> *bases;
+    NSMutableArray<NSNumber *> *bases;  // the mapped pointer for each buffer, or 0 for allocated ones
+    NSMutableArray<id<MTLLibrary>> *libraries;
+    NSMutableArray<id<MTLComputePipelineState>> *pipelines;
+    NSMutableArray<NSString *> *pipeline_names;
     char name[128];
 };
 
@@ -58,6 +61,9 @@ dsn_gpu *dsn_gpu_open(char *err, size_t errlen) {
         g->checksum = pso;
         g->buffers = [NSMutableArray array];
         g->bases = [NSMutableArray array];
+        g->libraries = [NSMutableArray array];
+        g->pipelines = [NSMutableArray array];
+        g->pipeline_names = [NSMutableArray array];
         snprintf(g->name, sizeof g->name, "%s", dev.name.UTF8String);
         return g;
     }
@@ -67,6 +73,9 @@ void dsn_gpu_close(dsn_gpu *g) {
     if (!g) return;
     g->buffers = nil;
     g->bases = nil;
+    g->libraries = nil;
+    g->pipelines = nil;
+    g->pipeline_names = nil;
     g->checksum = nil;
     g->queue = nil;
     g->dev = nil;
@@ -75,9 +84,84 @@ void dsn_gpu_close(dsn_gpu *g) {
 
 const char *dsn_gpu_name(const dsn_gpu *g) { return g->name; }
 
+int dsn_gpu_alloc(dsn_gpu *g, size_t len, char *err, size_t errlen) {
+    id<MTLBuffer> buf = [g->dev newBufferWithLength:len ? len : 1 options:MTLResourceStorageModeShared];
+    if (!buf) {
+        snprintf(err, errlen, "dsn_gpu_alloc: %zu bytes failed", len);
+        return -1;
+    }
+    [g->buffers addObject:buf];
+    [g->bases addObject:@0ULL];
+    return (int)g->buffers.count - 1;
+}
+
+void *dsn_gpu_contents(dsn_gpu *g, int buf) {
+    return buf >= 0 && (NSUInteger)buf < g->buffers.count ? g->buffers[(NSUInteger)buf].contents : NULL;
+}
+
+int dsn_gpu_library(dsn_gpu *g, const char *path, char *err, size_t errlen) {
+    @autoreleasepool {
+        NSError *e = nil;
+        NSString *src = [NSString stringWithContentsOfFile:@(path) encoding:NSUTF8StringEncoding error:&e];
+        if (!src) return set_err(err, errlen, path, e);
+        MTLCompileOptions *opt = [MTLCompileOptions new];
+        opt.mathMode = MTLMathModeSafe;  // no fast-math reassociation, so sums keep MLX's order
+        id<MTLLibrary> lib = [g->dev newLibraryWithSource:src options:opt error:&e];
+        if (!lib) return set_err(err, errlen, path, e);
+        [g->libraries addObject:lib];
+        return 0;
+    }
+}
+
+int dsn_gpu_pipeline(dsn_gpu *g, const char *name, char *err, size_t errlen) {
+    @autoreleasepool {
+        NSString *n = @(name);
+        NSUInteger have = [g->pipeline_names indexOfObject:n];
+        if (have != NSNotFound) return (int)have;
+        for (id<MTLLibrary> lib in g->libraries) {
+            id<MTLFunction> fn = [lib newFunctionWithName:n];
+            if (!fn) continue;
+            NSError *e = nil;
+            id<MTLComputePipelineState> pso = [g->dev newComputePipelineStateWithFunction:fn error:&e];
+            if (!pso) return set_err(err, errlen, name, e);
+            [g->pipelines addObject:pso];
+            [g->pipeline_names addObject:n];
+            return (int)g->pipelines.count - 1;
+        }
+        snprintf(err, errlen, "no kernel named %s", name);
+        return -1;
+    }
+}
+
+int dsn_gpu_run(dsn_gpu *g, int pso, const dsn_arg *args, int nargs, const uint32_t grid[3], const uint32_t tg[3],
+                int repeats, double *gpu_ms, char *err, size_t errlen) {
+    @autoreleasepool {
+        if (pso < 0 || (NSUInteger)pso >= g->pipelines.count) return set_err(err, errlen, "dsn_gpu_run: bad pipeline", nil);
+        id<MTLCommandBuffer> cb = [g->queue commandBuffer];
+        id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+        [enc setComputePipelineState:g->pipelines[(NSUInteger)pso]];
+        for (int i = 0; i < nargs; i++) {
+            if (args[i].buf >= 0) {
+                if ((NSUInteger)args[i].buf >= g->buffers.count) return set_err(err, errlen, "dsn_gpu_run: bad buffer", nil);
+                [enc setBuffer:g->buffers[(NSUInteger)args[i].buf] offset:args[i].off atIndex:(NSUInteger)i];
+            } else {
+                [enc setBytes:args[i].bytes length:args[i].len atIndex:(NSUInteger)i];
+            }
+        }
+        for (int r = 0; r < (repeats > 0 ? repeats : 1); r++)
+            [enc dispatchThreadgroups:MTLSizeMake(grid[0], grid[1], grid[2]) threadsPerThreadgroup:MTLSizeMake(tg[0], tg[1], tg[2])];
+        [enc endEncoding];
+        [cb commit];
+        [cb waitUntilCompleted];
+        if (cb.status != MTLCommandBufferStatusCompleted) return set_err(err, errlen, "dsn_gpu_run: command buffer failed", cb.error);
+        if (gpu_ms) *gpu_ms = (cb.GPUEndTime - cb.GPUStartTime) * 1e3 / (repeats > 0 ? repeats : 1);
+        return 0;
+    }
+}
+
 int dsn_gpu_map(dsn_gpu *g, const void *ptr, size_t len, char *err, size_t errlen) {
     for (NSUInteger i = 0; i < g->bases.count; i++)
-        if ((uintptr_t)g->bases[i].unsignedLongLongValue == (uintptr_t)ptr) return (int)i;
+        if (g->bases[i].unsignedLongLongValue && (uintptr_t)g->bases[i].unsignedLongLongValue == (uintptr_t)ptr) return (int)i;
     size_t page = (size_t)getpagesize();
     if ((uintptr_t)ptr % page) {
         snprintf(err, errlen, "dsn_gpu_map: pointer not page-aligned");

@@ -31,13 +31,25 @@ The build at `~/models/dsv41-mac`, unchanged ([converter/ARCHITECTURE.md](../con
 | Routed experts `experts/L{nn}.bin` | Fixed-stride records `w1 | w3 | w2`, each `q | scales` in `mxfp4`, padded to 16 KiB; 18.8 MB per record | Streamed into the expert cache |
 | Engram `engram/L{nn}.bin` | 160-byte rows, 4-bit affine, group 32 | Read by row |
 
-The kernels read MLX's layouts directly, so the build needs no repack.
+The kernels read MLX's layouts directly, so the build needs no repack. The DSpark layers' experts (`experts/M{n}.bin`) are 2/2/3-bit affine instead, with 128 per layer; they'll need affine kernels when DSpark comes.
 
 ## Memory
 
-- **Resident set:** dense weights, head, embeddings, KV state. About 10 GB.
+- **Resident set:** dense weights, head, embeddings, KV state. About 10 GB. The dense tensors are copied at load into GPU buffers, each tensor at a 256-byte boundary ([resident.c](src/resident.c)). Mapping the files instead doesn't work: MLX's safetensors writer packs tensors after a header of any length, so only 19 of 1,352 tensors start on a 16-byte boundary, and the head's data starts at an odd byte. Bound at such an offset, the bf16 head gave NaNs; aligned, it matched MLX.
 - **Expert cache:** most of the remaining GPU budget, about 90 GiB of 112. Metal caps one buffer at 80.6 GiB, so the cache is several slabs of fixed-size slots. Kernels take a slot index into a slab.
 - **Reads:** `preadv` with `F_NOCACHE` straight into slots, from a pool of IO threads, as in the reference runtime's store. ds4 reads through the page cache, and our tests found the page cache slightly slower ([PERFORMANCE.md](../PERFORMANCE.md#settings-tried)).
+
+## Kernels
+
+[metal/quantized.metal](metal/quantized.metal) holds the matrix-vector kernels. Their arithmetic is copied from MLX v0.32.2, and the library compiles with fast math off, as MLX's does, so outputs match the reference runtime bit for bit. The entry points are ours:
+
+| Kernel | Use | Grid |
+|---|---|---|
+| `qmv_fast_mxfp8_*`, `qmv_mxfp8_*` | Dense projections: `y[M, N] = x[M, K] · Wᵀ` | (M, N/8, 1) |
+| `gather_qmv_fast_mxfp4_*`, `gather_qmv_mxfp4_*` | Routed experts: a list of (input row, cache slot) pairs, one output row each, reading weights straight from the slot's record | (1, N/8, pairs) |
+| `qmv_affine8_bf16` | The head | (M, N/8, 1) |
+
+`_fast` needs N a multiple of 8 and K a multiple of 512 (`mxfp4`) or 256 (`mxfp8`, 8-bit). That's MLX's own rule, and the host must follow it, or the sums run in a different order. Expert `w2`, with K = 2304, takes the general kernel; everything else here is fast. Threadgroups are (32, 2, 1) throughout.
 
 ## The decode step
 
