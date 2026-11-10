@@ -40,7 +40,8 @@ by a random -1, 0 or +1 units in the last place of its f32 value, a difference f
 any port's summation order makes. Comparing such a run with an unperturbed one shows how far the
 reference drifts from itself.
 
---draft-steps S,... also seeds DSpark's draft windows with every position's hidden state (saved in
+--draft-state seeds DSpark's draft windows with every position's hidden state (saved in the state
+as M{j}.state.ring_kv/pos), for a generation benchmark. --draft-steps S,... does too (saved in
 the state as M{j}.state.ring_kv/pos), and after each listed step runs a greedy draft of the next
 5 positions from the next token, saving into draft{S}/: the draft windows before it, the hidden
 state and main_x, each stage's output streams and pre mix, h (after hc_pre, before the norm), the
@@ -77,6 +78,7 @@ def main():
     ap.add_argument("--prefill", type=int, default=8, help="0 with --trajectory: the first turn")
     ap.add_argument("--no-decode", action="store_true", help="save the state after the prefill and stop")
     ap.add_argument("--draft-steps", default="", help="steps after which to dump a greedy DSpark draft of the next positions")
+    ap.add_argument("--draft-state", action="store_true", help="seed and save the draft windows, without dumping drafts")
     ap.add_argument("--body-tokens", type=int, default=400, help="corpus tokens in the prompt, before the question")
     ap.add_argument("--steps", default=DEFAULT_STEPS, help="steps that get full per-layer dumps")
     ap.add_argument("--cache-gb", type=float, default=32.0)
@@ -213,7 +215,7 @@ def main():
     # hidden state, as the runtime's prefill and accepted tokens do
     draft_steps = sorted({int(s) for s in a.draft_steps.split(",") if s.strip()})
     ds = None
-    if draft_steps:
+    if draft_steps or a.draft_state:
         from deepinfer_mac.dspark import DSpark, DSparkBlock
         from deepinfer_mac.engine import SamplingParams
         from deepinfer_mac.model.model import Block, rms_norm

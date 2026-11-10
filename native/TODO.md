@@ -47,7 +47,20 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
       - **Done in the engine.** The forward saves each row's hidden state (`hc_mean_bf16`). `dsn_engine_seed(e, row0, n)` seeds the draft windows with the last forward's rows; `dsn_engine_draft(e, token, row, ...)` runs the three stages on the 5-row block, the draft norm and the head, then picks the tokens one by one with the Markov head and computes the confidences on the CPU. Stage j's weights are layer `n_layers + j` (`dfile`); at the first draft they load resident, and so do all 384 draft experts (4.8 GB, one slab), so a draft never waits on the SSD. The expert kernels are the affine ones above.
       - **Checked** with [src/dsn_draft_test.c](src/dsn_draft_test.c) on `draft230`'s 10 drafts ([log](logs/draft-test-draft230-20261109.jsonl)). From the reference's own hidden state and windows: the hidden state and `main_x` are bit-identical, and **all 50 draft tokens equal the reference's**, with confidences within 0.03 and each row's logits within KL 0.035. From the engine's own decoded state, 42 of 50 match, since 40 layers of noise-level drift change the hidden state slightly.
       - **Not bit-exact after the first stage:** stage 0's output already differs in 68% of values by small amounts (0.34 at most, of 21.8), growing through stages 1 and 2. Likely summation orders: the reference's MoE for 5 rows scatter-adds its experts in groups, and its attention gathers 133 keys. Drafts only propose tokens and the full model checks every one, so this can change acceptance, never output. Not traced further.
-   5. **The round:** draft, verify, accept, trim, seed. Check: at temperature 0, output identical to plain decoding. Measure acceptance and speed teacher-forced on the session benchmark (a draft is accepted while it matches the session's next token).
+   5. **The round: done.** [src/dsn_gen.c](src/dsn_gen.c) generates greedily from a dump's state, plain or with DSpark (`--dspark`), timing only the tokens after `--warmup`. A round follows the reference's loop: draft 5 tokens; keep the longest prefix whose running product of confidences stays at or above the threshold; verify the token and that prefix in one forward; accept up to the first draft that differs from the full model's argmax; trim to the accepted rows and seed all but the last into the draft windows.
+      - **Lossless:** every DSpark run gave exactly plain decoding's tokens (150 and 600 tokens, thresholds 0.1 to 0.5).
+      - **Measured** ([log](logs/dspark-generate-20261109.jsonl)), an 80 GiB expert cache (DSpark adds its 4.8 GB of draft experts), 600 tokens with the first 200 or 300 untimed:
+
+        | Prompt | Mode | tok/s | Tokens per round | Accepted | Draft | Verify |
+        |---|---|---:|---:|---:|---:|---:|
+        | `tagrle-codec`'s first turn (1,794 tokens): a real agent reply | plain | 15.75 | | | | |
+        | | DSpark, 0.5 | 16.17 | 2.38 | 72.5% | 9.1 ms | 137 ms |
+        | | DSpark, 0.3 | 16.51 | 2.96 | 70.7% | 9.1 ms | 169 ms |
+        | `draft230`'s cut-off prompt: greedy decoding falls into a loop (8 distinct tokens in 300) | plain | 25.7 | | | | |
+        | | DSpark, 0.5 | 39.1 | 5.60 | 96.8% | 9.1 ms | 132 ms |
+
+      - **On real text DSpark gains only 3–5%.** A round of about 2.4 tokens costs 146 ms, about 61 ms per token against plain's 63.5. Acceptance is low on this agent text (72%, against the reference's 87–93% on its tests), and a verify batch reads each row's new experts. The reference gained 1.5× from DSpark because its single-token path was slow; dsnative's is fast, so there is less to win. When the text is easy (the loop), it reaches 39 tok/s.
+      - Next for DSpark: where a verify round's 137 ms goes (reads against compute, per row); whether the reference's adaptive switch to plain decoding helps; and acceptance on more prompts, with sampling (step 6).
    6. **Sampling:** rejection sampling for temperature > 0.
 8. **Prefill** with the same batched forward in chunks, then bounded replay. Needs matmul kernels for large L.
 9. **Serving.** Put the engine behind dsserve's API, or a C server modeled on ds4's. Decide when we get there.

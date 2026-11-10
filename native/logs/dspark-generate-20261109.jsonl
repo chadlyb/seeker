@@ -1,0 +1,5 @@
+{"run": "gs-plain", "result": {"event": "generate", "mode": "plain", "tokens": 600, "timed": 400, "seconds": 25.40, "tok_s": 15.75}}
+{"run": "gs-0.5", "result": {"event": "generate", "mode": "dspark", "tokens": 600, "timed": 400, "seconds": 24.74, "tok_s": 16.17, "rounds": 168, "tokens_per_round": 2.38, "drafts_checked": 320, "drafts_accepted": 232, "accept_rate": 0.725, "draft_ms_per_round": 9.1, "verify_ms_per_round": 137.2}}
+{"run": "gs-0.3", "result": {"event": "generate", "mode": "dspark", "tokens": 600, "timed": 400, "seconds": 24.23, "tok_s": 16.51, "rounds": 135, "tokens_per_round": 2.96, "drafts_checked": 375, "drafts_accepted": 265, "accept_rate": 0.707, "draft_ms_per_round": 9.1, "verify_ms_per_round": 169.2}}
+{"run": "gw-plain", "result": {"event": "generate", "mode": "plain", "tokens": 600, "timed": 300, "seconds": 11.69, "tok_s": 25.66}}
+{"run": "gw-ds0.5", "result": {"event": "generate", "mode": "dspark", "tokens": 600, "timed": 297, "seconds": 7.60, "tok_s": 39.09, "rounds": 53, "tokens_per_round": 5.60, "drafts_checked": 252, "drafts_accepted": 244, "accept_rate": 0.968, "draft_ms_per_round": 9.1, "verify_ms_per_round": 132.0}}
