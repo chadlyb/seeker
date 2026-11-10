@@ -17,20 +17,25 @@
 #define WIN_MAX 128
 #define COMP_CAP 16384  // compressed rows per source layer: 16K tokens on the ratio-1 layers
 #define MAX_K 16        // routed experts per token
+#define FW_MAX 8        // tokens in one forward: a verify batch, or a prefill chunk
+#define MAXP (FW_MAX * MAX_K)  // (row, expert) pairs in one layer of a forward
 #define ATTN_HEADS 2    // heads per attn_core threadgroup, as in ops.metal
 #define HC_CHUNKS 16   // hc_mix_partial threadgroups
 
 enum {
     P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
     P_ROUTER, P_SWIGLU, P_MOESUM, P_ROPE, P_FP4Q, P_SCALE, P_ISCORE, P_ISEL, P_POOL2, P_ATTN, P_EDQ, P_EGATE,
-    P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_G4F2, P_QMV2F, P_B2F, P_FILL, P_COUNT
+    P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_G4F2, P_QMV2F, P_B2F, P_FILL, P_QROWS2, P_QROWS3, P_QROWS4, P_QROWS5, P_QROWS6,
+    P_QROWS7, P_QROWS8, P_COUNT
 };
 static const char *const pso_names[P_COUNT] = {
     "qmv_fast_mxfp8_bf16", "qmv_mxfp8_bf16", "gather_qmv_fast_mxfp4_bf16", "gather_qmv_mxfp4_bf16", "qmv_affine8_bf16",
     "act_quant_bf16", "rms_norm_bf16", "hc_mix_partial", "hc_pre", "hc_post", "matvec_bf16_bf16_f32", "matvec_bf16_bf16_bf16",
     "router_topk", "swiglu_bf16", "moe_sum", "rope_tail_bf16", "fp4_act_quant_bf16", "scale_bf16", "index_score",
     "index_select", "compress_pool2", "attn_core", "engram_dequant", "engram_gate", "copy_bf16", "repeat4_bf16", "grouped_qmv_fast_mxfp8_bf16", "hc_mix_finish",
-    "gather2_qmv_fast_mxfp4_bf16", "qmv2_fast_mxfp8_bf16", "bf16_to_f32", "gpu_fill",
+    "gather2_qmv_fast_mxfp4_bf16", "qmv2_fast_mxfp8_bf16", "bf16_to_f32", "gpu_fill", "qmv_rows2_fast_mxfp8_bf16",
+    "qmv_rows3_fast_mxfp8_bf16", "qmv_rows4_fast_mxfp8_bf16", "qmv_rows5_fast_mxfp8_bf16", "qmv_rows6_fast_mxfp8_bf16",
+    "qmv_rows7_fast_mxfp8_bf16", "qmv_rows8_fast_mxfp8_bf16",
 };
 
 typedef struct {
@@ -58,6 +63,7 @@ struct dsn_engine {
     // Engram hashing
     int en, eheads;
     int64_t epad, emult[DSN_MAX_ENGRAM][8], eprimes[DSN_MAX_ENGRAM][8][16], eoffs[DSN_MAX_ENGRAM][128];
+    uint64_t eraw_stride;  // one row's Engram rows in eraw
     npy_array tmap;
 
     // working buffers
@@ -163,7 +169,7 @@ static void rms_norm(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int layer,
 }
 
 // an mxfp8 matvec on an input already fp8 fake-quantized (xq)
-static void qmv8(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *name, int y, uint64_t yo, int32_t K) {
+static void qmv8(dsn_engine *e, dsn_batch *b, int xq, uint64_t xo, int layer, const char *name, int y, uint64_t yo, int32_t K) {
     char wn[160], sn[160];
     snprintf(wn, sizeof wn, "%s.weight", name);
     snprintf(sn, sizeof sn, "%s.scales", name);
@@ -174,13 +180,13 @@ static void qmv8(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *nam
     }
     int32_t N = (int32_t)t->shape[0];
     int fast = N % 8 == 0 && K % 256 == 0;
-    dsn_arg a[] = {AT(wbuf(e, layer), woff(e, layer, wn)), AT(wbuf(e, layer), woff(e, layer, sn)), BUF(xq), AT(y, yo), VAL(K), VAL(N)};
+    dsn_arg a[] = {AT(wbuf(e, layer), woff(e, layer, wn)), AT(wbuf(e, layer), woff(e, layer, sn)), AT(xq, xo), AT(y, yo), VAL(K), VAL(N)};
     run(e, b, fast ? P_QMV8F : P_QMV8, a, 6, 1, (uint32_t)(N + 7) / 8, 1, 32, 2);
 }
 
 // two mxfp8 projections of the same quantized input in one dispatch, when both take the fast
 // kernel; otherwise one after the other. The same values either way.
-static void qmv8_pair(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *name0, int y0, uint64_t yo0, const char *name1,
+static void qmv8_pair(dsn_engine *e, dsn_batch *b, int xq, uint64_t xo, int layer, const char *name0, int y0, uint64_t yo0, const char *name1,
                       int y1, uint64_t yo1, int32_t K) {
     char w0[160], s0[160], w1[160], s1[160];
     snprintf(w0, sizeof w0, "%s.weight", name0);
@@ -194,13 +200,13 @@ static void qmv8_pair(dsn_engine *e, dsn_batch *b, int xq, int layer, const char
     }
     const int32_t N0 = (int32_t)t0->shape[0], N1 = (int32_t)t1->shape[0];
     if (N0 % 8 || N1 % 8 || K % 256) {
-        qmv8(e, b, xq, layer, name0, y0, yo0, K);
-        qmv8(e, b, xq, layer, name1, y1, yo1, K);
+        qmv8(e, b, xq, xo, layer, name0, y0, yo0, K);
+        qmv8(e, b, xq, xo, layer, name1, y1, yo1, K);
         return;
     }
     const int wb = wbuf(e, layer);
     dsn_arg a[] = {AT(wb, woff(e, layer, w0)), AT(wb, woff(e, layer, s0)), AT(wb, woff(e, layer, w1)), AT(wb, woff(e, layer, s1)),
-                   BUF(xq), AT(y0, yo0), AT(y1, yo1), VAL(K), VAL(N0), VAL(N1)};
+                   AT(xq, xo), AT(y0, yo0), AT(y1, yo1), VAL(K), VAL(N0), VAL(N1)};
     run(e, b, P_QMV2F, a, 10, 1, (uint32_t)((N0 > N1 ? N0 : N1) + 7) / 8, 2, 32, 2);
 }
 
@@ -209,7 +215,37 @@ static void qmv8_pair(dsn_engine *e, dsn_batch *b, int xq, int layer, const char
 static void linear8(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int xq, int layer, const char *name, int y, uint64_t yo,
                     int32_t K) {
     act_quant(e, b, x, xo, xq, 0, (uint32_t)K);
-    qmv8(e, b, xq, layer, name, y, yo, K);
+    qmv8(e, b, xq, 0, layer, name, y, yo, K);
+}
+
+// an mxfp8 matvec on L quantized rows, xq [L, K] into y [L, N], every row bit-identical to qmv8 on
+// it alone: the rows kernel (weights read once) from 1,024 outputs up, below that the one-row
+// kernel over a grid of rows, which has more threadgroups
+static void qmv8_rows(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *name, int y, uint64_t yo, int32_t K, int L) {
+    if (L == 1) {
+        qmv8(e, b, xq, 0, layer, name, y, yo, K);
+        return;
+    }
+    char wn[160], sn[160];
+    snprintf(wn, sizeof wn, "%s.weight", name);
+    snprintf(sn, sizeof sn, "%s.scales", name);
+    const st_tensor *t = st_find(&e->bd.dense[layer], wn);
+    if (!t) {
+        fail(e, "no tensor %s", wn);
+        return;
+    }
+    int32_t N = (int32_t)t->shape[0];
+    int fast = N % 8 == 0 && K % 256 == 0;
+    dsn_arg a[] = {AT(wbuf(e, layer), woff(e, layer, wn)), AT(wbuf(e, layer), woff(e, layer, sn)), BUF(xq), AT(y, yo), VAL(K), VAL(N)};
+    if (fast && N >= 1024) run(e, b, P_QROWS2 + (L - 2), a, 6, 1, (uint32_t)(N + 7) / 8, 1, 32, 2);
+    else run(e, b, fast ? P_QMV8F : P_QMV8, a, 6, (uint32_t)L, (uint32_t)(N + 7) / 8, 1, 32, 2);
+}
+
+// rms_norm on L rows of n, x [L, n] into y [L, n]: the kernel takes a row per threadgroup
+static void rms_rows(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int layer, const char *wname, int y, uint64_t yo, uint32_t n, int L) {
+    float eps = (float)e->bd.args.norm_eps;
+    dsn_arg a[] = {AT(x, xo), AT(wbuf(e, layer), woff(e, layer, wname)), AT(y, yo), VAL(n), VAL(eps)};
+    run(e, b, P_RMS, a, 5, (uint32_t)L, 1, 1, 1024, 1);
 }
 
 static void matvec(dsn_engine *e, dsn_batch *b, int f32_out, int x, uint64_t xo, int layer, const char *wname, int y, uint64_t yo,
@@ -235,7 +271,7 @@ static void copy(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int y, uint64_
     run(e, b, P_COPY, a, 3, (n + 255) / 256, 1, 1, 256, 1);
 }
 
-static void hc_mix(dsn_engine *e, dsn_batch *b, int x, int layer, const char *kind, int out, uint64_t oo) {
+static void hc_mix(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int layer, const char *kind, int out, uint64_t oo) {
     const dsn_args *A = &e->bd.args;
     char fn[32], sc[32], bs[32];
     snprintf(fn, sizeof fn, "hc_%s_fn", kind);
@@ -244,22 +280,22 @@ static void hc_mix(dsn_engine *e, dsn_batch *b, int x, int layer, const char *ki
     uint32_t n = 4 * (uint32_t)A->dim, chunks = HC_CHUNKS, chunk = (n + chunks - 1) / chunks;
     float norm_eps = (float)A->norm_eps, hc_eps = (float)A->hc_eps;
     int wb = wbuf(e, layer);
-    dsn_arg p[] = {BUF(x), AT(wb, woff(e, layer, fn)), BUF(e->hcpart), VAL(n), VAL(chunk)};
+    dsn_arg p[] = {AT(x, xo), AT(wb, woff(e, layer, fn)), BUF(e->hcpart), VAL(n), VAL(chunk)};
     run(e, b, P_HCMIX, p, 5, chunks, 1, 1, 256, 1);
     dsn_arg f[] = {BUF(e->hcpart), AT(wb, woff(e, layer, sc)), AT(wb, woff(e, layer, bs)), AT(out, oo), VAL(n), VAL(chunks),
                    VAL(norm_eps), VAL(hc_eps)};
     run(e, b, P_HCFIN, f, 8, 1, 1, 1, 32, 1);
 }
 
-static void hc_pre(dsn_engine *e, dsn_batch *b, int x, int pre, uint64_t po, int y) {
+static void hc_pre(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int pre, uint64_t po, int y, uint64_t yo) {
     uint32_t n = (uint32_t)e->bd.args.dim;
-    dsn_arg a[] = {BUF(x), AT(pre, po), BUF(y), VAL(n)};
+    dsn_arg a[] = {AT(x, xo), AT(pre, po), AT(y, yo), VAL(n)};
     run(e, b, P_HCPRE, a, 4, (n + 255) / 256, 1, 1, 256, 1);
 }
 
-static void hc_post(dsn_engine *e, dsn_batch *b, int h, int residual, int mix, uint64_t mo, int y) {
+static void hc_post(dsn_engine *e, dsn_batch *b, int h, uint64_t ho, int residual, uint64_t ro, int mix, uint64_t mo, int y, uint64_t yo) {
     uint32_t n = (uint32_t)e->bd.args.dim;
-    dsn_arg a[] = {BUF(h), BUF(residual), AT(mix, mo), BUF(y), VAL(n)};
+    dsn_arg a[] = {AT(h, ho), AT(residual, ro), AT(mix, mo), AT(y, yo), VAL(n)};
     run(e, b, P_HCPOST, a, 5, (n + 255) / 256, 4, 1, 256, 1);
 }
 
@@ -350,9 +386,10 @@ static void speculate(dsn_engine *e, int layer, const uint32_t *ids, int n) {
 
 // ---- Engram
 
-static void engram_ids(dsn_engine *e, int li, int64_t *ids) {
+// the hashed Engram ids for the token whose compressed id is cids[P]
+static void engram_ids(dsn_engine *e, int li, int P, int64_t *ids) {
     // NgramHasher.__call__ for the token just appended to cids
-    const int n = e->en, P = (int)e->n_cids - 1;
+    const int n = e->en;
     int64_t toks[8];
     int blocked = 0;
     for (int s = 0; s < n; s++) {
@@ -373,190 +410,215 @@ static void engram_ids(dsn_engine *e, int li, int64_t *ids) {
     }
 }
 
-// The token's Engram rows: every row of every Engram layer read at once, in parallel
-static int read_engram_rows(dsn_engine *e) {
+// The new rows' Engram rows: every row of every Engram layer, for each new token, read at once,
+// in parallel. Row r's history is the compressed ids up to and including token r.
+static int read_engram_rows(dsn_engine *e, int L) {
     const dsn_args *A = &e->bd.args;
-    const int n_ids = (e->en - 1) * e->eheads, total = n_ids * A->n_engram;
-    int64_t ids[DSN_MAX_ENGRAM * 128];
-    for (int li = 0; li < A->n_engram; li++) engram_ids(e, li, ids + li * n_ids);
+    const int n_ids = (e->en - 1) * e->eheads, per = n_ids * A->n_engram, total = per * L;
+    int64_t ids[FW_MAX * DSN_MAX_ENGRAM * 128];
+    const int P0 = (int)e->n_cids - L;
+    for (int r = 0; r < L; r++)
+        for (int li = 0; li < A->n_engram; li++) engram_ids(e, li, P0 + r, ids + r * per + li * n_ids);
     double t = now_s();
     __block int failed = -1;
     char *base = C(e->eraw);
     const int64_t *idp = ids;  // blocks can't capture arrays
+    const uint64_t stride = e->eraw_stride;
     dispatch_apply((size_t)total, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t i) {
-        const int li = (int)i / n_ids;
+        const int r = (int)i / per, j = (int)i % per, li = j / n_ids;
         const dsn_engram_file *ef = &e->bd.engram[li];
-        if (pread(ef->fd, base + i * ef->row_bytes, ef->row_bytes, (off_t)((uint64_t)idp[i] * ef->row_bytes)) != (ssize_t)ef->row_bytes)
+        if (pread(ef->fd, base + r * stride + (size_t)j * ef->row_bytes, ef->row_bytes, (off_t)((uint64_t)idp[i] * ef->row_bytes)) !=
+            (ssize_t)ef->row_bytes)
             failed = (int)i;
     });
     e->st.read_s += now_s() - t;
-    if (failed >= 0) return fail(e, "%s: row %lld", e->bd.engram[failed / n_ids].path, (long long)ids[failed]);
+    if (failed >= 0) return fail(e, "%s: row %lld", e->bd.engram[(failed % per) / n_ids].path, (long long)ids[failed]);
     return 0;
 }
 
-static void engram(dsn_engine *e, dsn_batch *b, int layer, int li) {
+// Engram for row r: its gated streams go to s2 (the caller swaps x and s2 after every row)
+static void engram(dsn_engine *e, dsn_batch *b, int layer, int li, int r) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, n_ids = (uint32_t)((e->en - 1) * e->eheads), K = n_ids * 256;
     const dsn_engram_file *ef = &e->bd.engram[li];
     uint32_t rb = (uint32_t)ef->row_bytes;
     float eps = (float)A->norm_eps, isd = (float)pow(D, -0.5);
-    dsn_arg dq[] = {AT(e->eraw, (uint64_t)li * n_ids * rb), BUF(e->erows), VAL(n_ids), VAL(rb)};
+    const uint64_t xo = (uint64_t)r * 4 * D * 2;
+    dsn_arg dq[] = {AT(e->eraw, (uint64_t)r * e->eraw_stride + (uint64_t)li * n_ids * rb), BUF(e->erows), VAL(n_ids), VAL(rb)};
     run(e, b, P_EDQ, dq, 4, 1, n_ids, 1, 128, 1);
     linear8(e, b, e->erows, 0, e->erq, layer, "engram.wkv", e->ekv, 0, (int32_t)K);
     int wb = wbuf(e, layer);
-    dsn_arg ga[] = {BUF(e->x), BUF(e->ekv), AT(wb, woff(e, layer, "engram.q_weight")), AT(wb, woff(e, layer, "engram.k_weight")),
-                    BUF(e->s2), VAL(D), VAL(eps), VAL(isd)};
+    dsn_arg ga[] = {AT(e->x, xo), BUF(e->ekv), AT(wb, woff(e, layer, "engram.q_weight")), AT(wb, woff(e, layer, "engram.k_weight")),
+                    AT(e->s2, xo), VAL(D), VAL(eps), VAL(isd)};
     run(e, b, P_EGATE, ga, 8, 4, 1, 1, 1024, 1);
-    int t = e->x;  // the gated streams become the block's input
-    e->x = e->s2;
-    e->s2 = t;
 }
 
-// ---- attention for one layer at position e->pos: Attention.__call__ with L = 1
+// ---- attention for one layer over the forward's L rows, at positions e->pos .. e->pos + L - 1:
+// Attention.__call__. The projections see all rows at once; the compressor, the indexer and the
+// core go row by row, so each row sees exactly the state that decoding up to it would leave.
 
-static void attention(dsn_engine *e, dsn_batch *b, int layer) {
+static void attention(dsn_engine *e, dsn_batch *b, int layer, int L) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, HD = (uint32_t)A->head_dim, H = (uint32_t)A->n_heads, QL = (uint32_t)A->q_lora_rank;
     const uint32_t IH = (uint32_t)A->index_n_heads, IHD = (uint32_t)A->index_head_dim, WIN = (uint32_t)A->window_size;
     const uint32_t TOPK = (uint32_t)A->index_topk, OG = (uint32_t)A->o_groups;
-    const int ratio = A->compress_ratios[layer], P = e->pos;
+    const int ratio = A->compress_ratios[layer], P0 = e->pos;
     const int inv = ratio ? e->inv_comp : e->inv_base, ring = e->ring[layer];
     const uint32_t zero = 0, one = 1, per_q = H, per_i = IH;
+    const uint64_t newrow = (uint64_t)WIN * HD * 2;  // row r's new kv row is ring row WIN + r
 
-    // the window: keys from the ring, the new row last
-    int32_t *wk = (int32_t *)C(e->wkeys) + (size_t)layer * WIN;
-    for (uint32_t j = 0; j < WIN; j++) {
-        int wpos = P - (int)WIN + 1 + (int)j, slot = ((wpos % (int)WIN) + (int)WIN) % (int)WIN;
-        wk[j] = wpos >= P ? (int)WIN : (wpos >= 0 && e->ring_pos[layer][slot] == wpos ? slot : -1);
+    // each row's window: positions before the forward come from the ring, its own rows from the new rows
+    for (int r = 0; r < L; r++) {
+        int32_t *wk = (int32_t *)C(e->wkeys) + ((size_t)layer * FW_MAX + r) * WIN;
+        const int P = P0 + r;
+        for (uint32_t j = 0; j < WIN; j++) {
+            int wpos = P - (int)WIN + 1 + (int)j, slot = ((wpos % (int)WIN) + (int)WIN) % (int)WIN;
+            wk[j] = wpos >= P0 ? (int)WIN + (wpos - P0) : (wpos >= 0 && e->ring_pos[layer][slot] == wpos ? slot : -1);
+        }
     }
-    const uint64_t wko = (uint64_t)layer * WIN * 4, newrow = (uint64_t)WIN * HD * 2;
 
     LABEL("attn.proj");
-    act_quant(e, b, e->attn_in, 0, e->xq, 0, D);  // shared by wq_a and wkv
-    // wq_a into t1, wkv after it
-    const uint64_t kvo = (uint64_t)QL * 2;
-    qmv8_pair(e, b, e->xq, layer, "attn.wq_a", e->t1, 0, "attn.wkv", e->t1, kvo, (int32_t)D);
-    rms_norm(e, b, e->t1, 0, layer, "attn.q_norm.weight", e->qr, 0, QL);
-    act_quant(e, b, e->qr, 0, e->qrq, 0, QL);  // shared by wq_b and the indexer's wq_b
-    qmv8(e, b, e->qrq, layer, "attn.wq_b", e->q, 0, (int32_t)QL);
-    rope(e, b, e->q, 0, H, HD, e->posb, 0, inv, per_q, zero);
-    rms_norm(e, b, e->t1, kvo, layer, "attn.kv_norm.weight", ring, newrow, HD);
-    rope(e, b, ring, newrow, 1, HD, e->posb, 0, inv, 1, zero);
-    act_quant(e, b, ring, newrow, ring, newrow, HD);
+    act_quant(e, b, e->attn_in, 0, e->xq, 0, (uint32_t)L * D);  // shared by wq_a and wkv
+    // wq_a into t1 [L, QL], wkv after it [L, HD]
+    const uint64_t kvo = (uint64_t)L * QL * 2;
+    if (L == 1) {
+        qmv8_pair(e, b, e->xq, 0, layer, "attn.wq_a", e->t1, 0, "attn.wkv", e->t1, kvo, (int32_t)D);
+    } else {
+        qmv8_rows(e, b, e->xq, layer, "attn.wq_a", e->t1, 0, (int32_t)D, L);
+        qmv8_rows(e, b, e->xq, layer, "attn.wkv", e->t1, kvo, (int32_t)D, L);
+    }
+    rms_rows(e, b, e->t1, 0, layer, "attn.q_norm.weight", e->qr, 0, QL, L);
+    act_quant(e, b, e->qr, 0, e->qrq, 0, (uint32_t)L * QL);  // shared by wq_b and the indexer's wq_b
+    qmv8_rows(e, b, e->qrq, layer, "attn.wq_b", e->q, 0, (int32_t)QL, L);
+    rope(e, b, e->q, 0, (uint32_t)L * H, HD, e->posb, 0, inv, per_q, zero);
+    rms_rows(e, b, e->t1, kvo, layer, "attn.kv_norm.weight", ring, newrow, HD, L);
+    rope(e, b, ring, newrow, (uint32_t)L, HD, e->posb, 0, inv, 1, zero);
+    act_quant(e, b, ring, newrow, ring, newrow, (uint32_t)L * HD);
 
     uint32_t nc = 0;
     int compbuf = ring;
     if (ratio) {
-        LABEL("attn.compress");
-        if (e->is_source[layer]) e->cur_source = layer;
-        comp_t *c = &e->comp[e->cur_source];
-        const int first_group = c->n;
-        int have_latent = 0;
-        int32_t *gp = (int32_t *)C(e->gposb) + layer;
-        *gp = first_group * ratio;
-        const uint64_t gpo = (uint64_t)layer * 4;
-        if (e->is_source[layer]) {
-            if (ratio == 1) {
-                matvec(e, b, 0, e->attn_in, 0, layer, "attn.compressor.wkv.weight", e->t1, 0, D, HD);
-                rms_norm(e, b, e->t1, 0, layer, "attn.compressor.norm.weight", e->latent, 0, HD);
-                have_latent = 1;
-            } else {
-                // rows: kv [2, HD] then score [2, HD]; row 0 holds a carried tail
-                const uint64_t at = c->has_tail ? HD * 4 : 0, score0 = 2 * HD * 4;
-                matvec(e, b, 1, e->attn_in, 0, layer, "attn.compressor.wkv.weight", c->rows, at, D, HD);
-                matvec(e, b, 1, e->attn_in, 0, layer, "attn.compressor.wgate.weight", c->rows, score0 + at, D, HD);
-                if (c->has_tail) {
-                    dsn_arg a[] = {AT(c->rows, 0), AT(c->rows, score0), BUF(e->t1), VAL(HD)};
-                    run(e, b, P_POOL2, a, 4, (HD + 255) / 256, 1, 1, 256, 1);
+        for (int r = 0; r < L && !e->bad; r++) {
+            const int P = P0 + r;
+            const uint64_t ain = (uint64_t)r * D * 2;
+            LABEL("attn.compress");
+            if (e->is_source[layer]) e->cur_source = layer;
+            comp_t *c = &e->comp[e->cur_source];
+            const int first_group = c->n;
+            int have_latent = 0;
+            *((int32_t *)C(e->gposb) + (size_t)layer * FW_MAX + r) = first_group * ratio;
+            const uint64_t gpo = ((uint64_t)layer * FW_MAX + r) * 4;
+            if (e->is_source[layer]) {
+                if (ratio == 1) {
+                    matvec(e, b, 0, e->attn_in, ain, layer, "attn.compressor.wkv.weight", e->t1, 0, D, HD);
                     rms_norm(e, b, e->t1, 0, layer, "attn.compressor.norm.weight", e->latent, 0, HD);
                     have_latent = 1;
-                    c->has_tail = 0;
                 } else {
-                    c->has_tail = 1;
+                    // rows: kv [2, HD] then score [2, HD]; row 0 holds a carried tail
+                    const uint64_t at = c->has_tail ? HD * 4 : 0, score0 = 2 * HD * 4;
+                    matvec(e, b, 1, e->attn_in, ain, layer, "attn.compressor.wkv.weight", c->rows, at, D, HD);
+                    matvec(e, b, 1, e->attn_in, ain, layer, "attn.compressor.wgate.weight", c->rows, score0 + at, D, HD);
+                    if (c->has_tail) {
+                        dsn_arg a[] = {AT(c->rows, 0), AT(c->rows, score0), BUF(e->t1), VAL(HD)};
+                        run(e, b, P_POOL2, a, 4, (HD + 255) / 256, 1, 1, 256, 1);
+                        rms_norm(e, b, e->t1, 0, layer, "attn.compressor.norm.weight", e->latent, 0, HD);
+                        have_latent = 1;
+                        c->has_tail = 0;
+                    } else {
+                        c->has_tail = 1;
+                    }
                 }
             }
-        }
-        if (e->is_index[layer]) {
-            LABEL("attn.index");
-            const uint32_t visible = (uint32_t)((P + 1) / ratio), T = visible;
-            if (e->is_source[layer]) {
-                e->cur_index_k = e->cur_source;
-                if (have_latent) {
-                    const uint64_t row = (uint64_t)c->n_index * IHD * 2;
-                    matvec(e, b, 0, e->latent, 0, layer, "attn.indexer.wk.weight", e->t1, 0, HD, IHD);
-                    rms_norm(e, b, e->t1, 0, layer, "attn.indexer.k_norm.weight", c->index_k, row, IHD);
-                    rope(e, b, c->index_k, row, 1, IHD, e->gposb, gpo, inv, 1, zero);
-                    fp4q(e, b, c->index_k, row, IHD, 32, 0);
-                    c->n_index++;
+            if (e->is_index[layer]) {
+                LABEL("attn.index");
+                const uint32_t visible = (uint32_t)((P + 1) / ratio), T = visible;
+                if (e->is_source[layer]) {
+                    e->cur_index_k = e->cur_source;
+                    if (have_latent) {
+                        const uint64_t row = (uint64_t)c->n_index * IHD * 2;
+                        matvec(e, b, 0, e->latent, 0, layer, "attn.indexer.wk.weight", e->t1, 0, HD, IHD);
+                        rms_norm(e, b, e->t1, 0, layer, "attn.indexer.k_norm.weight", c->index_k, row, IHD);
+                        rope(e, b, c->index_k, row, 1, IHD, e->gposb, gpo, inv, 1, zero);
+                        fp4q(e, b, c->index_k, row, IHD, 32, 0);
+                        c->n_index++;
+                    }
                 }
+                if (T > COMP_CAP || (T + A->candidate_block_size - 1) / A->candidate_block_size > (uint32_t)A->candidate_topk_blocks) {
+                    fail(e, "layer %d: %u compressed positions is more than this engine handles", layer, T);
+                    return;
+                }
+                qmv8(e, b, e->qrq, (uint64_t)r * QL * 2, layer, "attn.indexer.wq_b", e->qi, 0, (int32_t)QL);
+                rope(e, b, e->qi, 0, IH, IHD, e->posb, (uint64_t)r * 4, inv, per_i, zero);
+                fp4q(e, b, e->qi, 0, IH * IHD, 32, 0);
+                matvec(e, b, 0, e->attn_in, ain, layer, "attn.indexer.weights_proj.weight", e->wts, 0, D, IH);
+                float wscale = (float)(pow(IHD, -0.5) * pow(IH, -0.5));
+                dsn_arg ws[] = {BUF(e->wts), BUF(e->wts), VAL(wscale), VAL(IH)};
+                run(e, b, P_SCALE, ws, 4, 1, 1, 1, 32, 1);
+                dsn_arg is[] = {BUF(e->qi), BUF(e->comp[e->cur_index_k].index_k), BUF(e->wts), BUF(e->score), VAL(IH), VAL(IHD), VAL(T), VAL(visible)};
+                run(e, b, P_ISCORE, is, 8, T, 1, 1, IH * 32, 1);
+                uint32_t mode = layer == A->candidate_source_layer ? 1 : layer > A->candidate_source_layer ? 2 : 0;
+                uint32_t cblk = (uint32_t)A->candidate_block_size;
+                dsn_arg sel[] = {BUF(e->score), AT(e->topk, (uint64_t)r * TOPK * 4), AT(e->cand, (uint64_t)r * COMP_CAP), VAL(T), VAL(visible),
+                                 VAL(TOPK), VAL(mode), VAL(cblk)};
+                run(e, b, P_ISEL, sel, 8, 1, 1, 1, 1024, 1);
             }
-            if (T > COMP_CAP || (T + A->candidate_block_size - 1) / A->candidate_block_size > (uint32_t)A->candidate_topk_blocks) {
-                fail(e, "layer %d: %u compressed positions is more than this engine handles", layer, T);
-                return;
+            if (have_latent) {
+                LABEL("attn.compress");
+                rope(e, b, e->latent, 0, 1, HD, e->gposb, gpo, inv, 1, zero);
+                fp4q(e, b, e->latent, 0, HD, 16, one);
+                if (c->n >= COMP_CAP) {
+                    fail(e, "layer %d: more than %d compressed rows", layer, COMP_CAP);
+                    return;
+                }
+                copy(e, b, e->latent, 0, c->kv, (uint64_t)c->n * HD * 2, HD);
+                c->n++;
             }
-            qmv8(e, b, e->qrq, layer, "attn.indexer.wq_b", e->qi, 0, (int32_t)QL);
-            rope(e, b, e->qi, 0, IH, IHD, e->posb, 0, inv, per_i, zero);
-            fp4q(e, b, e->qi, 0, IH * IHD, 32, 0);
-            matvec(e, b, 0, e->attn_in, 0, layer, "attn.indexer.weights_proj.weight", e->wts, 0, D, IH);
-            float wscale = (float)(pow(IHD, -0.5) * pow(IH, -0.5));
-            dsn_arg ws[] = {BUF(e->wts), BUF(e->wts), VAL(wscale), VAL(IH)};
-            run(e, b, P_SCALE, ws, 4, 1, 1, 1, 32, 1);
-            dsn_arg is[] = {BUF(e->qi), BUF(e->comp[e->cur_index_k].index_k), BUF(e->wts), BUF(e->score), VAL(IH), VAL(IHD), VAL(T), VAL(visible)};
-            run(e, b, P_ISCORE, is, 8, T, 1, 1, IH * 32, 1);
-            uint32_t mode = layer == A->candidate_source_layer ? 1 : layer > A->candidate_source_layer ? 2 : 0;
-            uint32_t cblk = (uint32_t)A->candidate_block_size;
-            dsn_arg sel[] = {BUF(e->score), BUF(e->topk), BUF(e->cand), VAL(T), VAL(visible), VAL(TOPK), VAL(mode), VAL(cblk)};
-            run(e, b, P_ISEL, sel, 8, 1, 1, 1, 1024, 1);
-        }
-        if (have_latent) {
-            LABEL("attn.compress");
-            rope(e, b, e->latent, 0, 1, HD, e->gposb, gpo, inv, 1, zero);
-            fp4q(e, b, e->latent, 0, HD, 16, one);
-            if (c->n >= COMP_CAP) {
-                fail(e, "layer %d: more than %d compressed rows", layer, COMP_CAP);
-                return;
-            }
-            copy(e, b, e->latent, 0, c->kv, (uint64_t)c->n * HD * 2, HD);
-            c->n++;
         }
         nc = TOPK;
         compbuf = e->comp[e->cur_source].kv;
     }
 
-    // the core, inverse rope, act_quant, wo_a by group, wo_b
+    // the core, row by row; then inverse rope, act_quant, wo_a by group, wo_b
     LABEL("attn.core");
     float scale = 1.0f / sqrtf((float)HD);
     uint32_t win = WIN;
-    dsn_arg a[] = {BUF(e->q), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ratio ? (dsn_arg)BUF(e->topk) : (dsn_arg)AT(e->wkeys, wko),
-                   AT(wbuf(e, layer), woff(e, layer, "attn.attn_sink")), BUF(e->o), VAL(HD), VAL(win), VAL(nc), VAL(scale)};
-    run(e, b, P_ATTN, a, 11, H / ATTN_HEADS, 1, 1, 1024, 1);
+    for (int r = 0; r < L; r++) {
+        const uint64_t wko = ((uint64_t)layer * FW_MAX + r) * WIN * 4, qo = (uint64_t)r * H * HD * 2;
+        dsn_arg a[] = {AT(e->q, qo), BUF(ring), AT(e->wkeys, wko), BUF(compbuf),
+                       ratio ? (dsn_arg)AT(e->topk, (uint64_t)r * TOPK * 4) : (dsn_arg)AT(e->wkeys, wko),
+                       AT(wbuf(e, layer), woff(e, layer, "attn.attn_sink")), AT(e->o, qo), VAL(HD), VAL(win), VAL(nc), VAL(scale)};
+        run(e, b, P_ATTN, a, 11, H / ATTN_HEADS, 1, 1, 1024, 1);
+    }
     LABEL("attn.out");
-    rope(e, b, e->o, 0, H, HD, e->posb, 0, inv, per_q, one);
-    act_quant(e, b, e->o, 0, e->o, 0, H * HD);
+    rope(e, b, e->o, 0, (uint32_t)L * H, HD, e->posb, 0, inv, per_q, one);
+    act_quant(e, b, e->o, 0, e->o, 0, (uint32_t)L * H * HD);
     const st_tensor *wt = st_find(&e->bd.dense[layer], "attn.wo_a.weight");
     const int32_t N = (int32_t)(wt->shape[0] / OG), K = (int32_t)(H * HD / OG);
-    {
-        // wo_a: block-diagonal over the groups, in one dispatch
+    for (int r = 0; r < L; r++) {
+        // wo_a: block-diagonal over the groups, in one dispatch per row
         dsn_arg q8[] = {AT(wbuf(e, layer), woff(e, layer, "attn.wo_a.weight")), AT(wbuf(e, layer), woff(e, layer, "attn.wo_a.scales")),
-                        BUF(e->o), BUF(e->oa), VAL(K), VAL(N)};
+                        AT(e->o, (uint64_t)r * H * HD * 2), AT(e->oa, (uint64_t)r * OG * N * 2), VAL(K), VAL(N)};
         run(e, b, P_GQMV8F, q8, 6, 1, (uint32_t)(N + 7) / 8, OG, 32, 2);
     }
-    linear8(e, b, e->oa, 0, e->oaq, layer, "attn.wo_b", e->attn_out, 0, (int32_t)(OG * N));
+    act_quant(e, b, e->oa, 0, e->oaq, 0, (uint32_t)L * OG * N);
+    qmv8_rows(e, b, e->oaq, layer, "attn.wo_b", e->attn_out, 0, (int32_t)(OG * N), L);
 
-    // the new row joins the window, in the slot of the position that just left it
-    const int slot = P % (int)WIN;
-    copy(e, b, ring, newrow, ring, (uint64_t)slot * HD * 2, HD);
-    e->ring_pos[layer][slot] = P;
+    // the new rows join the window, each in the slot of the position that just left it
+    for (int r = 0; r < L; r++) {
+        const int slot = (P0 + r) % (int)WIN;
+        copy(e, b, ring, newrow + (uint64_t)r * HD * 2, ring, (uint64_t)slot * HD * 2, HD);
+        e->ring_pos[layer][slot] = P0 + r;
+    }
 }
 
 // ---- the routed experts of one layer, once its ids are known
 
-// encodes experts rows [r0, r0 + n) of this layer's pairs: w1 and w3 on the shared input, the
-// weighted SwiGLU, fp8 fake-quant, w2. Row i's output goes to oe row i.
-static void expert_group(dsn_engine *e, dsn_batch *b, int layer, uint32_t r0, uint32_t n) {
+// encodes pairs [p0, p0 + n) of this layer's (row, slot) list: w1 and w3 on the pair's row of xq,
+// the weighted SwiGLU, fp8 fake-quant, w2. Pair i's output goes to oe row i.
+static void expert_group(dsn_engine *e, dsn_batch *b, int layer, uint32_t p0, uint32_t n) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, I = (uint32_t)A->moe_inter_dim;
-    const uint64_t po = ((uint64_t)layer * MAX_K + r0) * 8;
+    const uint64_t po = ((uint64_t)layer * MAXP + p0) * 8;
     const dsn_expert_file *ef = &e->bd.experts[layer];
     float limit = (float)A->swiglu_limit;
     uint32_t use = 1;
@@ -569,8 +631,8 @@ static void expert_group(dsn_engine *e, dsn_batch *b, int layer, uint32_t r0, ui
             int32_t K, N;
             uint32_t slots0, n;
         } g2 = {e->slot_stride, {p1->q_off, p3->q_off}, {p1->s_off, p3->s_off}, p1->in, p1->out, (uint32_t)e->slots0, n};
-        dsn_arg a[] = {BUF(e->slab[0]), BUF(e->xq), AT(e->ge, (uint64_t)r0 * I * 2), AT(e->pairs1, po), VAL(g2), BUF(e->slab[1]),
-                       AT(e->ue, (uint64_t)r0 * I * 2)};
+        dsn_arg a[] = {BUF(e->slab[0]), BUF(e->xq), AT(e->ge, (uint64_t)p0 * I * 2), AT(e->pairs1, po), VAL(g2), BUF(e->slab[1]),
+                       AT(e->ue, (uint64_t)p0 * I * 2)};
         run(e, b, P_G4F2, a, 7, 1, (uint32_t)(p1->out + 7) / 8, 2 * n, 32, 2);
     }
     for (int pj = both ? 2 : 0; pj < 3; pj++) {
@@ -582,104 +644,119 @@ static void expert_group(dsn_engine *e, dsn_batch *b, int layer, uint32_t r0, ui
         } ga = {e->slot_stride, pr->q_off, pr->s_off, pr->in, pr->out, (uint32_t)e->slots0};
         int fast = pr->out % 8 == 0 && pr->in % 512 == 0;
         if (pj == 2) {
-            dsn_arg s[] = {AT(e->ge, r0 * I * 2), AT(e->ue, r0 * I * 2), AT(e->rw2, ((uint64_t)layer * MAX_K + r0) * 4), AT(e->he, r0 * I * 2),
+            dsn_arg s[] = {AT(e->ge, p0 * I * 2), AT(e->ue, p0 * I * 2), AT(e->rw2, ((uint64_t)layer * MAXP + p0) * 4), AT(e->he, p0 * I * 2),
                            VAL(I), VAL(limit), VAL(use)};
             run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, n, 1, 256, 1);
-            act_quant(e, b, e->he, r0 * I * 2, e->he, r0 * I * 2, n * I);
+            act_quant(e, b, e->he, p0 * I * 2, e->he, p0 * I * 2, n * I);
         }
-        // w1 and w3 read the one input row; w2 reads row i of he (pairs2 hold rows relative to r0)
+        // w1 and w3 read the pair's row of xq; w2 reads pair i's row of he (pairs2 hold rows relative to p0)
         int xin = pj < 2 ? e->xq : e->he;
-        uint64_t xo = pj < 2 ? 0 : (uint64_t)r0 * I * 2;
+        uint64_t xo = pj < 2 ? 0 : (uint64_t)p0 * I * 2;
         int yout = pj == 0 ? e->ge : pj == 1 ? e->ue : e->oe;
-        uint64_t yo = (uint64_t)r0 * (pj < 2 ? I : D) * 2;
+        uint64_t yo = (uint64_t)p0 * (pj < 2 ? I : D) * 2;
         dsn_arg a[] = {BUF(e->slab[0]), AT(xin, xo), AT(yout, yo), AT(pj < 2 ? e->pairs1 : e->pairs2, po), VAL(ga), BUF(e->slab[1])};
         run(e, b, fast ? P_G4F : P_G4, a, 6, 1, (uint32_t)(pr->out + 7) / 8, n, 32, 2);
     }
 }
 
-// The routed experts of one layer, once its ids are known. Cached experts go first, in a
-// command buffer committed at once, so the GPU computes them while the missing ones are read;
-// then this layer's reads are waited for, guesses for the next layer started, and the rest run.
-static int routed(dsn_engine *e, dsn_batch *b, int layer) {
+// The routed experts of one layer for all L rows, once their ids are known: one list of
+// (row, slot) pairs over the rows' experts. Cached experts go first, in a command buffer committed
+// at once, so the GPU computes them while the missing ones are read; then this layer's reads are
+// waited for, guesses for the next layer started, and the rest run. Each row's sum then adds its
+// experts in the router's order.
+static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
     const dsn_args *A = &e->bd.args;
-    const uint32_t D = (uint32_t)A->dim, k = (uint32_t)A->n_activated_experts;
+    const uint32_t D = (uint32_t)A->dim, k = (uint32_t)A->n_activated_experts, np = (uint32_t)L * k;
     const uint32_t *ids = C(e->ids);
     const float *w = C(e->rw);
     e->tick++;
     e->pin_tick = e->tick;
     // order: ready hits first, then experts being read or to be read
-    int slot[MAX_K], ready[MAX_K];
-    for (uint32_t i = 0; i < k; i++) {
-        const int key = layer * A->n_routed_experts + (int)ids[i];
+    int slot[MAXP], ready[MAXP];
+    for (uint32_t p = 0; p < np; p++) {
+        const uint32_t r = p / k, j = p % k;
+        const int key = layer * A->n_routed_experts + (int)ids[r * MAX_K + j];
         int s = e->slot_of[key];
         if (s >= 0) {
             e->slot_used[s] = e->tick;
-            ready[i] = slot_ready(e, s);
+            ready[p] = slot_ready(e, s);
             if (guess_fresh(e, s)) e->st.spec_used++;  // the layer it was guessed for uses it
             e->slot_guess[s] = 0;
             e->st.expert_hits++;
         } else {
             s = claim_slot(e, key);
             if (s < 0) return -1;
-            start_read(e, layer, (int)ids[i], s);
-            ready[i] = 0;
+            start_read(e, layer, (int)ids[r * MAX_K + j], s);
+            ready[p] = 0;
             e->st.expert_misses++;
         }
-        slot[i] = s;
+        slot[p] = s;
     }
-    uint32_t order[MAX_K], h = 0;
-    for (uint32_t i = 0; i < k; i++)
-        if (ready[i]) order[h++] = i;
+    uint32_t order[MAXP], h = 0;
+    for (uint32_t p = 0; p < np; p++)
+        if (ready[p]) order[h++] = p;
     uint32_t n = h;
-    for (uint32_t i = 0; i < k; i++)
-        if (!ready[i]) order[n++] = i;
-    uint32_t *pb1 = (uint32_t *)C(e->pairs1) + (size_t)layer * MAX_K * 2, *pb2 = (uint32_t *)C(e->pairs2) + (size_t)layer * MAX_K * 2;
-    float *w2 = (float *)C(e->rw2) + (size_t)layer * MAX_K;
-    uint32_t *at = (uint32_t *)C(e->moe_at) + (size_t)layer * MAX_K;  // the router's i-th expert ran as row at[i]
-    for (uint32_t r = 0; r < k; r++) {
-        pb1[2 * r] = 0, pb1[2 * r + 1] = (uint32_t)slot[order[r]];
-        pb2[2 * r] = r < h ? r : r - h, pb2[2 * r + 1] = (uint32_t)slot[order[r]];
-        w2[r] = w[order[r]];
-        at[order[r]] = r;
+    for (uint32_t p = 0; p < np; p++)
+        if (!ready[p]) order[n++] = p;
+    uint32_t *pb1 = (uint32_t *)C(e->pairs1) + (size_t)layer * MAXP * 2, *pb2 = (uint32_t *)C(e->pairs2) + (size_t)layer * MAXP * 2;
+    float *w2 = (float *)C(e->rw2) + (size_t)layer * MAXP;
+    uint32_t *at = (uint32_t *)C(e->moe_at) + (size_t)layer * MAXP;  // pair p (row p / k's j-th expert) ran as row at[p]
+    for (uint32_t q = 0; q < np; q++) {
+        const uint32_t p = order[q], r = p / k, j = p % k;
+        pb1[2 * q] = r, pb1[2 * q + 1] = (uint32_t)slot[p];
+        pb2[2 * q] = q < h ? q : q - h, pb2[2 * q + 1] = (uint32_t)slot[p];
+        w2[q] = w[r * MAX_K + j];
+        at[p] = q;
     }
     if (h) expert_group(e, b, layer, 0, h);
     dsn_batch_commit(b);
-    for (uint32_t r = h; r < k; r++) wait_slot(e, slot[order[r]]);
+    for (uint32_t q = h; q < np; q++) wait_slot(e, slot[order[q]]);
     if (e->read_failed) return fail(e, "reading an expert of layer %d failed", layer);
     if (e->spec_k && layer + 1 < A->n_layers) speculate(e, layer + 1, C(e->pred), e->spec_k);
-    if (h < k) expert_group(e, b, layer, h, k - h);
-    dsn_arg s[] = {BUF(e->shared), BUF(e->oe), BUF(e->moe_out), VAL(D), VAL(k), AT(e->moe_at, (uint64_t)layer * MAX_K * 4)};
-    run(e, b, P_MOESUM, s, 6, (D + 255) / 256, 1, 1, 256, 1);
+    if (h < np) expert_group(e, b, layer, h, np - h);
+    for (int r = 0; r < L; r++) {
+        dsn_arg s[] = {AT(e->shared, (uint64_t)r * D * 4), BUF(e->oe), AT(e->moe_out, (uint64_t)r * D * 2), VAL(D), VAL(k),
+                       AT(e->moe_at, ((uint64_t)layer * MAXP + (uint64_t)r * k) * 4)};
+        run(e, b, P_MOESUM, s, 6, (D + 255) / 256, 1, 1, 256, 1);
+    }
     return 0;
 }
 
-// ---- one step
+// ---- a forward over L tokens
 
-int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen) {
+int dsn_engine_forward(dsn_engine *e, const int *tokens, int L, float *logits, char *err, size_t errlen) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, I = (uint32_t)A->moe_inter_dim, n_exp = (uint32_t)A->n_routed_experts;
     const uint32_t k = (uint32_t)A->n_activated_experts, V = (uint32_t)A->vocab_size;
+    const uint64_t XS = (uint64_t)4 * D * 2, MS = (uint64_t)A->n_layers * 24 * 4;  // a row's streams and its hc mixes
     double t0 = now_s();
     e->bad = 0;
-    if (token < 0 || token >= A->vocab_size) {
-        snprintf(err, errlen, "token %d out of range", token);
+    if (L < 1 || L > FW_MAX) {
+        snprintf(err, errlen, "%d tokens in one forward; at most %d", L, FW_MAX);
         return -1;
     }
+    for (int r = 0; r < L; r++)
+        if (tokens[r] < 0 || tokens[r] >= A->vocab_size) {
+            snprintf(err, errlen, "token %d out of range", tokens[r]);
+            return -1;
+        }
 
     // Engram history and rows: the hashes depend only on tokens, so their reads go first
-    if (e->n_cids == e->cap_cids) {
-        e->cap_cids = e->cap_cids ? e->cap_cids * 2 : 4096;
-        e->cids = realloc(e->cids, e->cap_cids * sizeof *e->cids);
+    for (int r = 0; r < L; r++) {
+        if (e->n_cids == e->cap_cids) {
+            e->cap_cids = e->cap_cids ? e->cap_cids * 2 : 4096;
+            e->cids = realloc(e->cids, e->cap_cids * sizeof *e->cids);
+        }
+        e->cids[e->n_cids++] = ((const int64_t *)e->tmap.data)[tokens[r]];
     }
-    e->cids[e->n_cids++] = ((const int64_t *)e->tmap.data)[token];
-    if (A->n_engram) read_engram_rows(e);
-    *(int32_t *)C(e->posb) = e->pos;
+    if (A->n_engram) read_engram_rows(e, L);
+    for (int r = 0; r < L; r++) ((int32_t *)C(e->posb))[r] = e->pos + r;
 
     dsn_batch *b = dsn_batch_begin(e->g);
-    // the embedding row into all four streams
-    memcpy(C(e->head_x), e->bd.embed + (size_t)token * D, D * 2);
-    {
-        dsn_arg a[] = {BUF(e->head_x), BUF(e->x), VAL(D)};
+    // each token's embedding row into its four streams
+    for (int r = 0; r < L; r++) {
+        memcpy((char *)C(e->head_x) + (size_t)r * D * 2, e->bd.embed + (size_t)tokens[r] * D, D * 2);
+        dsn_arg a[] = {AT(e->head_x, (uint64_t)r * D * 2), AT(e->x, r * XS), VAL(D)};
         LABEL("embed");
         run(e, b, P_REP4, a, 3, (D + 255) / 256, 4, 1, 256, 1);
     }
@@ -688,28 +765,40 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
     for (int layer = 0; layer < A->n_layers && !e->bad; layer++) {
         const uint64_t mo = (uint64_t)layer * 24 * 4;
         LABEL("engram");
-        if (e->engram_of[layer] >= 0) engram(e, b, layer, e->engram_of[layer]);
+        if (e->engram_of[layer] >= 0) {
+            for (int r = 0; r < L; r++) engram(e, b, layer, e->engram_of[layer], r);
+            int t = e->x;  // the gated streams become the block's input
+            e->x = e->s2;
+            e->s2 = t;
+        }
         LABEL("hc");
-        hc_mix(e, b, e->x, layer, "attn", e->mix_a, mo);
-        hc_pre(e, b, e->x, layer ? e->mix_f : e->pre0, layer ? mo - 24 * 4 : 0, e->t1);
-        rms_norm(e, b, e->t1, 0, layer, "attn_norm.weight", e->attn_in, 0, D);
-        attention(e, b, layer);
+        for (int r = 0; r < L; r++) {
+            hc_mix(e, b, e->x, r * XS, layer, "attn", e->mix_a, r * MS + mo);
+            hc_pre(e, b, e->x, r * XS, layer ? e->mix_f : e->pre0, layer ? r * MS + mo - 24 * 4 : 0, e->t1, (uint64_t)r * D * 2);
+        }
+        rms_rows(e, b, e->t1, 0, layer, "attn_norm.weight", e->attn_in, 0, D, L);
+        attention(e, b, layer, L);
+        if (e->bad) break;
         LABEL("hc");
-        hc_post(e, b, e->attn_out, e->x, e->mix_a, mo, e->s2);
-        hc_mix(e, b, e->s2, layer, "ffn", e->mix_f, mo);
-        hc_pre(e, b, e->s2, e->mix_a, mo, e->t1);
-        rms_norm(e, b, e->t1, 0, layer, "ffn_norm.weight", e->ffn_in, 0, D);
+        for (int r = 0; r < L; r++) {
+            hc_post(e, b, e->attn_out, (uint64_t)r * D * 2, e->x, r * XS, e->mix_a, r * MS + mo, e->s2, r * XS);
+            hc_mix(e, b, e->s2, r * XS, layer, "ffn", e->mix_f, r * MS + mo);
+            hc_pre(e, b, e->s2, r * XS, e->mix_a, r * MS + mo, e->t1, (uint64_t)r * D * 2);
+        }
+        rms_rows(e, b, e->t1, 0, layer, "ffn_norm.weight", e->ffn_in, 0, D, L);
         // routing, and the shared expert, which doesn't wait for it
         LABEL("moe.router");
-        matvec(e, b, 1, e->ffn_in, 0, layer, "ffn.gate.weight", e->logits, 0, D, n_exp);
         {
             int wb = wbuf(e, layer);
-            dsn_arg r[] = {BUF(e->logits), AT(wb, woff(e, layer, "ffn.gate.bias")), BUF(e->ids), BUF(e->rw), VAL(n_exp), VAL(k),
-                           VAL(route_scale)};
-            run(e, b, P_ROUTER, r, 7, 1, 1, 1, 512, 1);
+            for (int r = 0; r < L; r++) {
+                matvec(e, b, 1, e->ffn_in, (uint64_t)r * D * 2, layer, "ffn.gate.weight", e->logits, (uint64_t)r * n_exp * 4, D, n_exp);
+                dsn_arg rr[] = {AT(e->logits, (uint64_t)r * n_exp * 4), AT(wb, woff(e, layer, "ffn.gate.bias")), AT(e->ids, (uint64_t)r * MAX_K * 4),
+                                AT(e->rw, (uint64_t)r * MAX_K * 4), VAL(n_exp), VAL(k), VAL(route_scale)};
+                run(e, b, P_ROUTER, rr, 7, 1, 1, 1, 512, 1);
+            }
             if (e->spec_k && layer + 1 < A->n_layers) {
-                // guesses for the next layer: its own router on this layer's ffn input, as the reference does
-                matvec(e, b, 1, e->ffn_in, 0, layer + 1, "ffn.gate.weight", e->plogits, 0, D, n_exp);
+                // guesses for the next layer: its own router on this layer's ffn input (the last row's), as the reference does
+                matvec(e, b, 1, e->ffn_in, (uint64_t)(L - 1) * D * 2, layer + 1, "ffn.gate.weight", e->plogits, 0, D, n_exp);
                 uint32_t sk = (uint32_t)e->spec_k;
                 dsn_arg p[] = {BUF(e->plogits), AT(wbuf(e, layer + 1), woff(e, layer + 1, "ffn.gate.bias")), BUF(e->pred), BUF(e->pw),
                                VAL(n_exp), VAL(sk), VAL(route_scale)};
@@ -721,17 +810,24 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
         const uint64_t routed_mark = dsn_batch_mark(b);
         LABEL("moe.shared");
         // one fp8 fake-quant of the ffn input serves w1, w3 and the routed experts
-        act_quant(e, b, e->ffn_in, 0, e->xq, 0, D);
-        qmv8_pair(e, b, e->xq, layer, "ffn.shared_experts.w1", e->gs, 0, "ffn.shared_experts.w3", e->us, 0, (int32_t)D);
+        act_quant(e, b, e->ffn_in, 0, e->xq, 0, (uint32_t)L * D);
+        if (L == 1) {
+            qmv8_pair(e, b, e->xq, 0, layer, "ffn.shared_experts.w1", e->gs, 0, "ffn.shared_experts.w3", e->us, 0, (int32_t)D);
+        } else {
+            qmv8_rows(e, b, e->xq, layer, "ffn.shared_experts.w1", e->gs, 0, (int32_t)D, L);
+            qmv8_rows(e, b, e->xq, layer, "ffn.shared_experts.w3", e->us, 0, (int32_t)D, L);
+        }
         {
             dsn_arg s[] = {BUF(e->gs), BUF(e->us), BUF(e->rw), BUF(e->hs), VAL(I), VAL(limit), VAL(zero)};
-            run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, 1, 1, 256, 1);
+            run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, (uint32_t)L, 1, 256, 1);
         }
-        linear8(e, b, e->hs, 0, e->hq, layer, "ffn.shared_experts.w2", e->shared_bf, 0, (int32_t)I);
+        act_quant(e, b, e->hs, 0, e->hq, 0, (uint32_t)L * I);
+        qmv8_rows(e, b, e->hq, layer, "ffn.shared_experts.w2", e->shared_bf, 0, (int32_t)I, L);
         {
             // bf16 -> f32 for the shared output: moe_sum takes f32
-            dsn_arg c[] = {BUF(e->shared_bf), BUF(e->shared), VAL(D)};
-            run(e, b, P_B2F, c, 3, (D + 255) / 256, 1, 1, 256, 1);
+            uint32_t n = (uint32_t)L * D;
+            dsn_arg c[] = {BUF(e->shared_bf), BUF(e->shared), VAL(n)};
+            run(e, b, P_B2F, c, 3, (n + 255) / 256, 1, 1, 256, 1);
         }
         dsn_batch_commit(b);
         {
@@ -745,21 +841,21 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
             }
         }
         LABEL("moe.routed");
-        if (routed(e, b, layer)) break;
+        if (routed(e, b, layer, L)) break;
         LABEL("hc");
-        hc_post(e, b, e->moe_out, e->s2, e->mix_f, mo, e->x);
-        if (e->keep) copy(e, b, e->x, 0, e->keepb, (uint64_t)layer * 4 * D * 2, 4 * D);
+        for (int r = 0; r < L; r++) hc_post(e, b, e->moe_out, (uint64_t)r * D * 2, e->s2, r * XS, e->mix_f, r * MS + mo, e->x, r * XS);
+        if (e->keep && L == 1) copy(e, b, e->x, 0, e->keepb, (uint64_t)layer * 4 * D * 2, 4 * D);
     }
     if (!e->bad) {
         const uint64_t last = (uint64_t)(A->n_layers - 1) * 24 * 4;
         LABEL("head");
-        hc_pre(e, b, e->x, e->mix_f, last, e->t1);
-        rms_norm(e, b, e->t1, 0, -1, "norm.weight", e->head_x, 0, D);
+        for (int r = 0; r < L; r++) hc_pre(e, b, e->x, r * XS, e->mix_f, r * MS + last, e->t1, (uint64_t)r * D * 2);
+        rms_rows(e, b, e->t1, 0, -1, "norm.weight", e->head_x, 0, D, L);
         int gb = e->gw.buf;
         int32_t KK = (int32_t)D, NN = (int32_t)V;
         dsn_arg a[] = {AT(gb, woff(e, -1, "head.weight")), AT(gb, woff(e, -1, "head.scales")), AT(gb, woff(e, -1, "head.biases")),
                        BUF(e->head_x), BUF(e->head_out), VAL(KK), VAL(NN)};
-        run(e, b, P_AFF8, a, 7, 1, V / 8, 1, 32, 2);
+        run(e, b, P_AFF8, a, 7, (uint32_t)L, V / 8, 1, 32, 2);
     }
     if (b && end_batch(e, b) && !e->bad) fail(e, "batch");
     if (e->bad) {
@@ -768,16 +864,20 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
     }
     if (logits) {
         const uint16_t *lb = C(e->head_out);
-        for (uint32_t i = 0; i < V; i++) {
+        for (size_t i = 0; i < (size_t)L * V; i++) {
             uint32_t u = (uint32_t)lb[i] << 16;
             memcpy(&logits[i], &u, 4);
         }
     }
-    if (e->keep) memcpy(e->keep, C(e->keepb), (size_t)A->n_layers * 4 * D * 2);
-    e->pos++;
-    e->st.steps++;
+    if (e->keep && L == 1) memcpy(e->keep, C(e->keepb), (size_t)A->n_layers * 4 * D * 2);
+    e->pos += L;
+    e->st.steps += L;
     e->st.step_s += now_s() - t0;
     return 0;
+}
+
+int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen) {
+    return dsn_engine_forward(e, &token, 1, logits, err, errlen);
 }
 
 // ---- setup
@@ -883,7 +983,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     memcpy(C(e->inv_comp), inv, sizeof inv);
 
     for (int i = 0; i < A->n_layers; i++) {
-        e->ring[i] = alloc(e, (WIN + 1) * HD * 2);
+        e->ring[i] = alloc(e, (WIN + FW_MAX) * HD * 2);  // the window, then a forward's new rows
         for (uint32_t j = 0; j < WIN; j++) e->ring_pos[i][j] = -1;
         if (e->is_source[i]) {
             e->comp[i].kv = alloc(e, (size_t)COMP_CAP * HD * 2);
@@ -891,25 +991,30 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
             e->comp[i].rows = alloc(e, 4 * HD * 4);
         }
     }
-    const size_t n_ids = 128, row_bytes = A->n_engram ? e->bd.engram[0].row_bytes : 160;
-    e->x = alloc(e, 4 * D * 2), e->s2 = alloc(e, 4 * D * 2);
-    e->mix_a = alloc(e, (size_t)A->n_layers * 24 * 4), e->mix_f = alloc(e, (size_t)A->n_layers * 24 * 4);
+    // Working buffers. Those holding a token's values have a row per token of a forward (F rows);
+    // those used and finished within one row's turn (t1's later uses, latent, qi, wts, score,
+    // erows, erq, ekv, hcpart) are shared, since the GPU runs a batch's dispatches in order.
+    const size_t n_ids = 128, row_bytes = A->n_engram ? e->bd.engram[0].row_bytes : 160, F = FW_MAX;
+    e->eraw_stride = DSN_MAX_ENGRAM * n_ids * row_bytes;
+    e->x = alloc(e, F * 4 * D * 2), e->s2 = alloc(e, F * 4 * D * 2);
+    e->mix_a = alloc(e, F * A->n_layers * 24 * 4), e->mix_f = alloc(e, F * A->n_layers * 24 * 4);
     e->pre0 = alloc(e, 16);
-    e->t1 = alloc(e, 32768 * 2), e->attn_in = alloc(e, D * 2), e->ffn_in = alloc(e, D * 2), e->xq = alloc(e, 32768 * 2);
-    e->qr = alloc(e, A->q_lora_rank * 2), e->qrq = alloc(e, A->q_lora_rank * 2), e->q = alloc(e, H * HD * 2), e->o = alloc(e, H * HD * 2);
-    e->oa = alloc(e, 8192 * 2), e->oaq = alloc(e, 8192 * 2), e->attn_out = alloc(e, D * 2), e->latent = alloc(e, HD * 2);
+    e->t1 = alloc(e, F * 32768 * 2), e->attn_in = alloc(e, F * D * 2), e->ffn_in = alloc(e, F * D * 2), e->xq = alloc(e, F * 32768 * 2);
+    e->qr = alloc(e, F * A->q_lora_rank * 2), e->qrq = alloc(e, F * A->q_lora_rank * 2), e->q = alloc(e, F * H * HD * 2);
+    e->o = alloc(e, F * H * HD * 2);
+    e->oa = alloc(e, F * 8192 * 2), e->oaq = alloc(e, F * 8192 * 2), e->attn_out = alloc(e, F * D * 2), e->latent = alloc(e, HD * 2);
     e->qi = alloc(e, (size_t)A->index_n_heads * A->index_head_dim * 2), e->wts = alloc(e, (size_t)A->index_n_heads * 2);
-    e->score = alloc(e, COMP_CAP * 4), e->topk = alloc(e, (size_t)A->index_topk * 4), e->cand = alloc(e, COMP_CAP);
-    e->posb = alloc(e, 16), e->gposb = alloc(e, (size_t)A->n_layers * 4), e->wkeys = alloc(e, (size_t)A->n_layers * WIN * 4);
-    e->logits = alloc(e, (size_t)A->n_routed_experts * 4), e->ids = alloc(e, MAX_K * 4), e->rw = alloc(e, MAX_K * 4);
-    e->gs = alloc(e, I * 2), e->us = alloc(e, I * 2), e->hs = alloc(e, I * 2), e->hq = alloc(e, I * 2);
-    e->shared_bf = alloc(e, D * 2), e->shared = alloc(e, D * 4);
-    e->ge = alloc(e, MAX_K * I * 2), e->ue = alloc(e, MAX_K * I * 2), e->he = alloc(e, MAX_K * I * 2), e->oe = alloc(e, MAX_K * D * 2);
-    e->moe_out = alloc(e, D * 2);
-    e->pairs1 = alloc(e, (size_t)A->n_layers * MAX_K * 8), e->pairs2 = alloc(e, (size_t)A->n_layers * MAX_K * 8);
-    e->eraw = alloc(e, DSN_MAX_ENGRAM * n_ids * row_bytes), e->erows = alloc(e, n_ids * 256 * 2), e->erq = alloc(e, n_ids * 256 * 2);
+    e->score = alloc(e, COMP_CAP * 4), e->topk = alloc(e, F * A->index_topk * 4), e->cand = alloc(e, F * COMP_CAP);
+    e->posb = alloc(e, F * 4), e->gposb = alloc(e, F * A->n_layers * 4), e->wkeys = alloc(e, F * A->n_layers * WIN * 4);
+    e->logits = alloc(e, F * A->n_routed_experts * 4), e->ids = alloc(e, F * MAX_K * 4), e->rw = alloc(e, F * MAX_K * 4);
+    e->gs = alloc(e, F * I * 2), e->us = alloc(e, F * I * 2), e->hs = alloc(e, F * I * 2), e->hq = alloc(e, F * I * 2);
+    e->shared_bf = alloc(e, F * D * 2), e->shared = alloc(e, F * D * 4);
+    e->ge = alloc(e, MAXP * I * 2), e->ue = alloc(e, MAXP * I * 2), e->he = alloc(e, MAXP * I * 2), e->oe = alloc(e, MAXP * D * 2);
+    e->moe_out = alloc(e, F * D * 2);
+    e->pairs1 = alloc(e, (size_t)A->n_layers * MAXP * 8), e->pairs2 = alloc(e, (size_t)A->n_layers * MAXP * 8);
+    e->eraw = alloc(e, F * e->eraw_stride), e->erows = alloc(e, n_ids * 256 * 2), e->erq = alloc(e, n_ids * 256 * 2);
     e->ekv = alloc(e, 5 * D * 2);
-    e->head_x = alloc(e, D * 2), e->head_out = alloc(e, (size_t)A->vocab_size * 2);
+    e->head_x = alloc(e, F * D * 2), e->head_out = alloc(e, F * A->vocab_size * 2);
     e->keepb = alloc(e, (size_t)A->n_layers * 4 * D * 2);
     e->hcpart = alloc(e, HC_CHUNKS * 25 * 4);
     float pre0[4] = {1, 0, 0, 0};
@@ -942,8 +1047,8 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->fill_iters = o->fill_iters > 0 ? (uint32_t)o->fill_iters : 0;
     e->fill_sink = alloc(e, 32 * 4);
     e->pred = alloc(e, MAX_K * 4), e->plogits = alloc(e, (size_t)A->n_routed_experts * 4), e->pw = alloc(e, MAX_K * 4);
-    e->rw2 = alloc(e, (size_t)A->n_layers * MAX_K * 4);
-    e->moe_at = alloc(e, (size_t)A->n_layers * MAX_K * 4);
+    e->rw2 = alloc(e, (size_t)A->n_layers * MAXP * 4);
+    e->moe_at = alloc(e, (size_t)A->n_layers * MAXP * 4);
     for (int i = 0; i < A->n_layers * A->n_routed_experts; i++) e->slot_of[i] = -1;
     for (int i = 0; i < e->n_slots; i++) e->slot_key[i] = -1;
     if (e->bad) {

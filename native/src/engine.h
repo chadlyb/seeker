@@ -32,7 +32,12 @@ dsn_gpu *dsn_engine_gpu(dsn_engine *e);
 // compressed rows, indexer keys, compressor tails, the position and the Engram history.
 int dsn_engine_load_dump_state(dsn_engine *e, const char *dump_dir, char *err, size_t errlen);
 
-// Feeds one token at the current position. logits, if given, gets vocab_size floats.
+// Feeds L tokens (1 to 8) at the current position in one forward: a verify batch, or a prefill
+// chunk. logits, if given, gets L rows of vocab_size floats. Each row is bit-identical to feeding
+// the tokens one at a time, and so is the state the forward leaves.
+int dsn_engine_forward(dsn_engine *e, const int *tokens, int L, float *logits, char *err, size_t errlen);
+
+// Feeds one token at the current position: the forward with L = 1.
 int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen);
 
 // After each layer of the next steps, copy the streams [4, dim] bf16 into keep[layer]

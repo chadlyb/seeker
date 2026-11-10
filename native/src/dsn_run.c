@@ -4,7 +4,10 @@
 // Then it replays the last tokens twice from a snapshot, the second time with their experts all
 // cached, and reports that pass's time per token: the engine's compute cost.
 //
-//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--profile]
+//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--profile]
+//
+// --batch N feeds the tokens N at a time through one forward; every step must then match --batch 1
+// bit for bit (compare the logits_hash of the step events).
 
 #include "engine.h"
 #include "json.h"
@@ -70,7 +73,7 @@ int main(int argc, char **argv) {
     }
     const char *dump = argv[3];
     double cache_gib = 48;
-    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000;
+    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1;
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--profile")) profile = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--cache-gib")) cache_gib = atof(argv[++i]);
@@ -78,6 +81,11 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--flush")) flush = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--spec-k")) spec_k = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--fill")) fill = atoi(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--batch")) batch = atoi(argv[++i]);
+    }
+    if (batch < 1 || batch > 8) {
+        fprintf(stderr, "--batch takes 1 to 8 tokens per forward\n");
+        return 2;
     }
     char err[512] = {0};
     dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill};
@@ -122,7 +130,7 @@ int main(int argc, char **argv) {
     }
     if (sf) fclose(sf);
 
-    float *logits = malloc((size_t)V * sizeof *logits);
+    float *all_logits = malloc((size_t)batch * V * sizeof *all_logits);
     uint16_t *keep = malloc((size_t)L * 4 * D * 2);
     int agree = 0, compared = 0, steps = 0;
     double max_lse = 0;
@@ -130,29 +138,44 @@ int main(int argc, char **argv) {
     const int replay_from = n_tok - replay;
     dsn_engine_stats_reset(e);
     const double t1 = now_s(), busy1 = dsn_gpu_busy_s(dsn_engine_gpu(e));
-    for (int s = (int)P; s < n_tok; s++) {
+    for (int s = (int)P, n = 1; s < n_tok; s += n) {
+        // up to batch tokens per forward, stopping at the replay's start
+        n = batch < n_tok - s ? batch : n_tok - s;
+        if (s < replay_from && s + n > replay_from) n = replay_from - s;
         if (s == replay_from) snap = dsn_engine_snapshot(e);
         int dumped = 0;
-        for (size_t i = 0; i < dsteps->len; i++) dumped |= (int)dsteps->items[i].number == s;
+        for (size_t i = 0; i < dsteps->len; i++) dumped |= n == 1 && (int)dsteps->items[i].number == s;
         dsn_engine_keep_layer_outputs(e, dumped ? keep : NULL);
-        if (dsn_engine_step(e, (int)tokens->items[s].number, logits, err, sizeof err)) {
+        int toks[8];
+        for (int r = 0; r < n; r++) toks[r] = (int)tokens->items[s + r].number;
+        if (dsn_engine_forward(e, toks, n, all_logits, err, sizeof err)) {
             fprintf(stderr, "step %d: %s\n", s, err);
             return 1;
         }
-        int top;
-        double lse = logsumexp(logits, V, &top);
         dsn_engine_stats so_far = dsn_engine_stats_get(e);
-        printf("{\"event\": \"step\", \"step\": %d, \"top\": %d, \"ref_top\": %d, \"logsumexp\": %.6f, \"t\": %.4f, \"misses\": %llu, "
-               "\"spec_reads\": %llu, \"read_wait\": %.4f, \"gpu_busy\": %.4f}\n",
-               s, top, ref_top[s], lse, now_s() - t1, (unsigned long long)so_far.expert_misses, (unsigned long long)so_far.spec_reads,
-               so_far.read_s, dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy1);
-        steps++;
-        if (ref_top[s] >= 0) {
-            compared++;
-            agree += top == ref_top[s];
-            if (fabs(lse - ref_lse[s]) > max_lse) max_lse = fabs(lse - ref_lse[s]);
+        for (int r = 0; r < n; r++) {
+            const float *lg = all_logits + (size_t)r * V;
+            int top;
+            double lse = logsumexp(lg, V, &top);
+            // FNV-1a over the logits' bits: equal hashes mean bit-identical logits
+            uint64_t hash = 0xcbf29ce484222325ull;
+            const uint8_t *lb = (const uint8_t *)lg;
+            for (size_t i = 0; i < (size_t)V * 4; i++) hash = (hash ^ lb[i]) * 0x100000001b3ull;
+            printf("{\"event\": \"step\", \"step\": %d, \"top\": %d, \"ref_top\": %d, \"logsumexp\": %.6f, \"logits_hash\": \"%016llx\", "
+                   "\"t\": %.4f, \"misses\": %llu, \"spec_reads\": %llu, \"read_wait\": %.4f, \"gpu_busy\": %.4f}\n",
+                   s + r, top, ref_top[s + r], lse, (unsigned long long)hash, now_s() - t1, (unsigned long long)so_far.expert_misses,
+                   (unsigned long long)so_far.spec_reads, so_far.read_s, dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy1);
+            steps++;
+            if (ref_top[s + r] >= 0) {
+                compared++;
+                agree += top == ref_top[s + r];
+                if (fabs(lse - ref_lse[s + r]) > max_lse) max_lse = fabs(lse - ref_lse[s + r]);
+            }
         }
         if (!dumped) continue;
+        const float *logits = all_logits;  // a dumped step runs alone
+        int top;
+        const double lse = logsumexp(logits, V, &top);
         // every layer's output, then the logits
         for (int layer = 0; layer < L; layer++) {
             snprintf(path, sizeof path, "%s/step%03d/L%02d.hc_post.ffn.npy", dump, s, layer);
@@ -213,14 +236,19 @@ int main(int argc, char **argv) {
             dsn_gpu_profile(dsn_engine_gpu(e), pass == 2);
             int ok = 0;
             const double busy0 = dsn_gpu_busy_s(dsn_engine_gpu(e)), t = now_s();
-            for (int s = replay_from; s < n_tok; s++) {
-                if (dsn_engine_step(e, (int)tokens->items[s].number, logits, err, sizeof err)) {
+            for (int s = replay_from, n = 1; s < n_tok; s += n) {
+                n = batch < n_tok - s ? batch : n_tok - s;
+                int toks[8];
+                for (int r = 0; r < n; r++) toks[r] = (int)tokens->items[s + r].number;
+                if (dsn_engine_forward(e, toks, n, all_logits, err, sizeof err)) {
                     fprintf(stderr, "replay: %s\n", err);
                     return 1;
                 }
-                int top;
-                logsumexp(logits, V, &top);
-                ok += top == ref_top[s];
+                for (int r = 0; r < n; r++) {
+                    int top;
+                    logsumexp(all_logits + (size_t)r * V, V, &top);
+                    ok += top == ref_top[s + r];
+                }
             }
             double dt = now_s() - t, busy = dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy0;
             st = dsn_engine_stats_get(e);

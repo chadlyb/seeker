@@ -1,0 +1,6 @@
+batch 1: "top_agree": 47 "ms_per_token": 33.5 gpu_busy_ms_per_token": 32.6 
+batch 2: "top_agree": 47 "ms_per_token": 24.9 gpu_busy_ms_per_token": 24.3 
+batch 3: "top_agree": 47 "ms_per_token": 22.5 gpu_busy_ms_per_token": 21.9 
+batch 4: "top_agree": 47 "ms_per_token": 20.9 gpu_busy_ms_per_token": 20.5 
+batch 6: "top_agree": 47 "ms_per_token": 19.7 gpu_busy_ms_per_token": 19.1 
+batch 8: "top_agree": 47 "ms_per_token": 19.2 gpu_busy_ms_per_token": 18.7 
