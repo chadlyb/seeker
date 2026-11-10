@@ -9,7 +9,7 @@ FRAMEWORKS = -framework Metal -framework Foundation
 BUILD = build
 CORE = $(BUILD)/json.o $(BUILD)/safetensors.o $(BUILD)/build.o $(BUILD)/gpu.o $(BUILD)/resident.o $(BUILD)/npy.o $(BUILD)/engine.o
 
-all: $(BUILD)/metal_smoke $(BUILD)/dsn_inspect $(BUILD)/dsn_kernels $(BUILD)/dsn_layer_test $(BUILD)/dsn_run $(BUILD)/dsn_batch_test $(BUILD)/dsn_draft_test $(BUILD)/dsn_gen
+all: $(BUILD)/metal_smoke $(BUILD)/dsn_inspect $(BUILD)/dsn_kernels $(BUILD)/dsn_layer_test $(BUILD)/dsn_run $(BUILD)/dsn_batch_test $(BUILD)/dsn_draft_test $(BUILD)/dsn_gen $(BUILD)/dsn_pread
 
 $(BUILD)/%.o: src/%.c src/*.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -40,6 +40,9 @@ $(BUILD)/dsn_gen: $(BUILD)/dsn_gen.o $(CORE)
 
 $(BUILD)/dsn_run: $(BUILD)/dsn_run.o $(CORE)
 	$(CC) $^ -o $@ $(FRAMEWORKS)
+
+$(BUILD)/dsn_pread: $(BUILD)/dsn_pread.o
+	$(CC) $^ -o $@
 
 $(BUILD):
 	mkdir -p $(BUILD)

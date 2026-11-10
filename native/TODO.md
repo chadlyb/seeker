@@ -15,8 +15,22 @@ Where a reply token's time goes now (session benchmark, 95 GiB, 17.4 tok/s): abo
    - **Waiting on the mark and the reads together gained nothing** ([log](logs/probe-merged-wait-20261110.txt)): `long1200` 14.56 tok/s (68.7 ms; the blocking wait 68.4), session replies 18.02 (18.0), outputs bit-identical (0 of 1,200 hashes differ). The blocking wait for the picks overlapped reads already in flight, and the picks' reads start at the same moment either way; it only mattered when a layer's reads landed before the probe finished, which is rare. The loop stays as the base for item 3. Its accounting differs: waiting on the probe while reads are in flight now counts as read wait (session: read 20.4, GPU 30.4 ms per token).
    - **What eats the gain:** the early reads compete with the layer's own. Next: give the layer's own reads priority (item 3); then the ghost pass (item 2), which takes the same idea a whole token ahead.
 2. **A no-wait "ghost" pass whose only output is prefetch,** e.g. the next DSpark round's draft rows run inside each verify forward without waiting, then trimmed away. Lossless, since only exact rows emit tokens. Builds on 1; worth it if 1's agreement is high (above about 85%).
-3. **Demand reads before guesses,** and abandoning a guess's remaining reads once its layer routed without it, so guessing two layers ahead stops competing with demand. Start with a pread microbenchmark: throughput of 1 MB against 18.8 MB reads.
-4. **Split a lone record into 2–4 parallel reads,** if one 18.8 MB read doesn't reach the drive's full speed (same microbenchmark). The reference's decode sweep of `IO_SPLIT` found no gain, so expect little.
+3. **Demand reads before guesses: the microbenchmark says build it.** Abandon a guess's remaining reads once its layer routed without it, so guessing two layers ahead stops competing with demand. `dsn_pread` ([log](logs/pread-bench-20261110.jsonl), 20 rounds, random records, `F_NOCACHE`):
+   - **Throughput:** one whole 18.8 MB record lands in 1.53 ms (12.3 GB/s); 8 or more at once reach 13.2–14.0 GB/s. Chunks of 512 KiB to 8 MiB match whole reads with 8 or more workers; with 4 workers, chunks of 1 MiB or less fall to 9–10 GB/s.
+   - **Whole reads share the drive evenly,** so concurrent records all land near the end: 16 records land at 20 ms on average, against 11.6 ms for 1 MiB chunks taken in order by 8 workers. The batch still ends at 21.5–22 ms either way.
+   - **Demand-first cuts the wait behind guesses** (guesses queued 1 ms before the demand reads; 1 MiB chunks, 8 workers):
+
+     | Guesses, demand | Whole (now) | FIFO chunks | Demand first | Guesses land (demand first) |
+     |---|---:|---:|---:|---:|
+     | 2, 1 | 3.6 ms | 3.2 | **1.9** | 4.3 |
+     | 2, 2 | 5.1 | 4.5 | **3.3** | 5.6 |
+     | 6, 1 | 9.1 | 8.5 | **1.9** | 9.6 |
+     | 6, 2 | 10.4 | 9.9 | **3.2** | 10.9 |
+     | 6, 4 | 13.2 | 12.6 | **5.9** | 13.5 |
+
+     Demand reads land as if alone, and guesses still finish within about 0.5 ms of the whole-read time. 2 MiB chunks give 0.4–0.5 ms worse demand times.
+   - **Next: build it in the engine.** A persistent pool of 8 workers (ds4 uses 9; see [ds4-survey.md](docs/ds4-survey.md)), 1 MiB chunks, two levels; a guess the layer routes to is promoted to demand; a guess the layer didn't route to drops its unread chunks. Then measure the session with `--probe-prefetch --spec-k 0`, and the guess sweep again (`--spec-k` 1–4 on top of the probe).
+4. **Split a lone record into parallel reads: no gain.** One record whole lands in 1.53 ms; split into 2–37 chunks it takes 1.58–2.24 ms (`dsn_pread`, item 3). This agrees with the reference's `IO_SPLIT` sweep.
 5. **A larger cache past the 100 GiB slowdown:** the cache as an `MTLHeap` with placement buffers, or a residency set, so Metal keeps only the slots in use resident; and stream the draft experts through the cache instead of pinning 4.8 GB. Then size the cache from the device's working set, minus the resident set and a margin, instead of a fixed 95 GiB.
 6. **GPU trims, about 5 ms:** `attn_core` with simdgroup matrix ops (3.5 ms now; changes summation order, so check the noise floor); fusing `hc_mix`, `hc_pre` and the norm (`hc_mix` is 2.2 ms for a tiny op); the router matvecs at full bandwidth (bf16 at about 230 GB/s now); a GPU-side slot table so all-hit layers skip the routing sync. The per-row loops of small kernels in batched forwards, if DSpark's batch cost matters.
 7. **A second drive for guess reads** (hardware: ask first), if 3 shows contention is the cost.
