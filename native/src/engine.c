@@ -105,6 +105,8 @@ struct dsn_engine {
     int spec_k, pred, plogits, pw, rw2;  // guesses per layer; their ids, scores, weights; reordered routing weights
     int moe_at;                          // per layer: the row each of the router's experts ran as
     uint32_t fill_iters;                 // filler work per pass while waiting for reads; 0 for none
+    int nowait, nowait_max;              // the no-wait mode (dsn_engine_opts)
+    double nowait_mass;
     int fill_sink;
 
     uint16_t *keep;
@@ -700,11 +702,146 @@ static void expert_group(dsn_engine *e, dsn_batch *b, int layer, uint32_t p0, ui
 // at once, so the GPU computes them while the missing ones are read; then this layer's reads are
 // waited for, guesses for the next layer started, and the rest run. Each row's sum then adds its
 // experts in the router's order.
+// The no-wait mode (optional, lossy). Per token and layer, the experts that aren't ready in the
+// cache are sorted by routing weight, and the lightest are left out, at most nowait_max of them
+// and while the experts kept carry at least nowait_mass of the weight; the rest are waited for as
+// usual. Every missing expert is read for the tokens after this one. A left-out expert's place:
+// NOWAIT_DROP leaves it empty; NOWAIT_RENORM weighs the rest as the router would have had it
+// picked only those; NOWAIT_SUBSTITUTE puts in the router's next choice (by score + bias) that is
+// ready, and weighs the new set as the router weighs its picks. A row's empty places point
+// moe_sum at oe's zero row, MAXP.
+static int routed_nowait(dsn_engine *e, dsn_batch *b, int layer, int L) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, k = (uint32_t)A->n_activated_experts, n_exp = (uint32_t)A->n_routed_experts;
+    const uint32_t *ids = C(e->ids);
+    const float *w = C(e->rw), *lg = C(e->logits);
+    const float *bias = (const float *)((const char *)C(wbuf(e, layer)) + woff(e, layer, "ffn.gate.bias"));
+    const float route_scale = (float)A->route_scale;
+    e->tick++;
+    e->pin_tick = e->tick;
+    // state per pair p = r * k + j: 1 ready, 0 waited for, -1 left out
+    uint32_t id[MAXP];
+    int slot[MAXP], state[MAXP];
+    for (int r = 0; r < L; r++) {
+        const float *rl = lg + (size_t)r * n_exp;
+        float total = 0;
+        int miss[MAX_K], n_miss = 0;
+        for (uint32_t j = 0; j < k; j++) {
+            const uint32_t p = (uint32_t)r * k + j;
+            id[p] = ids[r * MAX_K + j];
+            total += w[r * MAX_K + j];
+            const int key = layer * (int)n_exp + (int)id[p];
+            int s = e->slot_of[key];
+            if (s >= 0) {
+                e->slot_used[s] = e->tick;
+                if (guess_fresh(e, s)) e->st.spec_used++;
+                e->slot_guess[s] = 0;
+            }
+            if (s >= 0 && slot_ready(e, s)) {
+                state[p] = 1;
+                e->st.expert_hits++;
+            } else {
+                if (s < 0) {
+                    s = claim_slot(e, key);
+                    if (s < 0) return -1;
+                    start_read(e, layer, (int)id[p], s);
+                    e->st.expert_misses++;
+                } else {
+                    e->st.expert_hits++;  // already being read
+                }
+                state[p] = 0;
+                miss[n_miss++] = (int)j;
+            }
+            slot[p] = s;
+        }
+        // leave out the lightest missing experts, within the count and the weight share
+        for (int a = 1; a < n_miss; a++)
+            for (int c = a; c > 0 && w[r * MAX_K + miss[c]] < w[r * MAX_K + miss[c - 1]]; c--) {
+                const int t = miss[c];
+                miss[c] = miss[c - 1], miss[c - 1] = t;
+            }
+        float kept = total;
+        for (int a = 0, skipped = 0; a < n_miss && skipped < e->nowait_max; a++) {
+            const float wj = w[r * MAX_K + miss[a]];
+            if (kept - wj < (float)e->nowait_mass * total) break;
+            kept -= wj;
+            state[(uint32_t)r * k + (uint32_t)miss[a]] = -1;
+            skipped++;
+            e->st.expert_skipped++;
+        }
+        if (e->nowait == NOWAIT_SUBSTITUTE)
+            for (uint32_t j = 0; j < k; j++) {
+                const uint32_t p = (uint32_t)r * k + j;
+                if (state[p] >= 0) continue;
+                int best = -1;
+                float bv = -INFINITY;
+                for (uint32_t x = 0; x < n_exp; x++) {
+                    int taken = 0;
+                    for (uint32_t i = 0; i < k; i++) taken |= id[(uint32_t)r * k + i] == x;
+                    const int s = e->slot_of[layer * (int)n_exp + (int)x];
+                    if (taken || s < 0 || !slot_ready(e, s)) continue;
+                    const float l = rl[x], v = sqrtf(l > 0 ? l + log1pf(expf(-l)) : log1pf(expf(l)));
+                    if (v + bias[x] > bv) bv = v + bias[x], best = (int)x;
+                }
+                if (best < 0) continue;
+                id[p] = (uint32_t)best, state[p] = 1, slot[p] = e->slot_of[layer * (int)n_exp + best];
+                e->slot_used[slot[p]] = e->tick;
+                e->st.expert_substituted++;
+            }
+    }
+    // pairs: ready first, then the waited-for ones; weights by the fill method
+    uint32_t *pb1 = (uint32_t *)C(e->pairs1) + (size_t)layer * MAXP * 2, *pb2 = (uint32_t *)C(e->pairs2) + (size_t)layer * MAXP * 2;
+    float *w2 = (float *)C(e->rw2) + (size_t)layer * MAXP;
+    uint32_t *at = (uint32_t *)C(e->moe_at) + (size_t)layer * MAXP;
+    const uint32_t np = (uint32_t)L * k;
+    float scale[FW_MAX], ssum[FW_MAX], sc[MAXP];
+    for (int r = 0; r < L; r++) {
+        float total = 0, kept = 0;
+        ssum[r] = 0;
+        for (uint32_t j = 0; j < k; j++) {
+            const uint32_t p = (uint32_t)r * k + j;
+            const float l = lg[(size_t)r * n_exp + id[p]];
+            sc[p] = sqrtf(l > 0 ? l + log1pf(expf(-l)) : log1pf(expf(l)));
+            total += w[r * MAX_K + j];
+            if (state[p] >= 0) kept += w[r * MAX_K + j], ssum[r] += sc[p];
+        }
+        scale[r] = e->nowait == NOWAIT_RENORM && kept > 0 ? total / kept : 1.0f;
+    }
+    uint32_t q = 0, h = 0;
+    for (int pass = 1; pass >= 0; pass--) {
+        if (pass == 0) h = q;
+        for (uint32_t p = 0; p < np; p++) {
+            if (state[p] != pass) continue;
+            const uint32_t r = p / k, j = p % k;
+            pb1[2 * q] = r, pb1[2 * q + 1] = (uint32_t)slot[p];
+            pb2[2 * q] = pass ? q : q - h, pb2[2 * q + 1] = (uint32_t)slot[p];
+            w2[q] = e->nowait == NOWAIT_SUBSTITUTE ? sc[p] / (ssum[r] + 1e-20f) * route_scale : w[r * MAX_K + j] * scale[r];
+            at[p] = q++;
+        }
+    }
+    for (uint32_t p = 0; p < np; p++)
+        if (state[p] < 0) at[p] = MAXP;
+    if (h) expert_group(e, b, layer, 0, h);
+    dsn_batch_commit(b);
+    for (uint32_t p = 0; p < np; p++)
+        if (state[p] == 0) wait_slot(e, slot[p]);
+    if (e->read_failed) return fail(e, "reading an expert of layer %d failed", layer);
+    if (e->spec_k && layer + 1 < A->n_layers) speculate(e, layer + 1, C(e->pred), e->spec_k);
+    if (q > h) expert_group(e, b, layer, h, q - h);
+    for (int r = 0; r < L; r++) {
+        dsn_arg s[] = {AT(e->shared, (uint64_t)r * D * 4), BUF(e->oe), AT(e->moe_out, (uint64_t)r * D * 2), VAL(D), VAL(k),
+                       AT(e->moe_at, ((uint64_t)layer * MAXP + (uint64_t)r * k) * 4)};
+        run(e, b, P_MOESUM, s, 6, (D + 255) / 256, 1, 1, 256, 1);
+    }
+    return 0;
+}
+
 static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, k = (uint32_t)A->n_activated_experts, np = (uint32_t)L * k;
     const uint32_t *ids = C(e->ids);
     const float *w = C(e->rw);
+    if (e->nowait) return routed_nowait(e, b, layer, L);
     e->tick++;
     e->pin_tick = e->tick;
     // order: ready hits first, then experts being read or to be read
@@ -1454,7 +1591,9 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->logits = alloc(e, F * A->n_routed_experts * 4), e->ids = alloc(e, F * MAX_K * 4), e->rw = alloc(e, F * MAX_K * 4);
     e->gs = alloc(e, F * I * 2), e->us = alloc(e, F * I * 2), e->hs = alloc(e, F * I * 2), e->hq = alloc(e, F * I * 2);
     e->shared_bf = alloc(e, F * D * 2), e->shared = alloc(e, F * D * 4);
-    e->ge = alloc(e, MAXP * I * 2), e->ue = alloc(e, MAXP * I * 2), e->he = alloc(e, MAXP * I * 2), e->oe = alloc(e, MAXP * D * 2);
+    e->ge = alloc(e, MAXP * I * 2), e->ue = alloc(e, MAXP * I * 2), e->he = alloc(e, MAXP * I * 2);
+    e->oe = alloc(e, (MAXP + 1) * D * 2);  // the last row stays zero: a left-out expert's output in the no-wait mode
+    if (!e->bad) memset(C(e->oe), 0, (MAXP + 1) * D * 2);
     e->moe_out = alloc(e, F * D * 2);
     e->pairs1 = alloc(e, (size_t)A->n_layers * MAXP * 8), e->pairs2 = alloc(e, (size_t)A->n_layers * MAXP * 8);
     e->eraw = alloc(e, F * e->eraw_stride), e->erows = alloc(e, n_ids * 256 * 2), e->erq = alloc(e, n_ids * 256 * 2);
@@ -1500,6 +1639,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->ioq = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
     e->spec_k = o->spec_k < 0 ? 0 : o->spec_k > MAX_K ? MAX_K : o->spec_k;
     e->fill_iters = o->fill_iters > 0 ? (uint32_t)o->fill_iters : 0;
+    e->nowait = o->nowait, e->nowait_max = o->nowait_max, e->nowait_mass = o->nowait_mass;
     e->fill_sink = alloc(e, 32 * 4);
     e->pred = alloc(e, MAX_K * 4), e->plogits = alloc(e, (size_t)A->n_routed_experts * 4), e->pw = alloc(e, MAX_K * 4);
     e->rw2 = alloc(e, (size_t)A->n_layers * MAXP * 4);

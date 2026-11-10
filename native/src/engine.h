@@ -14,12 +14,21 @@
 
 typedef struct dsn_engine dsn_engine;
 
+// The no-wait mode's choices for an expert that isn't ready in the cache (dsn_engine_opts.nowait)
+enum { NOWAIT_OFF, NOWAIT_DROP, NOWAIT_RENORM, NOWAIT_SUBSTITUTE };
+
 typedef struct {
     double cache_gib;        // expert cache size
     const char *metal_dir;   // where quantized.metal and ops.metal are
     int flush_every;         // commit a command buffer every this many dispatches; 0: once per sync
     int spec_k;              // guessed experts read ahead for the next layer; 0: none
     int fill_iters;          // filler work per pass while waiting for reads, so the GPU keeps its clock; 0: none
+    // The no-wait mode, optional and lossy: what fills a left-out expert's place (NOWAIT_*; 0 waits for
+    // every read), and which missing experts may be left out: at most nowait_max per token and layer,
+    // the lightest first, while the experts kept carry at least nowait_mass of the routing weight.
+    // The rest are waited for.
+    int nowait, nowait_max;
+    double nowait_mass;
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);
@@ -79,6 +88,7 @@ void dsn_snapshot_free(dsn_snapshot *s);
 
 typedef struct {
     uint64_t steps, expert_hits, expert_misses, gpu_syncs, spec_reads, spec_used;
+    uint64_t expert_skipped, expert_substituted;  // the no-wait mode: experts left out, and those replaced
     double read_s, gpu_wait_s, step_s;  // read_s: time waiting for reads (experts and Engram rows)
 } dsn_engine_stats;
 dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e);

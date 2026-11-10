@@ -4,7 +4,8 @@
 // Then it replays the last tokens twice from a snapshot, the second time with their experts all
 // cached, and reports that pass's time per token: the engine's compute cost.
 //
-//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim] [--profile]
+//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
+//             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--profile]
 //
 // --batch N feeds the tokens N at a time through one forward; with --trim, each forward then keeps
 // a pseudo-random 1..N of its rows and trims the rest, as partial accepts do. Every step must match --batch 1
@@ -74,7 +75,9 @@ int main(int argc, char **argv) {
     }
     const char *dump = argv[3];
     double cache_gib = 48;
-    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0;
+    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, nowait = NOWAIT_OFF;
+    int nowait_max = 6;
+    double nowait_mass = 0;
     uint64_t trim_rng = 1;
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--profile")) profile = 1;
@@ -85,13 +88,22 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--fill")) fill = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--batch")) batch = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--trim")) trim = 1;
+        else if (i + 1 < argc && !strcmp(argv[i], "--nowait")) {
+            const char *m = argv[++i];
+            nowait = !strcmp(m, "drop") ? NOWAIT_DROP : !strcmp(m, "renorm") ? NOWAIT_RENORM : !strcmp(m, "substitute") ? NOWAIT_SUBSTITUTE : -1;
+            if (nowait < 0) {
+                fprintf(stderr, "--nowait takes drop, renorm or substitute\n");
+                return 2;
+            }
+        } else if (i + 1 < argc && !strcmp(argv[i], "--nowait-max")) nowait_max = atoi(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--nowait-mass")) nowait_mass = atof(argv[++i]);
     }
     if (batch < 1 || batch > 8) {
         fprintf(stderr, "--batch takes 1 to 8 tokens per forward\n");
         return 2;
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill};
+    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {
@@ -235,9 +247,11 @@ int main(int argc, char **argv) {
     double run_s = now_s() - t1;
     printf("{\"event\": \"run\", \"steps\": %d, \"compared\": %d, \"top_agree\": %d, \"max_lse_diff\": %.4g, \"seconds\": %.2f, "
            "\"ms_per_token\": %.1f, \"tok_s\": %.2f, \"misses_per_token\": %.1f, \"read_wait_ms_per_token\": %.1f, "
-           "\"gpu_wait_ms_per_token\": %.1f, \"spec_reads_per_token\": %.1f, \"spec_used_per_token\": %.1f, \"syncs_per_token\": %.1f}\n",
+           "\"gpu_wait_ms_per_token\": %.1f, \"spec_reads_per_token\": %.1f, \"spec_used_per_token\": %.1f, \"syncs_per_token\": %.1f, "
+           "\"skipped_per_token\": %.2f, \"substituted_per_token\": %.2f}\n",
            steps, compared, agree, max_lse, run_s, run_s / steps * 1e3, steps / run_s, (double)st.expert_misses / steps, st.read_s / steps * 1e3,
-           st.gpu_wait_s / steps * 1e3, (double)st.spec_reads / steps, (double)st.spec_used / steps, (double)st.gpu_syncs / steps);
+           st.gpu_wait_s / steps * 1e3, (double)st.spec_reads / steps, (double)st.spec_used / steps, (double)st.gpu_syncs / steps,
+           (double)st.expert_skipped / steps, (double)st.expert_substituted / steps);
 
     // replay: the same tokens twice from the snapshot; the second pass has every expert cached.
     // With --profile, a third pass times every dispatch on its own (slower overall: one command
