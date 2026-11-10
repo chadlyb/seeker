@@ -41,6 +41,29 @@ int dsn_engine_forward(dsn_engine *e, const int *tokens, int L, float *logits, c
 // state becomes exactly what a forward of those tokens alone would leave.
 int dsn_engine_trim(dsn_engine *e, int keep, char *err, size_t errlen);
 
+// DSpark. Seeds the draft layers' windows with rows row0 .. row0 + n - 1 of the last forward: their
+// hidden states at their positions (the reference's DSpark.seed).
+int dsn_engine_seed(dsn_engine *e, int row0, int n, char *err, size_t errlen);
+
+// A greedy draft of 5 tokens from token, at the position after row `row` of the last forward, and
+// that row's hidden state (DSpark.draft at temperature 0). ids and conf get 5 values; logits (with
+// the Markov bias) and head_logits (without it), if given, get 5 rows of vocab_size floats. The
+// draft layers' weights and experts load at the first call. The main model's state is unchanged.
+int dsn_engine_draft(dsn_engine *e, int token, int row, int *ids, float *conf, float *logits, float *head_logits, char *err,
+                     size_t errlen);
+
+// For tests: after each draft, buf gets main_x [dim], each stage's output streams [stages, 5, 4, dim],
+// h [5, dim] and the hidden state [3 * dim], all bf16. NULL turns it off.
+void dsn_engine_keep_draft(dsn_engine *e, uint16_t *buf);
+
+// The draft windows from a reference dump made with --draft-steps. Returns 0, 1 when the dump has
+// none, or -1.
+int dsn_engine_load_draft_state(dsn_engine *e, const char *dump_dir);
+
+// For tests: replaces row row's hidden state and the draft windows with a dumped draft's inputs
+// (draft{S}/hidden.npy and M{j}.ring_kv/pos.npy), to check the draft layers on their own.
+int dsn_engine_load_draft_inputs(dsn_engine *e, const char *draft_dir, int row);
+
 // Feeds one token at the current position: the forward with L = 1.
 int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen);
 

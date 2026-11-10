@@ -1,0 +1,181 @@
+{"step": 200, "point": "draft_end_to_end", "ids": [270, 2645, 6328, 3465, 944], "conf": [0.402, 0.269, 0.227, 0.673, 0.229]}
+{"step": 200, "point": "hidden", "n": 15360, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 8.88}
+{"step": 200, "point": "main_x", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 0.268}
+{"step": 200, "point": "M0.x_out", "n": 102400, "differ": 69796, "max_ulp": 31677, "max_abs": 0.344, "ref_max": 21.8}
+{"step": 200, "point": "M1.x_out", "n": 102400, "differ": 96667, "max_ulp": 32392, "max_abs": 1.78, "ref_max": 34.8}
+{"step": 200, "point": "M2.x_out", "n": 102400, "differ": 98721, "max_ulp": 32669, "max_abs": 28, "ref_max": 1.29e+03}
+{"step": 200, "point": "h", "n": 25600, "differ": 24722, "max_ulp": 30622, "max_abs": 0.109, "ref_max": 4.66}
+{"step": 200, "point": "logits_head", "row": 0, "top": 17639, "ref_top": 17639, "max_abs": 0.566, "kl": 0.00806}
+{"step": 200, "point": "logits_head", "row": 1, "top": 6328, "ref_top": 6328, "max_abs": 0.875, "kl": 0.00817}
+{"step": 200, "point": "logits_head", "row": 2, "top": 6328, "ref_top": 6328, "max_abs": 0.609, "kl": 0.00786}
+{"step": 200, "point": "logits_head", "row": 3, "top": 6328, "ref_top": 6328, "max_abs": 0.889, "kl": 0.00622}
+{"step": 200, "point": "logits_head", "row": 4, "top": 6328, "ref_top": 6328, "max_abs": 0.703, "kl": 0.00629}
+{"step": 200, "point": "logits", "row": 0, "top": 270, "ref_top": 270, "max_abs": 0.566, "kl": 0.00357}
+{"step": 200, "point": "logits", "row": 1, "top": 2645, "ref_top": 2645, "max_abs": 0.875, "kl": 0.00649}
+{"step": 200, "point": "logits", "row": 2, "top": 6328, "ref_top": 6328, "max_abs": 0.609, "kl": 0.000747}
+{"step": 200, "point": "logits", "row": 3, "top": 3465, "ref_top": 3465, "max_abs": 0.889, "kl": 0.00321}
+{"step": 200, "point": "logits", "row": 4, "top": 944, "ref_top": 944, "max_abs": 0.703, "kl": 0.00639}
+{"step": 200, "point": "draft", "ids": [270, 2645, 6328, 3465, 944], "ref_ids": [270, 2645, 6328, 3465, 944], "conf": [0.390, 0.272, 0.234, 0.673, 0.229], "ref_conf": [0.394, 0.271, 0.232, 0.670, 0.225]}
+{"step": 202, "point": "draft_end_to_end", "ids": [6328, 3465, 944, 650, 26], "conf": [0.800, 0.555, 0.280, 0.216, 0.180]}
+{"step": 202, "point": "hidden", "n": 15360, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 8.31}
+{"step": 202, "point": "main_x", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 0.266}
+{"step": 202, "point": "M0.x_out", "n": 102400, "differ": 67929, "max_ulp": 31693, "max_abs": 0.375, "ref_max": 19.9}
+{"step": 202, "point": "M1.x_out", "n": 102400, "differ": 97002, "max_ulp": 32489, "max_abs": 2.78, "ref_max": 43.2}
+{"step": 202, "point": "M2.x_out", "n": 102400, "differ": 99747, "max_ulp": 33186, "max_abs": 44, "ref_max": 1.29e+03}
+{"step": 202, "point": "h", "n": 25600, "differ": 24939, "max_ulp": 31079, "max_abs": 0.172, "ref_max": 5.75}
+{"step": 202, "point": "logits_head", "row": 0, "top": 6328, "ref_top": 6328, "max_abs": 0.814, "kl": 0.00324}
+{"step": 202, "point": "logits_head", "row": 1, "top": 6328, "ref_top": 6328, "max_abs": 0.812, "kl": 0.00409}
+{"step": 202, "point": "logits_head", "row": 2, "top": 6328, "ref_top": 6328, "max_abs": 0.898, "kl": 0.0205}
+{"step": 202, "point": "logits_head", "row": 3, "top": 101417, "ref_top": 101417, "max_abs": 0.781, "kl": 0.0122}
+{"step": 202, "point": "logits_head", "row": 4, "top": 99322, "ref_top": 125004, "max_abs": 1.94, "kl": 0.147}
+{"step": 202, "point": "logits", "row": 0, "top": 6328, "ref_top": 6328, "max_abs": 0.814, "kl": 0.000641}
+{"step": 202, "point": "logits", "row": 1, "top": 3465, "ref_top": 3465, "max_abs": 0.812, "kl": 0.000737}
+{"step": 202, "point": "logits", "row": 2, "top": 944, "ref_top": 944, "max_abs": 0.898, "kl": 0.00488}
+{"step": 202, "point": "logits", "row": 3, "top": 31948, "ref_top": 31948, "max_abs": 0.781, "kl": 0.00718}
+{"step": 202, "point": "logits", "row": 4, "top": 438, "ref_top": 438, "max_abs": 1.94, "kl": 0.0274}
+{"step": 202, "point": "draft", "ids": [6328, 3465, 944, 31948, 438], "ref_ids": [6328, 3465, 944, 31948, 438], "conf": [0.796, 0.566, 0.282, 0.224, 0.202], "ref_conf": [0.796, 0.548, 0.276, 0.222, 0.201]}
+{"step": 204, "point": "draft_end_to_end", "ids": [201, 5, 65304, 2113, 41885], "conf": [0.826, 0.510, 0.186, 0.415, 0.378]}
+{"step": 204, "point": "hidden", "n": 15360, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 9.19}
+{"step": 204, "point": "main_x", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 0.264}
+{"step": 204, "point": "M0.x_out", "n": 102400, "differ": 63470, "max_ulp": 31730, "max_abs": 0.312, "ref_max": 20.6}
+{"step": 204, "point": "M1.x_out", "n": 102400, "differ": 96187, "max_ulp": 32311, "max_abs": 1.55, "ref_max": 44}
+{"step": 204, "point": "M2.x_out", "n": 102400, "differ": 99180, "max_ulp": 32959, "max_abs": 28, "ref_max": 1.22e+03}
+{"step": 204, "point": "h", "n": 25600, "differ": 24902, "max_ulp": 30985, "max_abs": 0.25, "ref_max": 6.56}
+{"step": 204, "point": "logits_head", "row": 0, "top": 6328, "ref_top": 6328, "max_abs": 0.594, "kl": 0.000423}
+{"step": 204, "point": "logits_head", "row": 1, "top": 6328, "ref_top": 6328, "max_abs": 0.938, "kl": 0.00766}
+{"step": 204, "point": "logits_head", "row": 2, "top": 83081, "ref_top": 6328, "max_abs": 1.06, "kl": 0.0135}
+{"step": 204, "point": "logits_head", "row": 3, "top": 125004, "ref_top": 125004, "max_abs": 1.06, "kl": 0.0127}
+{"step": 204, "point": "logits_head", "row": 4, "top": 125004, "ref_top": 125004, "max_abs": 0.66, "kl": 0.0104}
+{"step": 204, "point": "logits", "row": 0, "top": 6328, "ref_top": 6328, "max_abs": 0.594, "kl": 0.00164}
+{"step": 204, "point": "logits", "row": 1, "top": 3465, "ref_top": 3465, "max_abs": 0.938, "kl": 0.000999}
+{"step": 204, "point": "logits", "row": 2, "top": 944, "ref_top": 944, "max_abs": 1.06, "kl": 0.0058}
+{"step": 204, "point": "logits", "row": 3, "top": 650, "ref_top": 650, "max_abs": 1.06, "kl": 0.00657}
+{"step": 204, "point": "logits", "row": 4, "top": 26, "ref_top": 26, "max_abs": 0.66, "kl": 0.00683}
+{"step": 204, "point": "draft", "ids": [6328, 3465, 944, 650, 26], "ref_ids": [6328, 3465, 944, 650, 26], "conf": [0.808, 0.607, 0.283, 0.232, 0.195], "ref_conf": [0.803, 0.607, 0.276, 0.225, 0.196]}
+{"step": 206, "point": "draft_end_to_end", "ids": [26, 65, 36452, 438, 34536], "conf": [0.477, 0.295, 0.581, 0.507, 0.391]}
+{"step": 206, "point": "hidden", "n": 15360, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 7.91}
+{"step": 206, "point": "main_x", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 0.26}
+{"step": 206, "point": "M0.x_out", "n": 102400, "differ": 69500, "max_ulp": 31709, "max_abs": 0.375, "ref_max": 25.5}
+{"step": 206, "point": "M1.x_out", "n": 102400, "differ": 97182, "max_ulp": 32315, "max_abs": 1.59, "ref_max": 35}
+{"step": 206, "point": "M2.x_out", "n": 102400, "differ": 99943, "max_ulp": 33310, "max_abs": 36, "ref_max": 892}
+{"step": 206, "point": "h", "n": 25600, "differ": 25013, "max_ulp": 31255, "max_abs": 0.25, "ref_max": 8.94}
+{"step": 206, "point": "logits_head", "row": 0, "top": 26, "ref_top": 26, "max_abs": 0.625, "kl": 0.00915}
+{"step": 206, "point": "logits_head", "row": 1, "top": 91925, "ref_top": 91925, "max_abs": 0.812, "kl": 0.00736}
+{"step": 206, "point": "logits_head", "row": 2, "top": 4611, "ref_top": 4611, "max_abs": 0.844, "kl": 0.0096}
+{"step": 206, "point": "logits_head", "row": 3, "top": 111796, "ref_top": 111796, "max_abs": 2.84, "kl": 0.107}
+{"step": 206, "point": "logits_head", "row": 4, "top": 111796, "ref_top": 111796, "max_abs": 0.938, "kl": 0.00669}
+{"step": 206, "point": "logits", "row": 0, "top": 26, "ref_top": 26, "max_abs": 0.625, "kl": 0.00087}
+{"step": 206, "point": "logits", "row": 1, "top": 65, "ref_top": 65, "max_abs": 0.812, "kl": 0.00566}
+{"step": 206, "point": "logits", "row": 2, "top": 36452, "ref_top": 36452, "max_abs": 0.844, "kl": 0.00153}
+{"step": 206, "point": "logits", "row": 3, "top": 438, "ref_top": 438, "max_abs": 2.84, "kl": 0.000802}
+{"step": 206, "point": "logits", "row": 4, "top": 34536, "ref_top": 34536, "max_abs": 0.938, "kl": 0.000846}
+{"step": 206, "point": "draft", "ids": [26, 65, 36452, 438, 34536], "ref_ids": [26, 65, 36452, 438, 34536], "conf": [0.501, 0.295, 0.556, 0.502, 0.420], "ref_conf": [0.500, 0.297, 0.559, 0.492, 0.417]}
+{"step": 208, "point": "draft_end_to_end", "ids": [17507, 438, 223, 7833, 201], "conf": [0.354, 0.621, 0.366, 0.363, 0.208]}
+{"step": 208, "point": "hidden", "n": 15360, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 7.91}
+{"step": 208, "point": "main_x", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 0.246}
+{"step": 208, "point": "M0.x_out", "n": 102400, "differ": 70238, "max_ulp": 31694, "max_abs": 0.328, "ref_max": 25.6}
+{"step": 208, "point": "M1.x_out", "n": 102400, "differ": 97080, "max_ulp": 32731, "max_abs": 4.88, "ref_max": 34.8}
+{"step": 208, "point": "M2.x_out", "n": 102400, "differ": 100436, "max_ulp": 33308, "max_abs": 36, "ref_max": 988}
+{"step": 208, "point": "h", "n": 25600, "differ": 25094, "max_ulp": 31285, "max_abs": 0.156, "ref_max": 6.78}
+{"step": 208, "point": "logits_head", "row": 0, "top": 105386, "ref_top": 105386, "max_abs": 0.938, "kl": 0.00756}
+{"step": 208, "point": "logits_head", "row": 1, "top": 79216, "ref_top": 79216, "max_abs": 2.91, "kl": 0.227}
+{"step": 208, "point": "logits_head", "row": 2, "top": 6328, "ref_top": 6328, "max_abs": 1.73, "kl": 0.0658}
+{"step": 208, "point": "logits_head", "row": 3, "top": 6328, "ref_top": 6328, "max_abs": 1.19, "kl": 0.0126}
+{"step": 208, "point": "logits_head", "row": 4, "top": 6328, "ref_top": 6328, "max_abs": 0.969, "kl": 0.0115}
+{"step": 208, "point": "logits", "row": 0, "top": 17507, "ref_top": 17507, "max_abs": 0.938, "kl": 0.00273}
+{"step": 208, "point": "logits", "row": 1, "top": 438, "ref_top": 438, "max_abs": 2.91, "kl": 8.67e-05}
+{"step": 208, "point": "logits", "row": 2, "top": 223, "ref_top": 223, "max_abs": 1.73, "kl": 0.00567}
+{"step": 208, "point": "logits", "row": 3, "top": 7833, "ref_top": 7833, "max_abs": 1.19, "kl": 0.00357}
+{"step": 208, "point": "logits", "row": 4, "top": 201, "ref_top": 201, "max_abs": 0.969, "kl": 0.00783}
+{"step": 208, "point": "draft", "ids": [17507, 438, 223, 7833, 201], "ref_ids": [17507, 438, 223, 7833, 201], "conf": [0.353, 0.622, 0.379, 0.349, 0.222], "ref_conf": [0.357, 0.645, 0.368, 0.350, 0.216]}
+{"step": 210, "point": "draft_end_to_end", "ids": [223, 7833, 201, 5, 65304], "conf": [0.985, 0.470, 0.673, 0.628, 0.139]}
+{"step": 210, "point": "hidden", "n": 15360, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 15.4}
+{"step": 210, "point": "main_x", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 0.242}
+{"step": 210, "point": "M0.x_out", "n": 102400, "differ": 66940, "max_ulp": 31626, "max_abs": 0.281, "ref_max": 18.8}
+{"step": 210, "point": "M1.x_out", "n": 102400, "differ": 96533, "max_ulp": 32324, "max_abs": 1.44, "ref_max": 34.2}
+{"step": 210, "point": "M2.x_out", "n": 102400, "differ": 99201, "max_ulp": 33479, "max_abs": 40, "ref_max": 1.48e+03}
+{"step": 210, "point": "h", "n": 25600, "differ": 24780, "max_ulp": 31650, "max_abs": 0.219, "ref_max": 12.4}
+{"step": 210, "point": "logits_head", "row": 0, "top": 6328, "ref_top": 6328, "max_abs": 0.688, "kl": 0.00742}
+{"step": 210, "point": "logits_head", "row": 1, "top": 6328, "ref_top": 6328, "max_abs": 0.938, "kl": 0.00751}
+{"step": 210, "point": "logits_head", "row": 2, "top": 6328, "ref_top": 6328, "max_abs": 0.719, "kl": 0.00263}
+{"step": 210, "point": "logits_head", "row": 3, "top": 6328, "ref_top": 6328, "max_abs": 0.969, "kl": 0.00411}
+{"step": 210, "point": "logits_head", "row": 4, "top": 94874, "ref_top": 94874, "max_abs": 0.828, "kl": 0.00948}
+{"step": 210, "point": "logits", "row": 0, "top": 223, "ref_top": 223, "max_abs": 0.688, "kl": 1.43e-05}
+{"step": 210, "point": "logits", "row": 1, "top": 7833, "ref_top": 7833, "max_abs": 0.938, "kl": 0.0067}
+{"step": 210, "point": "logits", "row": 2, "top": 201, "ref_top": 201, "max_abs": 0.719, "kl": 0.000884}
+{"step": 210, "point": "logits", "row": 3, "top": 5, "ref_top": 5, "max_abs": 0.969, "kl": 0.00533}
+{"step": 210, "point": "logits", "row": 4, "top": 65304, "ref_top": 65304, "max_abs": 0.828, "kl": 0.00681}
+{"step": 210, "point": "draft", "ids": [223, 7833, 201, 5, 65304], "ref_ids": [223, 7833, 201, 5, 65304], "conf": [0.979, 0.494, 0.689, 0.634, 0.152], "ref_conf": [0.979, 0.487, 0.690, 0.636, 0.152]}
+{"step": 213, "point": "draft_end_to_end", "ids": [1823, 5603, 3701, 362, 270], "conf": [0.999, 0.336, 0.315, 0.366, 0.207]}
+{"step": 213, "point": "hidden", "n": 15360, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 17.8}
+{"step": 213, "point": "main_x", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 0.279}
+{"step": 213, "point": "M0.x_out", "n": 102400, "differ": 70310, "max_ulp": 31812, "max_abs": 0.438, "ref_max": 26.9}
+{"step": 213, "point": "M1.x_out", "n": 102400, "differ": 96884, "max_ulp": 32326, "max_abs": 1.67, "ref_max": 41}
+{"step": 213, "point": "M2.x_out", "n": 102400, "differ": 99574, "max_ulp": 33231, "max_abs": 72, "ref_max": 1.11e+03}
+{"step": 213, "point": "h", "n": 25600, "differ": 24968, "max_ulp": 31283, "max_abs": 0.5, "ref_max": 20.6}
+{"step": 213, "point": "logits_head", "row": 0, "top": 6328, "ref_top": 1823, "max_abs": 0.719, "kl": 0.00521}
+{"step": 213, "point": "logits_head", "row": 1, "top": 1567, "ref_top": 84293, "max_abs": 0.719, "kl": 0.00891}
+{"step": 213, "point": "logits_head", "row": 2, "top": 71728, "ref_top": 111905, "max_abs": 0.688, "kl": 0.0106}
+{"step": 213, "point": "logits_head", "row": 3, "top": 82101, "ref_top": 82101, "max_abs": 0.75, "kl": 0.00991}
+{"step": 213, "point": "logits_head", "row": 4, "top": 82101, "ref_top": 2207, "max_abs": 3.28, "kl": 0.098}
+{"step": 213, "point": "logits", "row": 0, "top": 1823, "ref_top": 1823, "max_abs": 0.719, "kl": 8.81e-08}
+{"step": 213, "point": "logits", "row": 1, "top": 5603, "ref_top": 5603, "max_abs": 0.719, "kl": 0.00511}
+{"step": 213, "point": "logits", "row": 2, "top": 3701, "ref_top": 3701, "max_abs": 0.688, "kl": 0.000212}
+{"step": 213, "point": "logits", "row": 3, "top": 362, "ref_top": 362, "max_abs": 0.75, "kl": 0.0023}
+{"step": 213, "point": "logits", "row": 4, "top": 270, "ref_top": 270, "max_abs": 3.28, "kl": 0.0351}
+{"step": 213, "point": "draft", "ids": [1823, 5603, 3701, 362, 270], "ref_ids": [1823, 5603, 3701, 362, 270], "conf": [0.999, 0.325, 0.316, 0.354, 0.205], "ref_conf": [0.999, 0.326, 0.316, 0.353, 0.209]}
+{"step": 216, "point": "draft_end_to_end", "ids": [26, 7617, 716, 5603, 14], "conf": [0.933, 0.522, 0.528, 0.322, 0.248]}
+{"step": 216, "point": "hidden", "n": 15360, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 10.8}
+{"step": 216, "point": "main_x", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 0.252}
+{"step": 216, "point": "M0.x_out", "n": 102400, "differ": 70540, "max_ulp": 31695, "max_abs": 0.414, "ref_max": 20.9}
+{"step": 216, "point": "M1.x_out", "n": 102400, "differ": 97305, "max_ulp": 32752, "max_abs": 4.47, "ref_max": 36.8}
+{"step": 216, "point": "M2.x_out", "n": 102400, "differ": 100300, "max_ulp": 33303, "max_abs": 47, "ref_max": 864}
+{"step": 216, "point": "h", "n": 25600, "differ": 25144, "max_ulp": 31388, "max_abs": 0.258, "ref_max": 14.2}
+{"step": 216, "point": "logits_head", "row": 0, "top": 26, "ref_top": 26, "max_abs": 1.06, "kl": 0.0244}
+{"step": 216, "point": "logits_head", "row": 1, "top": 7617, "ref_top": 7617, "max_abs": 0.902, "kl": 0.011}
+{"step": 216, "point": "logits_head", "row": 2, "top": 716, "ref_top": 716, "max_abs": 2.81, "kl": 0.101}
+{"step": 216, "point": "logits_head", "row": 3, "top": 716, "ref_top": 716, "max_abs": 1.02, "kl": 0.0161}
+{"step": 216, "point": "logits_head", "row": 4, "top": 71728, "ref_top": 71728, "max_abs": 1.16, "kl": 0.0176}
+{"step": 216, "point": "logits", "row": 0, "top": 26, "ref_top": 26, "max_abs": 1.06, "kl": 0.000185}
+{"step": 216, "point": "logits", "row": 1, "top": 7617, "ref_top": 7617, "max_abs": 0.902, "kl": 0.00353}
+{"step": 216, "point": "logits", "row": 2, "top": 716, "ref_top": 716, "max_abs": 2.81, "kl": 0.00503}
+{"step": 216, "point": "logits", "row": 3, "top": 5603, "ref_top": 5603, "max_abs": 1.02, "kl": 0.00567}
+{"step": 216, "point": "logits", "row": 4, "top": 14, "ref_top": 14, "max_abs": 1.16, "kl": 0.0088}
+{"step": 216, "point": "draft", "ids": [26, 7617, 716, 5603, 14], "ref_ids": [26, 7617, 716, 5603, 14], "conf": [0.941, 0.488, 0.485, 0.313, 0.247], "ref_conf": [0.942, 0.480, 0.515, 0.319, 0.241]}
+{"step": 220, "point": "draft_end_to_end", "ids": [2111, 90, 2111, 5603, 201], "conf": [0.982, 0.862, 0.852, 0.524, 0.375]}
+{"step": 220, "point": "hidden", "n": 15360, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 9.25}
+{"step": 220, "point": "main_x", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 0.312}
+{"step": 220, "point": "M0.x_out", "n": 102400, "differ": 74585, "max_ulp": 31795, "max_abs": 0.52, "ref_max": 17.2}
+{"step": 220, "point": "M1.x_out", "n": 102400, "differ": 97847, "max_ulp": 32376, "max_abs": 1.88, "ref_max": 35.8}
+{"step": 220, "point": "M2.x_out", "n": 102400, "differ": 99842, "max_ulp": 33266, "max_abs": 24, "ref_max": 1.22e+03}
+{"step": 220, "point": "h", "n": 25600, "differ": 24976, "max_ulp": 31442, "max_abs": 0.375, "ref_max": 19.4}
+{"step": 220, "point": "logits_head", "row": 0, "top": 2111, "ref_top": 2111, "max_abs": 0.618, "kl": 0.00362}
+{"step": 220, "point": "logits_head", "row": 1, "top": 90, "ref_top": 90, "max_abs": 0.719, "kl": 0.00737}
+{"step": 220, "point": "logits_head", "row": 2, "top": 2111, "ref_top": 2111, "max_abs": 0.902, "kl": 0.00626}
+{"step": 220, "point": "logits_head", "row": 3, "top": 5603, "ref_top": 5603, "max_abs": 2.45, "kl": 0.0969}
+{"step": 220, "point": "logits_head", "row": 4, "top": 6328, "ref_top": 6328, "max_abs": 0.828, "kl": 0.0133}
+{"step": 220, "point": "logits", "row": 0, "top": 2111, "ref_top": 2111, "max_abs": 0.618, "kl": 7.99e-06}
+{"step": 220, "point": "logits", "row": 1, "top": 90, "ref_top": 90, "max_abs": 0.719, "kl": 0.00056}
+{"step": 220, "point": "logits", "row": 2, "top": 2111, "ref_top": 2111, "max_abs": 0.902, "kl": 1.79e-05}
+{"step": 220, "point": "logits", "row": 3, "top": 5603, "ref_top": 5603, "max_abs": 2.45, "kl": 0.0156}
+{"step": 220, "point": "logits", "row": 4, "top": 294, "ref_top": 294, "max_abs": 0.828, "kl": 0.00524}
+{"step": 220, "point": "draft", "ids": [2111, 90, 2111, 5603, 294], "ref_ids": [2111, 90, 2111, 5603, 294], "conf": [0.978, 0.864, 0.885, 0.530, 0.354], "ref_conf": [0.977, 0.875, 0.900, 0.529, 0.356]}
+{"step": 224, "point": "draft_end_to_end", "ids": [43359, 6328, 3465, 944, 35307], "conf": [0.768, 0.756, 0.577, 0.217, 0.189]}
+{"step": 224, "point": "hidden", "n": 15360, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 10.4}
+{"step": 224, "point": "main_x", "n": 5120, "differ": 0, "max_ulp": 0, "max_abs": 0, "ref_max": 0.266}
+{"step": 224, "point": "M0.x_out", "n": 102400, "differ": 70734, "max_ulp": 31812, "max_abs": 0.438, "ref_max": 19.2}
+{"step": 224, "point": "M1.x_out", "n": 102400, "differ": 97019, "max_ulp": 32376, "max_abs": 1.78, "ref_max": 49.8}
+{"step": 224, "point": "M2.x_out", "n": 102400, "differ": 98956, "max_ulp": 32713, "max_abs": 34, "ref_max": 1.1e+03}
+{"step": 224, "point": "h", "n": 25600, "differ": 24757, "max_ulp": 30856, "max_abs": 0.156, "ref_max": 10.4}
+{"step": 224, "point": "logits_head", "row": 0, "top": 43359, "ref_top": 43359, "max_abs": 0.789, "kl": 0.00817}
+{"step": 224, "point": "logits_head", "row": 1, "top": 6328, "ref_top": 6328, "max_abs": 0.719, "kl": 0.00326}
+{"step": 224, "point": "logits_head", "row": 2, "top": 6328, "ref_top": 6328, "max_abs": 0.75, "kl": 0.00596}
+{"step": 224, "point": "logits_head", "row": 3, "top": 75615, "ref_top": 75615, "max_abs": 0.781, "kl": 0.00922}
+{"step": 224, "point": "logits_head", "row": 4, "top": 101417, "ref_top": 101417, "max_abs": 0.812, "kl": 0.00921}
+{"step": 224, "point": "logits", "row": 0, "top": 43359, "ref_top": 43359, "max_abs": 0.789, "kl": 0.00013}
+{"step": 224, "point": "logits", "row": 1, "top": 6328, "ref_top": 6328, "max_abs": 0.719, "kl": 0.000788}
+{"step": 224, "point": "logits", "row": 2, "top": 3465, "ref_top": 3465, "max_abs": 0.75, "kl": 0.00185}
+{"step": 224, "point": "logits", "row": 3, "top": 944, "ref_top": 944, "max_abs": 0.781, "kl": 0.00857}
+{"step": 224, "point": "logits", "row": 4, "top": 35307, "ref_top": 35307, "max_abs": 0.812, "kl": 0.00584}
+{"step": 224, "point": "draft", "ids": [43359, 6328, 3465, 944, 35307], "ref_ids": [43359, 6328, 3465, 944, 35307], "conf": [0.764, 0.759, 0.569, 0.218, 0.191], "ref_conf": [0.769, 0.758, 0.573, 0.220, 0.191]}
+{"event": "done", "drafts": 10}

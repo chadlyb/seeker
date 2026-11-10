@@ -26,7 +26,7 @@ enum {
     P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
     P_ROUTER, P_SWIGLU, P_MOESUM, P_ROPE, P_FP4Q, P_SCALE, P_ISCORE, P_ISEL, P_POOL2, P_ATTN, P_EDQ, P_EGATE,
     P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_G4F2, P_QMV2F, P_B2F, P_FILL, P_QROWS2, P_QROWS3, P_QROWS4, P_QROWS5, P_QROWS6,
-    P_QROWS7, P_QROWS8, P_COUNT
+    P_QROWS7, P_QROWS8, P_HCMEAN, P_GA2F, P_GA3F, P_GA2, P_GA3, P_COUNT
 };
 static const char *const pso_names[P_COUNT] = {
     "qmv_fast_mxfp8_bf16", "qmv_mxfp8_bf16", "gather_qmv_fast_mxfp4_bf16", "gather_qmv_mxfp4_bf16", "qmv_affine8_bf16",
@@ -35,7 +35,8 @@ static const char *const pso_names[P_COUNT] = {
     "index_select", "compress_pool2", "attn_core", "engram_dequant", "engram_gate", "copy_bf16", "repeat4_bf16", "grouped_qmv_fast_mxfp8_bf16", "hc_mix_finish",
     "gather2_qmv_fast_mxfp4_bf16", "qmv2_fast_mxfp8_bf16", "bf16_to_f32", "gpu_fill", "qmv_rows2_fast_mxfp8_bf16",
     "qmv_rows3_fast_mxfp8_bf16", "qmv_rows4_fast_mxfp8_bf16", "qmv_rows5_fast_mxfp8_bf16", "qmv_rows6_fast_mxfp8_bf16",
-    "qmv_rows7_fast_mxfp8_bf16", "qmv_rows8_fast_mxfp8_bf16",
+    "qmv_rows7_fast_mxfp8_bf16", "qmv_rows8_fast_mxfp8_bf16", "hc_mean_bf16", "gather_qmv_fast_affine2_bf16",
+    "gather_qmv_fast_affine3_bf16", "gather_qmv_affine2_bf16", "gather_qmv_affine3_bf16",
 };
 
 typedef struct {
@@ -66,6 +67,15 @@ struct dsn_engine {
     // the last forward, for dsn_engine_trim: its rows, and the positions its new rows' slots held before
     int fw_rows;
     int32_t fw_ring_pos[DSN_MAX_LAYERS][FW_MAX];
+
+    // DSpark's draft layers: each stage's window [window + FW_MAX, head_dim] (seeded rows, then the
+    // block's rows), the forward's hidden states, and, from the first draft on, the stages' weights
+    // (resident as layers n_layers + j) and every draft expert's record in one slab
+    int mring[DSN_MAX_MTP];
+    int32_t mring_pos[DSN_MAX_MTP][WIN_MAX];
+    int hidden;  // [FW_MAX, 3, dim] bf16: each row's input to the last three layers, mean over the hc streams
+    int draft_ready, mslab, main_x, dposb, dkeys, dpairs1, dpairs2, drw2, dat, dh, memb, mbias;
+    uint16_t *dkeep;  // for tests: main_x, each stage's output streams and h, after a draft
 
     // Engram hashing
     int en, eheads;
@@ -151,8 +161,13 @@ static int end_batch(dsn_engine *e, dsn_batch *b) {
     return e->bad ? -1 : 0;
 }
 
+// layer n_layers + j is draft stage j
+static const st_file *dfile(const dsn_engine *e, int layer) {
+    return layer < e->bd.args.n_layers ? &e->bd.dense[layer] : &e->bd.mtp[layer - e->bd.args.n_layers];
+}
+
 static uint64_t woff(dsn_engine *e, int layer, const char *name) {
-    const st_file *f = layer < 0 ? &e->bd.globals : &e->bd.dense[layer];
+    const st_file *f = layer < 0 ? &e->bd.globals : dfile(e, layer);
     const dsn_resident *r = layer < 0 ? &e->gw : &e->w[layer];
     int64_t o = dsn_resident_offset(r, f, name);
     if (o < 0) fail(e, "%s: no tensor %s", f->path, name);
@@ -180,7 +195,7 @@ static void qmv8(dsn_engine *e, dsn_batch *b, int xq, uint64_t xo, int layer, co
     char wn[160], sn[160];
     snprintf(wn, sizeof wn, "%s.weight", name);
     snprintf(sn, sizeof sn, "%s.scales", name);
-    const st_tensor *t = st_find(&e->bd.dense[layer], wn);
+    const st_tensor *t = st_find(dfile(e, layer), wn);
     if (!t) {
         fail(e, "no tensor %s", wn);
         return;
@@ -200,7 +215,7 @@ static void qmv8_pair(dsn_engine *e, dsn_batch *b, int xq, uint64_t xo, int laye
     snprintf(s0, sizeof s0, "%s.scales", name0);
     snprintf(w1, sizeof w1, "%s.weight", name1);
     snprintf(s1, sizeof s1, "%s.scales", name1);
-    const st_tensor *t0 = st_find(&e->bd.dense[layer], w0), *t1 = st_find(&e->bd.dense[layer], w1);
+    const st_tensor *t0 = st_find(dfile(e, layer), w0), *t1 = st_find(dfile(e, layer), w1);
     if (!t0 || !t1) {
         fail(e, "no tensor %s or %s", w0, w1);
         return;
@@ -236,7 +251,7 @@ static void qmv8_rows(dsn_engine *e, dsn_batch *b, int xq, int layer, const char
     char wn[160], sn[160];
     snprintf(wn, sizeof wn, "%s.weight", name);
     snprintf(sn, sizeof sn, "%s.scales", name);
-    const st_tensor *t = st_find(&e->bd.dense[layer], wn);
+    const st_tensor *t = st_find(dfile(e, layer), wn);
     if (!t) {
         fail(e, "no tensor %s", wn);
         return;
@@ -608,7 +623,7 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L) {
     LABEL("attn.out");
     rope(e, b, e->o, 0, (uint32_t)L * H, HD, e->posb, 0, inv, per_q, one);
     act_quant(e, b, e->o, 0, e->o, 0, (uint32_t)L * H * HD);
-    const st_tensor *wt = st_find(&e->bd.dense[layer], "attn.wo_a.weight");
+    const st_tensor *wt = st_find(dfile(e, layer), "attn.wo_a.weight");
     const int32_t N = (int32_t)(wt->shape[0] / OG), K = (int32_t)(H * HD / OG);
     for (int r = 0; r < L; r++) {
         // wo_a: block-diagonal over the groups, in one dispatch per row
@@ -792,6 +807,14 @@ int dsn_engine_forward(dsn_engine *e, const int *tokens, int L, float *logits, c
             e->x = e->s2;
             e->s2 = t;
         }
+        if (layer >= A->n_layers - 3) {
+            // DSpark's input: the last three layers' inputs, mean over the hc streams
+            const uint64_t hl = (uint64_t)(layer - (A->n_layers - 3)) * D * 2;
+            for (int r = 0; r < L; r++) {
+                dsn_arg a[] = {AT(e->x, r * XS), AT(e->hidden, (uint64_t)r * 3 * D * 2 + hl), VAL(D)};
+                run(e, b, P_HCMEAN, a, 3, (D + 255) / 256, 1, 1, 256, 1);
+            }
+        }
         LABEL("hc");
         for (int r = 0; r < L; r++) {
             hc_mix(e, b, e->x, r * XS, layer, "attn", e->mix_a, r * MS + mo);
@@ -943,6 +966,364 @@ int dsn_engine_trim(dsn_engine *e, int keep, char *err, size_t errlen) {
     return 0;
 }
 
+// ---- DSpark's draft layers (dspark.py: DSparkBlock, DSpark.seed and DSpark.draft)
+
+#define DRAFT_B 5             // positions one draft covers: the next token, then noise tokens
+#define DRAFT_NOISE 128799    // dspark_noise_token_id
+
+static void f32_to_bf16_rows(uint16_t *dst, const npy_array *a);
+
+// the stages' weights, and every draft expert's record, at the first draft
+static int draft_init(dsn_engine *e) {
+    const dsn_args *A = &e->bd.args;
+    if (e->draft_ready) return 0;
+    for (int j = 0; j < A->n_mtp_layers; j++)
+        if (dsn_resident_load(e->g, &e->bd.mtp[j], &e->w[A->n_layers + j], e->err, sizeof e->err)) return fail(e, "%s", e->err);
+    const uint64_t stride = e->bd.mtp_experts[0].stride, n = (uint64_t)A->n_mtp_layers * A->mtp_routed_experts;
+    e->mslab = alloc(e, n * stride);
+    if (e->bad) return -1;
+    char *base = C(e->mslab);
+    __block int failed = -1;
+    dispatch_apply((size_t)n, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t i) {
+        const int j = (int)i / A->mtp_routed_experts, x = (int)i % A->mtp_routed_experts;
+        if (dsn_expert_read(&e->bd.mtp_experts[j], x, base + i * stride)) failed = (int)i;
+    });
+    if (failed >= 0) return fail(e, "reading draft expert %d failed", failed);
+    e->draft_ready = 1;
+    return 0;
+}
+
+// main_x = rms_norm(main_proj(hidden), main_norm) for the hidden state at hidden + ho
+static void draft_main_x(dsn_engine *e, dsn_batch *b, uint64_t ho) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim;
+    linear8(e, b, e->hidden, ho, e->xq, A->n_layers, "main_proj", e->t1, 0, (int32_t)(3 * D));
+    rms_norm(e, b, e->t1, 0, A->n_layers, "main_norm.weight", e->main_x, 0, D);
+}
+
+// stage j's window gets main_x's kv row at the position in dposb[pi]: Attention's kv path on it
+static void draft_seed_stage(dsn_engine *e, dsn_batch *b, int j, int p, uint32_t pi) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, HD = (uint32_t)A->head_dim, WIN = (uint32_t)A->window_size, zero = 0;
+    const int layer = A->n_layers + j, slot = p % (int)WIN;
+    const uint64_t so = (uint64_t)slot * HD * 2;
+    linear8(e, b, e->main_x, 0, e->xq, layer, "attn.wkv", e->t1, 0, (int32_t)D);
+    rms_norm(e, b, e->t1, 0, layer, "attn.kv_norm.weight", e->mring[j], so, HD);
+    rope(e, b, e->mring[j], so, 1, HD, e->dposb, (uint64_t)pi * 4, e->inv_base, 1, zero);
+    act_quant(e, b, e->mring[j], so, e->mring[j], so, HD);
+    e->mring_pos[j][slot] = p;
+}
+
+int dsn_engine_seed(dsn_engine *e, int row0, int n, char *err, size_t errlen) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim;
+    if (row0 < 0 || n < 0 || row0 + n > e->fw_rows) {
+        snprintf(err, errlen, "rows %d..%d aren't in the last forward's %d", row0, row0 + n - 1, e->fw_rows);
+        return -1;
+    }
+    if (!n) return 0;
+    e->bad = 0;
+    if (draft_init(e)) {
+        snprintf(err, errlen, "%s", e->err);
+        return -1;
+    }
+    const int P0 = e->pos - e->fw_rows;
+    dsn_batch *b = dsn_batch_begin(e->g);
+    for (int r = row0; r < row0 + n; r++) {
+        // each row's position gets its own slot in dposb: the CPU writes them all before the GPU runs
+        const uint32_t pi = 8 + (uint32_t)(r - row0);
+        ((int32_t *)C(e->dposb))[pi] = P0 + r;
+        draft_main_x(e, b, (uint64_t)r * 3 * D * 2);
+        for (int j = 0; j < A->n_mtp_layers; j++) draft_seed_stage(e, b, j, P0 + r, pi);
+    }
+    if (end_batch(e, b)) {
+        snprintf(err, errlen, "%s", e->err);
+        return -1;
+    }
+    return 0;
+}
+
+// a stage's attention over the block: the window's seeded rows at positions (p - window, p], then
+// the block's own rows, which every row sees in both directions (dspark.py attn_dspark)
+static void draft_attention(dsn_engine *e, dsn_batch *b, int j, int p) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, HD = (uint32_t)A->head_dim, H = (uint32_t)A->n_heads, QL = (uint32_t)A->q_lora_rank;
+    const uint32_t WIN = (uint32_t)A->window_size, OG = (uint32_t)A->o_groups;
+    const int layer = A->n_layers + j, L = DRAFT_B, ring = e->mring[j];
+    const uint32_t zero = 0, one = 1, per_q = H;
+    const uint64_t newrow = (uint64_t)WIN * HD * 2;
+    draft_seed_stage(e, b, j, p, 0);
+
+    act_quant(e, b, e->attn_in, 0, e->xq, 0, (uint32_t)L * D);
+    const uint64_t kvo = (uint64_t)L * QL * 2;
+    qmv8_rows(e, b, e->xq, layer, "attn.wq_a", e->t1, 0, (int32_t)D, L);
+    qmv8_rows(e, b, e->xq, layer, "attn.wkv", e->t1, kvo, (int32_t)D, L);
+    rms_rows(e, b, e->t1, 0, layer, "attn.q_norm.weight", e->qr, 0, QL, L);
+    act_quant(e, b, e->qr, 0, e->qrq, 0, (uint32_t)L * QL);
+    qmv8_rows(e, b, e->qrq, layer, "attn.wq_b", e->q, 0, (int32_t)QL, L);
+    rope(e, b, e->q, 0, (uint32_t)L * H, HD, e->dposb, 4, e->inv_base, per_q, zero);
+    rms_rows(e, b, e->t1, kvo, layer, "attn.kv_norm.weight", ring, newrow, HD, L);
+    rope(e, b, ring, newrow, (uint32_t)L, HD, e->dposb, 4, e->inv_base, 1, zero);
+    act_quant(e, b, ring, newrow, ring, newrow, (uint32_t)L * HD);
+
+    // the keys, in the reference's order: valid window slots ascending, then the block
+    int32_t *keys = (int32_t *)C(e->dkeys) + (size_t)j * (WIN + FW_MAX);
+    uint32_t nk = 0;
+    for (uint32_t s = 0; s < WIN; s++) {
+        const int q = e->mring_pos[j][s];
+        if (q >= 0 && q > p - (int)WIN && q <= p) keys[nk++] = (int)s;
+    }
+    for (int r = 0; r < L; r++) keys[nk++] = (int)WIN + r;
+    const uint64_t ko = (uint64_t)j * (WIN + FW_MAX) * 4;
+    float scale = 1.0f / sqrtf((float)HD);
+    uint32_t nc = 0;
+    for (int r = 0; r < L; r++) {
+        const uint64_t qo = (uint64_t)r * H * HD * 2;
+        dsn_arg a[] = {AT(e->q, qo), BUF(ring), AT(e->dkeys, ko), BUF(ring), AT(e->dkeys, ko), AT(wbuf(e, layer), woff(e, layer, "attn.attn_sink")),
+                       AT(e->o, qo), VAL(HD), VAL(nk), VAL(nc), VAL(scale)};
+        run(e, b, P_ATTN, a, 11, H / ATTN_HEADS, 1, 1, 1024, 1);
+    }
+    rope(e, b, e->o, 0, (uint32_t)L * H, HD, e->dposb, 4, e->inv_base, per_q, one);
+    act_quant(e, b, e->o, 0, e->o, 0, (uint32_t)L * H * HD);
+    const st_tensor *wt = st_find(dfile(e, layer), "attn.wo_a.weight");
+    const int32_t N = (int32_t)(wt->shape[0] / OG), K = (int32_t)(H * HD / OG);
+    for (int r = 0; r < L; r++) {
+        dsn_arg q8[] = {AT(wbuf(e, layer), woff(e, layer, "attn.wo_a.weight")), AT(wbuf(e, layer), woff(e, layer, "attn.wo_a.scales")),
+                        AT(e->o, (uint64_t)r * H * HD * 2), AT(e->oa, (uint64_t)r * OG * N * 2), VAL(K), VAL(N)};
+        run(e, b, P_GQMV8F, q8, 6, 1, (uint32_t)(N + 7) / 8, OG, 32, 2);
+    }
+    act_quant(e, b, e->oa, 0, e->oaq, 0, (uint32_t)L * OG * N);
+    qmv8_rows(e, b, e->oaq, layer, "attn.wo_b", e->attn_out, 0, (int32_t)(OG * N), L);
+}
+
+// one affine expert projection over the draft's pairs
+static void draft_gather(dsn_engine *e, dsn_batch *b, const dsn_proj *pr, int x, int y, int pairs, uint32_t np) {
+    struct {
+        uint64_t slot_stride, q_off, s_off, b_off;
+        int32_t K, N;
+        uint32_t slots0;
+    } ga = {e->bd.mtp_experts[0].stride, pr->q_off, pr->s_off, pr->b_off, pr->in, pr->out, UINT32_MAX};
+    const int fast = pr->out % 8 == 0 && pr->in % 512 == 0;
+    const int p = pr->bits == 2 ? (fast ? P_GA2F : P_GA2) : (fast ? P_GA3F : P_GA3);
+    dsn_arg a[] = {BUF(e->mslab), BUF(x), BUF(y), BUF(pairs), VAL(ga), BUF(e->mslab)};
+    run(e, b, p, a, 6, 1, (uint32_t)(pr->out + 7) / 8, np, 32, 2);
+}
+
+// one stage (DSparkBlock.step) on the block's rows in x; pre mix from mix_f slot j - 1, or [1, 0, 0, 0]
+static int draft_stage(dsn_engine *e, dsn_batch **bp, int j, int p) {
+    dsn_batch *b = *bp;
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, I = (uint32_t)A->moe_inter_dim, n_exp = (uint32_t)A->mtp_routed_experts;
+    const uint32_t k = (uint32_t)A->mtp_activated_experts, np = DRAFT_B * k;
+    const int layer = A->n_layers + j, L = DRAFT_B;
+    const uint64_t XS = (uint64_t)4 * D * 2, MS = (uint64_t)A->n_layers * 24 * 4, mo = (uint64_t)j * 24 * 4;
+    float route_scale = (float)A->route_scale, limit = (float)A->swiglu_limit;
+    uint32_t zero = 0, use = 1;
+    for (int r = 0; r < L; r++) {
+        hc_mix(e, b, e->x, r * XS, layer, "attn", e->mix_a, r * MS + mo);
+        hc_pre(e, b, e->x, r * XS, j ? e->mix_f : e->pre0, j ? r * MS + mo - 24 * 4 : 0, e->t1, (uint64_t)r * D * 2);
+    }
+    rms_rows(e, b, e->t1, 0, layer, "attn_norm.weight", e->attn_in, 0, D, L);
+    draft_attention(e, b, j, p);
+    for (int r = 0; r < L; r++) {
+        hc_post(e, b, e->attn_out, (uint64_t)r * D * 2, e->x, r * XS, e->mix_a, r * MS + mo, e->s2, r * XS);
+        hc_mix(e, b, e->s2, r * XS, layer, "ffn", e->mix_f, r * MS + mo);
+        hc_pre(e, b, e->s2, r * XS, e->mix_a, r * MS + mo, e->t1, (uint64_t)r * D * 2);
+    }
+    rms_rows(e, b, e->t1, 0, layer, "ffn_norm.weight", e->ffn_in, 0, D, L);
+    const int wb = wbuf(e, layer);
+    for (int r = 0; r < L; r++) {
+        matvec(e, b, 1, e->ffn_in, (uint64_t)r * D * 2, layer, "ffn.gate.weight", e->logits, (uint64_t)r * n_exp * 4, D, n_exp);
+        dsn_arg rr[] = {AT(e->logits, (uint64_t)r * n_exp * 4), AT(wb, woff(e, layer, "ffn.gate.bias")), AT(e->ids, (uint64_t)r * MAX_K * 4),
+                        AT(e->rw, (uint64_t)r * MAX_K * 4), VAL(n_exp), VAL(k), VAL(route_scale)};
+        run(e, b, P_ROUTER, rr, 7, 1, 1, 1, 512, 1);
+    }
+    act_quant(e, b, e->ffn_in, 0, e->xq, 0, (uint32_t)L * D);
+    qmv8_rows(e, b, e->xq, layer, "ffn.shared_experts.w1", e->gs, 0, (int32_t)D, L);
+    qmv8_rows(e, b, e->xq, layer, "ffn.shared_experts.w3", e->us, 0, (int32_t)D, L);
+    {
+        dsn_arg s[] = {BUF(e->gs), BUF(e->us), BUF(e->rw), BUF(e->hs), VAL(I), VAL(limit), VAL(zero)};
+        run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, (uint32_t)L, 1, 256, 1);
+    }
+    act_quant(e, b, e->hs, 0, e->hq, 0, (uint32_t)L * I);
+    qmv8_rows(e, b, e->hq, layer, "ffn.shared_experts.w2", e->shared_bf, 0, (int32_t)I, L);
+    {
+        uint32_t n = (uint32_t)L * D;
+        dsn_arg c[] = {BUF(e->shared_bf), BUF(e->shared), VAL(n)};
+        run(e, b, P_B2F, c, 3, (n + 255) / 256, 1, 1, 256, 1);
+    }
+    // the routed experts need the ids on the CPU; every draft expert is resident, so nothing waits on a read
+    if (end_batch(e, b)) return -1;
+    *bp = b = dsn_batch_begin(e->g);
+    const uint32_t *ids = C(e->ids);
+    const float *w = C(e->rw);
+    uint32_t *pb1 = C(e->dpairs1), *pb2 = C(e->dpairs2), *at = C(e->dat);
+    float *w2 = C(e->drw2);
+    for (uint32_t q = 0; q < np; q++) {
+        const uint32_t r = q / k, i = q % k, slot = (uint32_t)j * n_exp + ids[r * MAX_K + i];
+        pb1[2 * q] = r, pb1[2 * q + 1] = slot;
+        pb2[2 * q] = q, pb2[2 * q + 1] = slot;
+        w2[q] = w[r * MAX_K + i];
+        at[q] = q;
+    }
+    const dsn_expert_file *ef = &e->bd.mtp_experts[j];
+    draft_gather(e, b, &ef->proj[0], e->xq, e->ge, e->dpairs1, np);
+    draft_gather(e, b, &ef->proj[1], e->xq, e->ue, e->dpairs1, np);
+    {
+        dsn_arg s[] = {BUF(e->ge), BUF(e->ue), BUF(e->drw2), BUF(e->he), VAL(I), VAL(limit), VAL(use)};
+        run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, np, 1, 256, 1);
+    }
+    act_quant(e, b, e->he, 0, e->he, 0, np * I);
+    draft_gather(e, b, &ef->proj[2], e->he, e->oe, e->dpairs2, np);
+    for (int r = 0; r < L; r++) {
+        dsn_arg s[] = {AT(e->shared, (uint64_t)r * D * 4), BUF(e->oe), AT(e->moe_out, (uint64_t)r * D * 2), VAL(D), VAL(k),
+                       AT(e->dat, (uint64_t)r * k * 4)};
+        run(e, b, P_MOESUM, s, 6, (D + 255) / 256, 1, 1, 256, 1);
+    }
+    for (int r = 0; r < L; r++) hc_post(e, b, e->moe_out, (uint64_t)r * D * 2, e->s2, r * XS, e->mix_f, r * MS + mo, e->x, r * XS);
+    return 0;
+}
+
+int dsn_engine_draft(dsn_engine *e, int token, int row, int *ids, float *conf, float *logits, float *head_logits, char *err,
+                     size_t errlen) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, V = (uint32_t)A->vocab_size, RANK = 256;
+    const uint64_t XS = (uint64_t)4 * D * 2, MS = (uint64_t)A->n_layers * 24 * 4;
+    if (row < 0 || row >= e->fw_rows || token < 0 || token >= A->vocab_size) {
+        snprintf(err, errlen, "no draft from token %d at row %d of %d", token, row, e->fw_rows);
+        return -1;
+    }
+    e->bad = 0;
+    if (draft_init(e)) {
+        snprintf(err, errlen, "%s", e->err);
+        return -1;
+    }
+    const int p = e->pos - e->fw_rows + row, last = A->n_layers + A->n_mtp_layers - 1;
+    int32_t *dp = C(e->dposb);
+    for (int r = 0; r <= DRAFT_B; r++) dp[r] = p + r;  // dposb[0] = p, then the block's positions
+    dsn_batch *b = dsn_batch_begin(e->g);
+    draft_main_x(e, b, (uint64_t)row * 3 * D * 2);
+    // the block: the token, then noise, each embedding into its four streams
+    for (int r = 0; r < DRAFT_B; r++) {
+        const int t = r ? DRAFT_NOISE : token;
+        memcpy((char *)C(e->head_x) + (size_t)r * D * 2, e->bd.embed + (size_t)t * D, D * 2);
+        dsn_arg a[] = {AT(e->head_x, (uint64_t)r * D * 2), AT(e->x, r * XS), VAL(D)};
+        run(e, b, P_REP4, a, 3, (D + 255) / 256, 4, 1, 256, 1);
+    }
+    for (int j = 0; j < A->n_mtp_layers && !e->bad; j++) {
+        if (draft_stage(e, &b, j, p)) break;
+        if (e->dkeep) copy(e, b, e->x, 0, e->keepb, (uint64_t)j * DRAFT_B * XS, DRAFT_B * 4 * D);
+    }
+    // h = hc_pre with the last stage's pre mix; the draft norm; the main model's head
+    for (int r = 0; r < DRAFT_B; r++)
+        hc_pre(e, b, e->x, r * XS, e->mix_f, r * MS + (uint64_t)(A->n_mtp_layers - 1) * 24 * 4, e->dh, (uint64_t)r * D * 2);
+    rms_rows(e, b, e->dh, 0, last, "norm.weight", e->head_x, 0, D, DRAFT_B);
+    {
+        int gb = e->gw.buf;
+        int32_t KK = (int32_t)D, NN = (int32_t)V;
+        dsn_arg a[] = {AT(gb, woff(e, -1, "head.weight")), AT(gb, woff(e, -1, "head.scales")), AT(gb, woff(e, -1, "head.biases")),
+                       BUF(e->head_x), BUF(e->head_out), VAL(KK), VAL(NN)};
+        run(e, b, P_AFF8, a, 7, DRAFT_B, V / 8, 1, 32, 2);
+    }
+    if (end_batch(e, b)) {
+        snprintf(err, errlen, "%s", e->err);
+        return -1;
+    }
+    if (e->dkeep) {
+        memcpy(e->dkeep, C(e->main_x), D * 2);
+        memcpy(e->dkeep + D, C(e->keepb), (size_t)A->n_mtp_layers * DRAFT_B * 4 * D * 2);
+        memcpy(e->dkeep + D + (size_t)A->n_mtp_layers * DRAFT_B * 4 * D, C(e->dh), (size_t)DRAFT_B * D * 2);
+        memcpy(e->dkeep + D + (size_t)A->n_mtp_layers * DRAFT_B * 4 * D + (size_t)DRAFT_B * D, (const char *)C(e->hidden) + (size_t)row * 3 * D * 2,
+               (size_t)3 * D * 2);
+    }
+    // tokens one at a time: the Markov head biases row i's logits by the previous token's embedding
+    const int mw = wbuf(e, last);
+    const uint16_t *membs = (const uint16_t *)((const char *)C(mw) + woff(e, last, "markov_head.embed.weight"));
+    const uint16_t *cw = (const uint16_t *)((const char *)C(mw) + woff(e, last, "confidence_head.proj.weight"));
+    const uint16_t *hb = C(e->head_out), *hh = C(e->dh);
+    float *row_lg = malloc((size_t)V * sizeof *row_lg);
+    int prev = token;
+    for (int i = 0; i < DRAFT_B; i++) {
+        memcpy(C(e->memb), membs + (size_t)prev * RANK, RANK * 2);
+        b = dsn_batch_begin(e->g);
+        matvec(e, b, 1, e->memb, 0, last, "markov_head.head.weight", e->mbias, 0, RANK, V);
+        if (end_batch(e, b)) {
+            free(row_lg);
+            snprintf(err, errlen, "%s", e->err);
+            return -1;
+        }
+        const float *mb = C(e->mbias);
+        int best = 0;
+        for (uint32_t v = 0; v < V; v++) {
+            uint32_t u = (uint32_t)hb[(size_t)i * V + v] << 16;
+            float hl;
+            memcpy(&hl, &u, 4);
+            if (head_logits) head_logits[(size_t)i * V + v] = hl;
+            row_lg[v] = hl + mb[v];
+            if (row_lg[v] > row_lg[best]) best = (int)v;
+        }
+        if (logits) memcpy(logits + (size_t)i * V, row_lg, (size_t)V * sizeof *row_lg);
+        // confidence: sigmoid([h, the Markov embedding] . w)
+        double s = 0;
+        for (uint32_t d = 0; d < D + RANK; d++) {
+            const uint16_t xb = d < D ? hh[(size_t)i * D + d] : membs[(size_t)prev * RANK + d - D];
+            uint32_t ux = (uint32_t)xb << 16, uw = (uint32_t)cw[d] << 16;
+            float xv, wv;
+            memcpy(&xv, &ux, 4);
+            memcpy(&wv, &uw, 4);
+            s += (double)xv * wv;
+        }
+        conf[i] = (float)(1.0 / (1.0 + exp(-s)));
+        ids[i] = prev = best;
+    }
+    free(row_lg);
+    return 0;
+}
+
+void dsn_engine_keep_draft(dsn_engine *e, uint16_t *buf) { e->dkeep = buf; }
+
+int dsn_engine_load_draft_inputs(dsn_engine *e, const char *draft_dir, int row) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, WIN = (uint32_t)A->window_size;
+    char path[4096], err[256];
+    npy_array a;
+    snprintf(path, sizeof path, "%s/hidden.npy", draft_dir);
+    if (npy_load(path, &a, err, sizeof err) || a.count != (size_t)3 * D) return -1;
+    f32_to_bf16_rows((uint16_t *)C(e->hidden) + (size_t)row * 3 * D, &a);
+    npy_free(&a);
+    for (int j = 0; j < A->n_mtp_layers; j++) {
+        npy_array kv, pos;
+        snprintf(path, sizeof path, "%s/M%d.ring_kv.npy", draft_dir, j);
+        if (npy_load(path, &kv, err, sizeof err)) return -1;
+        snprintf(path, sizeof path, "%s/M%d.ring_pos.npy", draft_dir, j);
+        if (npy_load(path, &pos, err, sizeof err)) return -1;
+        f32_to_bf16_rows(C(e->mring[j]), &kv);
+        for (uint32_t s = 0; s < WIN; s++) e->mring_pos[j][s] = ((int32_t *)pos.data)[s];
+        npy_free(&kv);
+        npy_free(&pos);
+    }
+    return 0;
+}
+
+int dsn_engine_load_draft_state(dsn_engine *e, const char *dump_dir) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t WIN = (uint32_t)A->window_size;
+    for (int j = 0; j < A->n_mtp_layers; j++) {
+        char path[4096], err[256];
+        npy_array kv, pos;
+        snprintf(path, sizeof path, "%s/state/M%d.state.ring_kv.npy", dump_dir, j);
+        if (access(path, R_OK)) return 1;  // the dump has no draft state
+        if (npy_load(path, &kv, err, sizeof err)) return -1;
+        snprintf(path, sizeof path, "%s/state/M%d.state.ring_pos.npy", dump_dir, j);
+        if (npy_load(path, &pos, err, sizeof err)) return -1;
+        f32_to_bf16_rows(C(e->mring[j]), &kv);
+        for (uint32_t s = 0; s < WIN; s++) e->mring_pos[j][s] = ((int32_t *)pos.data)[s];
+        npy_free(&kv);
+        npy_free(&pos);
+    }
+    return 0;
+}
+
 // ---- setup
 
 static int load_engram_hash(dsn_engine *e, char *err, size_t errlen) {
@@ -1081,6 +1462,16 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->head_x = alloc(e, F * D * 2), e->head_out = alloc(e, F * A->vocab_size * 2);
     e->keepb = alloc(e, (size_t)A->n_layers * 4 * D * 2);
     e->hcpart = alloc(e, HC_CHUNKS * 25 * 4);
+    // DSpark: the draft windows, and the buffers a draft uses besides the forward's
+    for (int j = 0; j < A->n_mtp_layers; j++) {
+        e->mring[j] = alloc(e, (WIN + FW_MAX) * HD * 2);
+        for (uint32_t s = 0; s < WIN; s++) e->mring_pos[j][s] = -1;
+    }
+    e->hidden = alloc(e, F * 3 * D * 2), e->main_x = alloc(e, D * 2), e->dposb = alloc(e, 32 * 4);
+    e->dkeys = alloc(e, (size_t)DSN_MAX_MTP * (WIN + FW_MAX) * 4);
+    e->dpairs1 = alloc(e, DRAFT_B * MAX_K * 8), e->dpairs2 = alloc(e, DRAFT_B * MAX_K * 8);
+    e->drw2 = alloc(e, DRAFT_B * MAX_K * 4), e->dat = alloc(e, DRAFT_B * MAX_K * 4), e->dh = alloc(e, DRAFT_B * D * 2);
+    e->memb = alloc(e, 256 * 2), e->mbias = alloc(e, (size_t)A->vocab_size * 4);
     float pre0[4] = {1, 0, 0, 0};
     if (!e->bad) memcpy(C(e->pre0), pre0, sizeof pre0);
 

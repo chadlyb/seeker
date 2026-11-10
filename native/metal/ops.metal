@@ -706,6 +706,16 @@ inline uint tg_scan(uint v, threadgroup uint *scratch, uint lid, uint nt, thread
     if (a == -1.0f) sink[lane] = a;  // never true; keeps the loop
 }
 
+// ---- the mean of the 4 hc streams, as MLX's mean over that axis: the sum rounded to bf16, then
+// times 1/4 (exact). x [4, n] bf16; y [n] bf16. DSpark's input from the last layers.
+
+[[kernel]] void hc_mean_bf16(const device bfloat16_t *x [[buffer(0)]], device bfloat16_t *y [[buffer(1)]],
+                             const constant uint &n [[buffer(2)]], uint d [[thread_position_in_grid]]) {
+    if (d >= n) return;
+    float s = float(x[d]) + float(x[n + d]) + float(x[2 * n + d]) + float(x[3 * n + d]);
+    y[d] = bfloat16_t(float(bfloat16_t(s)) * 0.25f);
+}
+
 // ---- conversions
 
 [[kernel]] void bf16_to_f32(const device bfloat16_t *x [[buffer(0)]], device float *y [[buffer(1)]],
