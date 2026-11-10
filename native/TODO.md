@@ -5,8 +5,7 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 ## Next
 
 - **Fewer read waits.** On the long run (Done), half of each step is waiting on expert reads. The reference runtime reads as much on the same tokens (Done, "Reads against the reference"), so the cache policy isn't behind; the SSD is. Next:
-  - **A larger cache still.** 90 GiB (Done) gave 13% more speed for 12% more slots. With about 10 GiB of resident weights, 95–100 GiB may still fit the Mac's 112 GiB without swapping; check swap and the working set while it runs.
-  - **Why the session misses more than simulated.** At 90 GiB the engine has 17.9 misses per reply token; the simulation at 4,893 slots had 15.0. Candidates: prompts decoded token by token instead of prefilled, and the engines' different miss counting.
+  - **Size the cache from the GPU's working set.** 95 GiB is best on the Mac (Done), and 100 GiB pushes the process past the GPU's 112 GiB working set, which doubles GPU time. `dsn_engine_open` could size the cache itself: the device's recommended working set, minus the resident set and a margin of about 1 GiB. That would keep the fit on another machine.
   - **More overlap,** worth at most about 25 ms per token: the SSD is busy about 75% of each step.
   - Eviction policy: the earlier simulations found at most 6% fewer misses (segmented LRU), so it comes last.
   - **DSpark** is the larger lever: a verify batch reads each expert once for several tokens.
@@ -24,6 +23,19 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 9. **Serving.** Put the engine behind dsserve's API, or a C server modeled on ds4's. Decide when we get there.
 
 ## Done
+
+- **Cache size: 95 GiB is best,** 2026-11-09. The session benchmark at 95 and 100 GiB, with swap, free pages and the engine's resident memory sampled during the runs ([memory](logs/memory-c100-c95-20261109.txt); summaries `logs/session-tagrle-c{95,100}-20261109.jsonl`, runs `logs/run-session-tagrle-c{95,100}-20261109.jsonl.gz`):
+
+  | Cache | Slots | Reply tok/s | ms per token | Reads | Waiting on reads | Waiting on the GPU | Engine's memory |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | 80 GiB | 4,567 | 11.1 | 89.9 | 33.9 | 44.6 ms | 43.5 ms | |
+  | 90 GiB | 5,138 | 12.6 | 79.4 | 26.5 | 34.5 ms | 43.1 ms | |
+  | **95 GiB** | 5,423 | **13.2** | 75.6 | 23.5 | 30.7 ms | 43.2 ms | 110.7 GiB |
+  | 100 GiB | 5,709 | 9.4 | 106.7 | 20.8 | 25.4 ms | 77.9 ms | 115.7 GiB |
+
+  (GPU waits are over the whole run, prompts included.)
+  - **At 100 GiB the GPU slows down, though reads keep falling.** The engine held 115.7 GiB, past the GPU's 112 GiB recommended working set, and GPU time went from 43 to 78 ms per token. Swap stayed at 21 MB, so it isn't swapping; Metal evidently pays to keep that much memory resident.
+  - **At 95 GiB, misses per reply token (15.8) are close to the cache simulation's 15.0 at 90 GiB,** so the remaining gap to the simulation is small.
 
 - **A 90 GiB cache over two slabs,** 2026-11-09. Metal caps one buffer at 80.6 GiB (`dsn_gpu_max_buffer`), so the cache's slots now span two slabs: slots below `slots0` in the first, the rest in the second. The gather kernel binds both and picks by slot number; its arithmetic is unchanged. Logits on `decode700p600` are identical to the one-slab run. The session benchmark ([summary](logs/session-tagrle-c90-20261109.jsonl), [run](logs/run-session-tagrle-c90-20261109.jsonl.gz)):
 

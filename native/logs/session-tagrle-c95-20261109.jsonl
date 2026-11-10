@@ -1,0 +1,14 @@
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 76.6, "tok_s": 13.06, "misses_per_token": 16.8, "reads_per_token": 24.3, "read_wait_ms": 31.7}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 75.6, "tok_s": 13.23, "misses_per_token": 15.8, "reads_per_token": 23.5, "read_wait_ms": 30.7}
+{"reply_from": 1795, "tokens": 109, "ms_per_token": 122.6, "reads_per_token": 52.2}
+{"reply_from": 2007, "tokens": 1506, "ms_per_token": 65.9, "reads_per_token": 16.1}
+{"reply_from": 5244, "tokens": 236, "ms_per_token": 81.3, "reads_per_token": 28.6}
+{"reply_from": 5801, "tokens": 1804, "ms_per_token": 73.1, "reads_per_token": 21.9}
+{"reply_from": 9143, "tokens": 173, "ms_per_token": 86.0, "reads_per_token": 32.1}
+{"reply_from": 9615, "tokens": 63, "ms_per_token": 103.4, "reads_per_token": 46.7}
+{"reply_from": 9726, "tokens": 1288, "ms_per_token": 76.9, "reads_per_token": 23.9}
+{"reply_from": 12359, "tokens": 219, "ms_per_token": 82.5, "reads_per_token": 29.6}
+{"reply_from": 12626, "tokens": 222, "ms_per_token": 85.6, "reads_per_token": 32.1}
+{"reply_from": 13722, "tokens": 135, "ms_per_token": 89.2, "reads_per_token": 35.1}
+{"reply_from": 13927, "tokens": 47, "ms_per_token": 95.1, "reads_per_token": 40.3}
+{"reply_from": 14041, "tokens": 44, "ms_per_token": 93.8, "reads_per_token": 38.6}
