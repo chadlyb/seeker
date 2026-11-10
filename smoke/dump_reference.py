@@ -40,6 +40,12 @@ by a random -1, 0 or +1 units in the last place of its f32 value, a difference f
 any port's summation order makes. Comparing such a run with an unperturbed one shows how far the
 reference drifts from itself.
 
+--draft-steps S,... also seeds DSpark's draft windows with every position's hidden state (saved in
+the state as M{j}.state.ring_kv/pos), and after each listed step runs a greedy draft of the next
+5 positions from the next token, saving into draft{S}/: the draft windows before it, the hidden
+state and main_x, each stage's output streams and pre mix, h (after hc_pre, before the norm), the
+head's logits, the logits with the Markov bias, the confidences and the draft tokens.
+
 --trajectory FILE takes the tokens from a real agent session instead, turn by turn as
 trace_routes.py builds them, and records the turns in meta.json. --prefill 0 then prefills the
 first turn. With --no-decode it saves the state and stops, for a benchmark whose later tokens only
@@ -70,6 +76,7 @@ def main():
     ap.add_argument("--tokens", type=int, default=160, help="tokens to use; 0 for a trajectory's whole session")
     ap.add_argument("--prefill", type=int, default=8, help="0 with --trajectory: the first turn")
     ap.add_argument("--no-decode", action="store_true", help="save the state after the prefill and stop")
+    ap.add_argument("--draft-steps", default="", help="steps after which to dump a greedy DSpark draft of the next positions")
     ap.add_argument("--body-tokens", type=int, default=400, help="corpus tokens in the prompt, before the question")
     ap.add_argument("--steps", default=DEFAULT_STEPS, help="steps that get full per-layer dumps")
     ap.add_argument("--cache-gb", type=float, default=32.0)
@@ -202,12 +209,55 @@ def main():
         text = encode_messages([{"role": "user", "content": body + "\n\nSummarize the text above."}], thinking_mode="chat")
         tokens = llm.tokenizer.encode(text, add_special_tokens=False).ids[: a.tokens]
 
+    # DSpark's draft layers, when drafts are dumped: their windows are seeded with every position's
+    # hidden state, as the runtime's prefill and accepted tokens do
+    draft_steps = sorted({int(s) for s in a.draft_steps.split(",") if s.strip()})
+    ds = None
+    if draft_steps:
+        from deepinfer_mac.dspark import DSpark, DSparkBlock
+        from deepinfer_mac.engine import SamplingParams
+        from deepinfer_mac.model.model import Block, rms_norm
+
+        ds = DSpark(m.a, llm.weights, m)
+        greedy, draft_rng = SamplingParams(temperature=0.0), np.random.default_rng(0)
+        stage_out = []
+        step_call = DSparkBlock.step
+
+        def step_hook(self, x, p, pre_mix, main_x, ring):
+            y, pm = step_call(self, x, p, pre_mix, main_x, ring)
+            stage_out.append((y, pm))
+            return y, pm
+
+        DSparkBlock.step = step_hook
+
+    def save_to(folder, name, arr):
+        # an array outside the per-layer scheme, into folder/name.npy
+        dtype = str(arr.dtype).replace("mlx.core.", "")
+        if isinstance(arr, np.ndarray):
+            data = arr.astype(np.int32) if arr.dtype.kind in "iu" else arr.astype(np.float32)
+        elif arr.dtype in (mx.int32, mx.uint32, mx.int64):
+            data = np.array(arr.astype(mx.int32))
+        else:
+            data = np.array(arr.astype(mx.float32))
+        (a.out / folder).mkdir(exist_ok=True)
+        np.save(a.out / folder / f"{name}.npy", data)
+        index.write(json.dumps({"step": ctx["step"], "layer": -1, "point": name, "file": f"{folder}/{name}.npy", "dtype": dtype,
+                                "shape": list(data.shape)}) + "\n")
+
     st = m.new_state()
-    mx.eval(m.forward(st, tokens[: a.prefill]))
+    if ds:
+        lg0, hid0 = m.forward(st, tokens[: a.prefill], want_hidden=True)
+        mx.eval(lg0, hid0)
+        ds.seed(st, hid0, list(range(a.prefill)))
+    else:
+        mx.eval(m.forward(st, tokens[: a.prefill]))
     ctx["step"], ctx["dump"] = -1, True
     for i, ring in enumerate(st.rings):
         save(i, "state.ring_kv", ring.kv)
         save(i, "state.ring_pos", np.asarray(ring.pos))
+    for j, ring in enumerate(st.mtp_rings):
+        save_to("state", f"M{j}.state.ring_kv", ring.kv)
+        save_to("state", f"M{j}.state.ring_pos", np.asarray(ring.pos))
     for i, c in st.comp.items():
         save(i, "state.comp_kv", c.kv.view())
         if c.index_k is not None:
@@ -222,12 +272,41 @@ def main():
     for i in range(a.prefill, a.prefill if a.no_decode else len(tokens)):
         t = tokens[i]
         ctx["step"], ctx["dump"] = i, i in steps
-        lg = m.forward(st, [t])[-1].astype(mx.float32)
+        if ds:
+            lgs, hid = m.forward(st, [t], want_hidden=True)
+            lg = lgs[-1].astype(mx.float32)
+            ds.seed(st, hid, [i])
+        else:
+            lg = m.forward(st, [t])[-1].astype(mx.float32)
         lse = mx.logsumexp(lg)
         top = mx.argmax(lg)
         mx.eval(lg, lse, top)
         if ctx["dump"]:
             save(-1, "logits", lg)
+        if ds and i in draft_steps and i + 1 < len(tokens):
+            # a greedy draft of positions i+1..i+5 from the next token and this position's hidden
+            # state, with the draft windows as they stand; saved per stage, without the per-layer hooks
+            folder, was = f"draft{i:03d}", ctx["dump"]
+            ctx["dump"] = False
+            for j, ring in enumerate(st.mtp_rings):
+                save_to(folder, f"M{j}.ring_kv", ring.kv)
+                save_to(folder, f"M{j}.ring_pos", np.asarray(ring.pos))
+            save_to(folder, "hidden", hid[-1])
+            save_to(folder, "main_x", ds._main_x(hid[-1][None]))
+            stage_out.clear()
+            ids_d, lg_d, conf_d = ds.draft(st, tokens[i + 1], hid[-1], i, greedy, draft_rng)
+            for j, (y, pm) in enumerate(stage_out):
+                save_to(folder, f"M{j}.x_out", y)
+                save_to(folder, f"M{j}.pre_mix_out", pm)
+            y, pm = stage_out[-1]
+            h = Block.hc_pre(y, pm)
+            save_to(folder, "h", h)
+            save_to(folder, "logits_head", m.head(rms_norm(h, ds.norm, m.a.norm_eps)).astype(mx.float32))
+            save_to(folder, "logits", np.asarray(lg_d))
+            save_to(folder, "confidence", np.asarray(conf_d))
+            save_to(folder, "ids", np.asarray(ids_d, dtype=np.int32))
+            save_to(folder, "token", np.asarray([tokens[i + 1]], dtype=np.int32))
+            ctx["dump"] = was
         io = llm.weights.experts.stats
         per_step.append({"step": i, "token": int(t), "top": int(top), "logsumexp": float(lse), "t": round(time.perf_counter() - t0, 4),
                          "top_logprob": float(lg[top] - lse), "misses": io["misses"], "prefetch_hits": io["prefetch_hits"],

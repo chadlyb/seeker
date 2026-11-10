@@ -6,7 +6,8 @@
 // Cases, for activations in bf16 and in f32:
 //   - dense mxfp8 projections of the layer, 4 input rows each;
 //   - six routed experts' w1, w3 and w2 through the gather kernel, read into a cache-like slab;
-//   - the 8-bit head, bf16 only.
+//   - the 8-bit head, bf16 only;
+//   - each affine draft layer's (M0..) experts through the affine gather kernels, bf16 only.
 // OUT_DIR gets cases.jsonl plus one .bin per input, output and pair list.
 
 #include "build.h"
@@ -169,6 +170,77 @@ static void expert_case(const dsn_expert_file *f, const char *label, int bf16) {
     }
 }
 
+// One affine gather run: N_EXPERTS pairs through the arrays at (q_off, s_off, b_off) of each
+// slot's record, read as [N, K] at `bits`. The real projections use their own shapes; the extra
+// cases reuse a projection's bytes at other shapes to reach the kernels the real shapes don't.
+static void affine_run(const dsn_expert_file *f, const char *label, const char *name, int slab, int pb,
+                       const int picks[N_EXPERTS], uint64_t q_off, uint64_t s_off, uint64_t b_off, int bits, int N, int K) {
+    struct {
+        uint64_t slot_stride, q_off, s_off, b_off;
+        int32_t K, N;
+        uint32_t slots0;  // every slot in the one slab
+    } a = {f->stride, q_off, s_off, b_off, K, N, UINT32_MAX};
+    int fast = N % 8 == 0 && K % 512 == 0;
+    char kname[64];
+    snprintf(kname, sizeof kname, "gather_qmv%s_affine%d_bf16", fast ? "_fast" : "", bits);
+    int pso = dsn_gpu_pipeline(g, kname, g_err, sizeof g_err);
+    if (pso < 0) die("pipeline");
+    int x = make_input((size_t)N_EXPERTS * K, 1);
+    int y = dsn_gpu_alloc(g, (size_t)N_EXPERTS * N * 2, g_err, sizeof g_err);
+    dsn_arg args[] = {{slab, 0, 0, 0}, {x, 0, 0, 0}, {y, 0, 0, 0}, {pb, 0, 0, 0}, {-1, 0, &a, sizeof a}, {slab, 0, 0, 0}};
+    uint32_t grid[3] = {1, (uint32_t)(N + 7) / 8, N_EXPERTS}, tg[3] = {32, 2, 1};
+    double ms = 0;
+    if (dsn_gpu_run(g, pso, args, 6, grid, tg, 1, NULL, g_err, sizeof g_err) ||
+        dsn_gpu_run(g, pso, args, 6, grid, tg, REPEATS, &ms, g_err, sizeof g_err))
+        die(name);
+    char xn[300], yn[300];
+    snprintf(xn, sizeof xn, "%s.experts.%s.bf16.x.bin", label, name);
+    snprintf(yn, sizeof yn, "%s.experts.%s.bf16.y.bin", label, name);
+    save(xn, dsn_gpu_contents(g, x), (size_t)N_EXPERTS * K * 2);
+    save(yn, dsn_gpu_contents(g, y), (size_t)N_EXPERTS * N * 2);
+    double gb = ((double)N * K * bits / 8 + 2.0 * N * (K / 64) * 2) * N_EXPERTS / 1e9;
+    fprintf(g_cases, "{\"kind\": \"affine\", \"file\": \"%s\", \"proj\": \"%s\", \"experts\": [%d, %d, %d, %d, %d, %d], "
+            "\"stride\": %llu, \"q_off\": %llu, \"s_off\": %llu, \"b_off\": %llu, \"bits\": %d, "
+            "\"dtype\": \"bf16\", \"kernel\": \"%s\", \"N\": %d, \"K\": %d, \"x\": \"%s\", \"y\": \"%s\", \"gpu_ms\": %.4f, \"GB_s\": %.0f}\n",
+            label, name, picks[0], picks[1], picks[2], picks[3], picks[4], picks[5], (unsigned long long)f->stride,
+            (unsigned long long)q_off, (unsigned long long)s_off, (unsigned long long)b_off, bits, kname, N, K, xn, yn, ms,
+            gb / (ms / 1e3));
+}
+
+// An affine expert file (the DSpark draft layers): w1, w3 and w2 at their real shapes, plus
+//   - w1's first N-1 rows, so 2 bits takes the general kernel;
+//   - w2's first 5 rows, the general kernel's branch for fewer than 8 rows;
+//   - w1's bytes read as 3 bits, [1536, 5120], so 3 bits takes the fast kernel.
+// bf16 only: the scales and biases are bf16.
+static void affine_case(const dsn_expert_file *f, const char *label) {
+    static const int base[N_EXPERTS] = {0, 17, 100, 191, 250, 383};
+    int picks[N_EXPERTS];
+    for (int i = 0; i < N_EXPERTS; i++) picks[i] = (int)((int64_t)base[i] * f->count / 384);
+    int slab = dsn_gpu_alloc(g, f->stride * N_EXPERTS, g_err, sizeof g_err);
+    if (slab < 0) die("slab");
+    for (int i = 0; i < N_EXPERTS; i++)
+        if (dsn_expert_read(f, picks[i], (char *)dsn_gpu_contents(g, slab) + f->stride * (uint64_t)i)) {
+            snprintf(g_err, sizeof g_err, "%s expert %d", f->path, picks[i]);
+            die("read");
+        }
+    uint32_t pairs[N_EXPERTS][2];
+    for (int i = 0; i < N_EXPERTS; i++) pairs[i][0] = pairs[i][1] = (uint32_t)i;
+    int pb = dsn_gpu_alloc(g, sizeof pairs, g_err, sizeof g_err);
+    memcpy(dsn_gpu_contents(g, pb), pairs, sizeof pairs);
+    static const char *const names[3] = {"w1", "w3", "w2"};
+    for (int p = 0; p < 3; p++) {
+        const dsn_proj *j = &f->proj[p];
+        affine_run(f, label, names[p], slab, pb, picks, j->q_off, j->s_off, j->b_off, j->bits, j->out, j->in);
+    }
+    const dsn_proj *w1 = &f->proj[0], *w2 = &f->proj[2];
+    affine_run(f, label, "w1_rows-1", slab, pb, picks, w1->q_off, w1->s_off, w1->b_off, w1->bits, w1->out - 1, w1->in);
+    affine_run(f, label, "w2_rows5", slab, pb, picks, w2->q_off, w2->s_off, w2->b_off, w2->bits, 5, w2->in);
+    int n3 = (int)(w1->q_len / ((uint64_t)w1->in * 3 / 8));  // whole 3-bit rows in w1's codes
+    n3 -= n3 % 8;
+    if ((uint64_t)n3 * (w1->in / 64) * 2 <= w1->s_len)
+        affine_run(f, label, "w1_as3bit", slab, pb, picks, w1->q_off, w1->s_off, w1->b_off, 3, n3, w1->in);
+}
+
 static void head_case(const st_file *f, const dsn_resident *r) {
     const st_tensor *w = need(f, "head.weight"), *s = need(f, "head.scales"), *b = need(f, "head.biases");
     int N = (int)w->shape[0], K = (int)w->shape[1] * 4;
@@ -236,6 +308,11 @@ int main(int argc, char **argv) {
         }
         expert_case(&b.experts[layer], label, bf16);
     }
+    for (int i = 0; i < b.args.n_mtp_layers; i++)
+        if (b.mtp_experts[i].mode == DSN_EXPERT_AFFINE) {
+            snprintf(label, sizeof label, "M%d", i);
+            affine_case(&b.mtp_experts[i], label);
+        }
     dsn_resident gr;
     if (dsn_resident_load(g, &b.globals, &gr, g_err, sizeof g_err)) die("resident");
     head_case(&b.globals, &gr);

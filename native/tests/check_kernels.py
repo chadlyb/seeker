@@ -5,6 +5,12 @@ dsn_kernels saves each case's random inputs and its outputs. This recomputes eve
 with mx.quantized_matmul on the same weights, one row at a time, so MLX takes its own qmv path,
 whose arithmetic our kernels copy. The outputs should be identical bit for bit.
 
+The affine expert cases (the draft layers' 2- and 3-bit experts) go through mx.gather_qmm
+instead, one pair per batch entry with M = 1 and unsorted indices, so MLX dispatches its
+affine_gather_qmv_fast or affine_gather_qmv kernel, the ones our gather_qmv_*affine* kernels
+copy. Each is also checked against per-row mx.quantized_matmul (MLX's plain qmv kernels, with
+the same arithmetic).
+
 Run on the Mac with the reference runtime's Python:
 
     ~/vllm-metal/venv/bin/python -I check_kernels.py --model ~/models/dsv41-mac \
@@ -57,6 +63,38 @@ def main():
                 ref = [mx.quantized_matmul(x[i : i + 1], d[t + ".weight"], d[t + ".scales"], None, transpose=True,
                                            group_size=32, bits=8, mode="mxfp8") for i in range(c["rows"])]
             name = f"{c['file']} {t}"
+        elif c["kind"] == "affine":
+            bits, P = c["bits"], len(c["experts"])
+            if c["proj"] in ("w1", "w3", "w2"):  # the real projections: offsets must match format.py's
+                v = layout[c["file"]]
+                lay = F.ExpertLayout(v["bits_w1"], v["bits_w3"], v["bits_w2"], v["dim"], v["inter"], v.get("mode", "affine"))
+                parts = {n: (off, shape) for n, shape, _, off, _ in lay.parts()}
+                want = [parts[f"{c['proj']}.{s}"][0] for s in ("q", "s", "b")]
+                if want != [c["q_off"], c["s_off"], c["b_off"]] or parts[f"{c['proj']}.q"][1] != (N, K * bits // 32):
+                    sys.exit(f"{c['file']} {c['proj']}: offsets {c['q_off']}, {c['s_off']}, {c['b_off']} against format.py's {want}")
+            x = load(c["x"], dt, (P, K))
+            y = load(c["y"], dt, (P, N))
+            qs, ss, bs = [], [], []
+            with open(a.model / "experts" / f"{c['file']}.bin", "rb") as fh:
+                def part(e, off, nb, np_dtype, shape):
+                    fh.seek(e * c["stride"] + off)
+                    return np.frombuffer(fh.read(nb), dtype=np_dtype).reshape(shape)
+                for e in c["experts"]:
+                    qs.append(part(e, c["q_off"], N * K * bits // 8, np.uint32, (N, K * bits // 32)))
+                    ss.append(part(e, c["s_off"], N * (K // 64) * 2, np.uint16, (N, K // 64)))
+                    bs.append(part(e, c["b_off"], N * (K // 64) * 2, np.uint16, (N, K // 64)))
+            w = mx.array(np.stack(qs))
+            s = mx.array(np.stack(ss)).view(mx.bfloat16)
+            b = mx.array(np.stack(bs)).view(mx.bfloat16)
+            # B = P < 16 and unsorted, M = 1: GatherQMM::eval_gpu takes gather_qmv
+            ref = mx.gather_qmm(x[:, None, :], w, s, b, rhs_indices=mx.arange(P, dtype=mx.uint32), transpose=True,
+                                group_size=64, bits=bits, mode="affine", sorted_indices=False).reshape(P, N)
+            plain = mx.concatenate([mx.quantized_matmul(x[i : i + 1], w[i], s[i], b[i], transpose=True, group_size=64,
+                                                        bits=bits, mode="affine") for i in range(P)])
+            mx.eval(ref, plain)
+            if not (bits_of(ref) == bits_of(plain)).all():
+                print(f"note: {c['file']} {c['proj']}: MLX's gather_qmv and qmv disagree")
+            name = f"{c['file']} experts.{c['proj']} ({bits}-bit)"
         else:
             v = layout[c["file"]]
             lay = F.ExpertLayout(v["bits_w1"], v["bits_w3"], v["bits_w2"], v["dim"], v["inter"], v.get("mode", "affine"))
@@ -73,7 +111,8 @@ def main():
                     ref.append(mx.quantized_matmul(x[i : i + 1], part("q", np.uint32), part("s", np.uint8), None,
                                                    transpose=True, group_size=32, bits=4, mode="mxfp4"))
             name = f"{c['file']} experts.{c['proj']}"
-        ref = mx.concatenate(ref)
+        if isinstance(ref, list):
+            ref = mx.concatenate(ref)
         mx.eval(ref)
         same = int((bits_of(ref) == bits_of(y)).sum())
         total = ref.size
