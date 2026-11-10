@@ -22,13 +22,14 @@
 enum {
     P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
     P_ROUTER, P_SWIGLU, P_MOESUM, P_ROPE, P_FP4Q, P_SCALE, P_ISCORE, P_ISEL, P_POOL2, P_ATTN, P_EDQ, P_EGATE,
-    P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_COUNT
+    P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_G4F2, P_QMV2F, P_COUNT
 };
 static const char *const pso_names[P_COUNT] = {
     "qmv_fast_mxfp8_bf16", "qmv_mxfp8_bf16", "gather_qmv_fast_mxfp4_bf16", "gather_qmv_mxfp4_bf16", "qmv_affine8_bf16",
     "act_quant_bf16", "rms_norm_bf16", "hc_mix_partial", "hc_pre", "hc_post", "matvec_bf16_bf16_f32", "matvec_bf16_bf16_bf16",
     "router_topk", "swiglu_bf16", "moe_sum", "rope_tail_bf16", "fp4_act_quant_bf16", "scale_bf16", "index_score",
     "index_select", "compress_pool2", "attn_core", "engram_dequant", "engram_gate", "copy_bf16", "repeat4_bf16", "grouped_qmv_fast_mxfp8_bf16", "hc_mix_finish",
+    "gather2_qmv_fast_mxfp4_bf16", "qmv2_fast_mxfp8_bf16",
 };
 
 typedef struct {
@@ -148,7 +149,7 @@ static int wbuf(dsn_engine *e, int layer) { return layer < 0 ? e->gw.buf : e->w[
 static void act_quant(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int y, uint64_t yo, uint32_t n) {
     uint32_t nb = n / 32;
     dsn_arg a[] = {AT(x, xo), AT(y, yo), VAL(nb)};
-    run(e, b, P_ACTQ, a, 3, (nb + 63) / 64, 1, 1, 64, 1);
+    run(e, b, P_ACTQ, a, 3, (nb + 7) / 8, 1, 1, 256, 1);  // a simdgroup per block
 }
 
 static void rms_norm(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, int layer, const char *wname, int y, uint64_t yo, uint32_t n) {
@@ -171,6 +172,32 @@ static void qmv8(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *nam
     int fast = N % 8 == 0 && K % 256 == 0;
     dsn_arg a[] = {AT(wbuf(e, layer), woff(e, layer, wn)), AT(wbuf(e, layer), woff(e, layer, sn)), BUF(xq), AT(y, yo), VAL(K), VAL(N)};
     run(e, b, fast ? P_QMV8F : P_QMV8, a, 6, 1, (uint32_t)(N + 7) / 8, 1, 32, 2);
+}
+
+// two mxfp8 projections of the same quantized input in one dispatch, when both take the fast
+// kernel; otherwise one after the other. The same values either way.
+static void qmv8_pair(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *name0, int y0, uint64_t yo0, const char *name1,
+                      int y1, uint64_t yo1, int32_t K) {
+    char w0[160], s0[160], w1[160], s1[160];
+    snprintf(w0, sizeof w0, "%s.weight", name0);
+    snprintf(s0, sizeof s0, "%s.scales", name0);
+    snprintf(w1, sizeof w1, "%s.weight", name1);
+    snprintf(s1, sizeof s1, "%s.scales", name1);
+    const st_tensor *t0 = st_find(&e->bd.dense[layer], w0), *t1 = st_find(&e->bd.dense[layer], w1);
+    if (!t0 || !t1) {
+        fail(e, "no tensor %s or %s", w0, w1);
+        return;
+    }
+    const int32_t N0 = (int32_t)t0->shape[0], N1 = (int32_t)t1->shape[0];
+    if (N0 % 8 || N1 % 8 || K % 256) {
+        qmv8(e, b, xq, layer, name0, y0, yo0, K);
+        qmv8(e, b, xq, layer, name1, y1, yo1, K);
+        return;
+    }
+    const int wb = wbuf(e, layer);
+    dsn_arg a[] = {AT(wb, woff(e, layer, w0)), AT(wb, woff(e, layer, s0)), AT(wb, woff(e, layer, w1)), AT(wb, woff(e, layer, s1)),
+                   BUF(xq), AT(y0, yo0), AT(y1, yo1), VAL(K), VAL(N0), VAL(N1)};
+    run(e, b, P_QMV2F, a, 10, 1, (uint32_t)((N0 > N1 ? N0 : N1) + 7) / 8, 2, 32, 2);
 }
 
 // model.Linear for mxfp8 weights: fp8 fake-quant of the input, then the matvec. Projections that
@@ -398,13 +425,14 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer) {
 
     LABEL("attn.proj");
     act_quant(e, b, e->attn_in, 0, e->xq, 0, D);  // shared by wq_a and wkv
-    qmv8(e, b, e->xq, layer, "attn.wq_a", e->t1, 0, (int32_t)D);
+    // wq_a into t1, wkv after it
+    const uint64_t kvo = (uint64_t)QL * 2;
+    qmv8_pair(e, b, e->xq, layer, "attn.wq_a", e->t1, 0, "attn.wkv", e->t1, kvo, (int32_t)D);
     rms_norm(e, b, e->t1, 0, layer, "attn.q_norm.weight", e->qr, 0, QL);
     act_quant(e, b, e->qr, 0, e->qrq, 0, QL);  // shared by wq_b and the indexer's wq_b
     qmv8(e, b, e->qrq, layer, "attn.wq_b", e->q, 0, (int32_t)QL);
     rope(e, b, e->q, 0, H, HD, e->posb, 0, inv, per_q, zero);
-    qmv8(e, b, e->xq, layer, "attn.wkv", e->t1, 0, (int32_t)D);
-    rms_norm(e, b, e->t1, 0, layer, "attn.kv_norm.weight", ring, newrow, HD);
+    rms_norm(e, b, e->t1, kvo, layer, "attn.kv_norm.weight", ring, newrow, HD);
     rope(e, b, ring, newrow, 1, HD, e->posb, 0, inv, 1, zero);
     act_quant(e, b, ring, newrow, ring, newrow, HD);
 
@@ -524,7 +552,20 @@ static void expert_group(dsn_engine *e, dsn_batch *b, int layer, uint32_t r0, ui
     const dsn_expert_file *ef = &e->bd.experts[layer];
     float limit = (float)A->swiglu_limit;
     uint32_t use = 1;
-    for (int pj = 0; pj < 3; pj++) {
+    // w1 and w3 in one dispatch when both take the fast kernel and have the same shape
+    const dsn_proj *p1 = &ef->proj[0], *p3 = &ef->proj[1];
+    const int both = p1->in == p3->in && p1->out == p3->out && p1->out % 8 == 0 && p1->in % 512 == 0;
+    if (both) {
+        struct {
+            uint64_t slot_stride, q_off[2], s_off[2];
+            int32_t K, N;
+            uint32_t slots0, n;
+        } g2 = {e->slot_stride, {p1->q_off, p3->q_off}, {p1->s_off, p3->s_off}, p1->in, p1->out, (uint32_t)e->slots0, n};
+        dsn_arg a[] = {BUF(e->slab[0]), BUF(e->xq), AT(e->ge, (uint64_t)r0 * I * 2), AT(e->pairs1, po), VAL(g2), BUF(e->slab[1]),
+                       AT(e->ue, (uint64_t)r0 * I * 2)};
+        run(e, b, P_G4F2, a, 7, 1, (uint32_t)(p1->out + 7) / 8, 2 * n, 32, 2);
+    }
+    for (int pj = both ? 2 : 0; pj < 3; pj++) {
         const dsn_proj *pr = &ef->proj[pj];
         struct {
             uint64_t slot_stride, q_off, s_off;
@@ -668,8 +709,7 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
         LABEL("moe.shared");
         // one fp8 fake-quant of the ffn input serves w1, w3 and the routed experts
         act_quant(e, b, e->ffn_in, 0, e->xq, 0, D);
-        qmv8(e, b, e->xq, layer, "ffn.shared_experts.w1", e->gs, 0, (int32_t)D);
-        qmv8(e, b, e->xq, layer, "ffn.shared_experts.w3", e->us, 0, (int32_t)D);
+        qmv8_pair(e, b, e->xq, layer, "ffn.shared_experts.w1", e->gs, 0, "ffn.shared_experts.w3", e->us, 0, (int32_t)D);
         {
             dsn_arg s[] = {BUF(e->gs), BUF(e->us), BUF(e->rw), BUF(e->hs), VAL(I), VAL(limit), VAL(zero)};
             run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, 1, 1, 256, 1);

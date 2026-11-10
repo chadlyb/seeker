@@ -46,7 +46,9 @@ The kernels read MLX's layouts directly, so the build needs no repack. The DSpar
 | Kernel | Use | Grid |
 |---|---|---|
 | `qmv_fast_mxfp8_*`, `qmv_mxfp8_*` | Dense projections: `y[M, N] = x[M, K] · Wᵀ` | (M, N/8, 1) |
+| `qmv2_fast_mxfp8_bf16` | Two dense projections of one input in one dispatch, so small ones fill the GPU together: the shared expert's w1 and w3, attention's `wq_a` and `wkv` | (1, max N/8, 2) |
 | `gather_qmv_fast_mxfp4_*`, `gather_qmv_mxfp4_*` | Routed experts: a list of (input row, cache slot) pairs, one output row each, reading weights straight from the slot's record | (1, N/8, pairs) |
+| `gather2_qmv_fast_mxfp4_bf16` | The routed experts' w1 and w3 in one dispatch | (1, N/8, 2 × pairs) |
 | `qmv_affine8_bf16` | The head | (M, N/8, 1) |
 
 `_fast` needs N a multiple of 8 and K a multiple of 512 (`mxfp4`) or 256 (`mxfp8`, 8-bit). That's MLX's own rule, and the host must follow it, or the sums run in a different order. Expert `w2`, with K = 2304, takes the general kernel; everything else here is fast. Threadgroups are (32, 2, 1) throughout.

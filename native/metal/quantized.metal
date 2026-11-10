@@ -348,6 +348,26 @@ template <typename T, int bits, bool fast>
     else fp_qmv_impl<T, 32, bits>(w, scales, x, y, K, N, tid, simd_gid, simd_lid);
 }
 
+// Two dense projections of one input row in one dispatch, so that small ones fill the GPU
+// together: z = 0 is (w0, s0) into y0 with N0 rows, z = 1 is (w1, s1) into y1 with N1. Grid
+// (1, max(N0, N1)/8, 2); a threadgroup past its projection's rows returns. Each row's arithmetic
+// is qmv_fp's, fast path only.
+template <typename T, int bits>
+[[kernel]] void qmv2_fast(const device uint32_t *w0 [[buffer(0)]], const device uint8_t *s0 [[buffer(1)]],
+                          const device uint32_t *w1 [[buffer(2)]], const device uint8_t *s1 [[buffer(3)]],
+                          const device T *x [[buffer(4)]], device T *y0 [[buffer(5)]], device T *y1 [[buffer(6)]],
+                          const constant int &K [[buffer(7)]], const constant int &N0 [[buffer(8)]],
+                          const constant int &N1 [[buffer(9)]], uint3 tid [[threadgroup_position_in_grid]],
+                          uint simd_gid [[simdgroup_index_in_threadgroup]], uint simd_lid [[thread_index_in_simdgroup]]) {
+    const uint3 t = uint3(0, tid.y, 0);
+    if (tid.z == 0 && (int)tid.y * 8 < N0) fp_qmv_fast_impl<T, 32, bits>(w0, s0, x, y0, K, N0, t, simd_gid, simd_lid);
+    if (tid.z == 1 && (int)tid.y * 8 < N1) fp_qmv_fast_impl<T, 32, bits>(w1, s1, x, y1, K, N1, t, simd_gid, simd_lid);
+}
+
+template [[host_name("qmv2_fast_mxfp8_bf16")]] [[kernel]] void qmv2_fast<bfloat16_t, 8>(
+    const device uint32_t *, const device uint8_t *, const device uint32_t *, const device uint8_t *, const device bfloat16_t *,
+    device bfloat16_t *, device bfloat16_t *, const constant int &, const constant int &, const constant int &, uint3, uint, uint);
+
 // Experts: each pair (x row, cache slot) multiplies one input row by the projection stored at
 // q_off and s_off inside that slot's record. y [P, N], one row per pair. Grid (1, N/8, P).
 // The cache spans two slabs, since Metal caps one buffer's size: slots below slots0 are in slab0,
@@ -377,6 +397,39 @@ template <typename T, int bits, bool fast>
     if (fast) fp_qmv_fast_impl<T, 32, bits>(w, scales, x, y, a.K, a.N, t, simd_gid, simd_lid);
     else fp_qmv_impl<T, 32, bits>(w, scales, x, y, a.K, a.N, t, simd_gid, simd_lid);
 }
+
+// Two projections of the same shape over the same pairs in one dispatch: the experts' w1 and w3.
+// Grid (1, N/8, 2 * n): z below n is projection 0 into y0, the rest projection 1 into y1. Each row's
+// arithmetic is gather_qmv_fp's.
+struct gather2_args {
+    ulong slot_stride;
+    ulong q_off[2];
+    ulong s_off[2];
+    int K;
+    int N;
+    uint slots0;
+    uint n;
+};
+
+template <typename T, int bits>
+[[kernel]] void gather2_qmv_fast(const device uint8_t *slab0 [[buffer(0)]], const device T *x [[buffer(1)]],
+                                 device T *y0 [[buffer(2)]], const device uint2 *pairs [[buffer(3)]],
+                                 const constant gather2_args &a [[buffer(4)]], const device uint8_t *slab1 [[buffer(5)]],
+                                 device T *y1 [[buffer(6)]], uint3 tid [[threadgroup_position_in_grid]],
+                                 uint simd_gid [[simdgroup_index_in_threadgroup]], uint simd_lid [[thread_index_in_simdgroup]]) {
+    const uint j = tid.z >= a.n, row = tid.z - j * a.n;
+    const uint2 p = pairs[row];
+    const device uint8_t *rec = p.y < a.slots0 ? slab0 + (ulong)p.y * a.slot_stride : slab1 + (ulong)(p.y - a.slots0) * a.slot_stride;
+    const device uint32_t *w = (const device uint32_t *)(rec + a.q_off[j]);
+    const device uint8_t *scales = rec + a.s_off[j];
+    x += (ulong)p.x * a.K;
+    device T *y = (j ? y1 : y0) + (ulong)row * a.N;
+    fp_qmv_fast_impl<T, 32, bits>(w, scales, x, y, a.K, a.N, uint3(0, tid.y, 0), simd_gid, simd_lid);
+}
+
+template [[host_name("gather2_qmv_fast_mxfp4_bf16")]] [[kernel]] void gather2_qmv_fast<bfloat16_t, 4>(
+    const device uint8_t *, const device bfloat16_t *, device bfloat16_t *, const device uint2 *, const constant gather2_args &,
+    const device uint8_t *, device bfloat16_t *, uint3, uint, uint);
 
 // A block-diagonal projection (attention's wo_a): group g multiplies x[g*K .. (g+1)*K) by rows
 // [g*N, (g+1)*N) of w, into y[g*N ..). One dispatch for all groups. Grid (1, N/8, groups).

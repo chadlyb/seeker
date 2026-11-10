@@ -170,7 +170,7 @@ static void run(dsn_batch *b, int p, const dsn_arg *a, int n, uint32_t gx, uint3
 static void act_quant(dsn_batch *b, int x, int y, uint32_t n) {
     uint32_t nb = n / 32;
     dsn_arg a[] = {BUF(x), BUF(y), VAL(nb)};
-    run(b, pso("act_quant_bf16"), a, 3, (nb + 63) / 64, 1, 1, 64, 1);
+    run(b, pso("act_quant_bf16"), a, 3, (nb + 7) / 8, 1, 1, 256, 1);  // a simdgroup per block
 }
 
 static void rms_norm(dsn_batch *b, int x, const weights *w, const char *name, int y, uint32_t n, float eps) {
@@ -557,7 +557,7 @@ static void test_attention(const dsn_build *bd) {
             run(b, pso("rope_tail_bf16"), r, 6, 1, 1, 1, 32, 1);
             uint32_t nb = HD / 32;
             dsn_arg q8[] = {AT(wsrc, WIN * HD * 2), AT(wsrc, WIN * HD * 2), VAL(nb)};
-            run(b, pso("act_quant_bf16"), q8, 3, 1, 1, 1, 64, 1);
+            run(b, pso("act_quant_bf16"), q8, 3, (nb + 7) / 8, 1, 1, 256, 1);
         }
         if (dsn_batch_end(b, NULL, err, sizeof err)) die("attn proj");
 

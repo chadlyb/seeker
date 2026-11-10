@@ -11,7 +11,12 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
   - **DSpark** is the larger lever: a verify batch reads each expert once for several tokens.
 - **Compare against the patched reference runtime.** The long run's reference ran without speed patches. The patched runtime decodes plain text at about 11.4 tok/s with a 90 GiB cache ([PERFORMANCE.md](../PERFORMANCE.md)), on free generation rather than these tokens. Time it on the same dump, or time dsnative on free generation once it can sample.
 - **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
-- **Faster compute: 42 ms per token now.** The token moves about 12 GB (7.7 dense, 4.5 experts), a floor of about 24 ms at 500 GB/s. `dsn_run`'s replay now reports the GPU's time in command buffers (`gpu_busy`). On `decode700p600`, all experts cached: 45.4 ms per step, **38.7 ms running kernels and 6.7 ms idle**, mostly at the 41 routing syncs. So kernels are most of the gap to the floor: by phase, the dense matvecs take about 22 ms against a 15 ms floor, and the routed experts about 14 against 9. The latest profile ([log](logs/profile-fast-20261109.jsonl), 44.8 ms of GPU time over 1,736 dispatches) points at:
+- **Faster compute: 41 ms per cached step now** (Done, "Kernel fixes"). The matvecs are near bandwidth; the rest of the profile's 38.9 ms is:
+  1. **`attn_core`, 5.2 ms** (130 µs × 40 at 640 keys, which is the most it gets: 512 chosen plus the 128-slot window). It scores one key at a time per head. All 64 heads share the keys, so it's a small matrix product, [64 × 512] by [512 × 640], fit for simdgroup matrix ops. That changes the summation order, so check against the noise floor.
+  2. **The small kernels, about 10 ms:** `hc_mix` 2.2 ms, the router and guess-router matvecs 1.35 ms (bf16 weights at about 230 GB/s), `router_topk` 0.65 ms, and the first `act_quant` of each layer's attention at 13 µs where the others take 3–8.
+  3. **The 41 syncs per token,** about 6.7 ms idle.
+
+  The older notes below predate these numbers. The token moves about 12 GB (7.7 dense, 4.5 experts), a floor of about 24 ms at 500 GB/s. `dsn_run`'s replay now reports the GPU's time in command buffers (`gpu_busy`). On `decode700p600`, all experts cached: 45.4 ms per step, **38.7 ms running kernels and 6.7 ms idle**, mostly at the 41 routing syncs. So kernels are most of the gap to the floor: by phase, the dense matvecs take about 22 ms against a 15 ms floor, and the routed experts about 14 against 9. The latest profile ([log](logs/profile-fast-20261109.jsonl), 44.8 ms of GPU time over 1,736 dispatches) points at:
   1. **Small kernels' fixed cost.** `act_quant`, `rms_norm` and `rope_tail` take 13–16 µs each whatever their size, about 240 dispatches per token. Fusing `act_quant` into the next matvec's input load, and the norm and RoPE into the projections around them, removes most of them.
   2. **The routed experts, 13.8 ms.** `gather_qmv` reads at 300–430 GB/s. w1 and w3 in one dispatch, with the SwiGLU fused after them, saves a dispatch and a round trip per layer.
   3. **The dense matvecs** (attention projections 8.9 ms, output 7.1, shared expert 4.9) already run at 400–520 GB/s on the big matrices. The small ones (`wq_a`, `wkv`, the shared expert's) are latency-bound and gain from fusion with their neighbors.
@@ -23,6 +28,19 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 9. **Serving.** Put the engine behind dsserve's API, or a C server modeled on ds4's. Decide when we get there.
 
 ## Done
+
+- **Kernel fixes, bit-identical,** 2026-11-09. Cached replay on `decode700p600`, 40 tokens, with GPU-busy time ([profile after](logs/profile-fused-20261109.jsonl)):
+
+  | Change | ms per step | GPU busy |
+  |---|---:|---:|
+  | Before | 45.4 | 38.7 |
+  | `act_quant` with a simdgroup per block (it had one thread per block, 32 serial loads) | 41.7 | 34.8 |
+  | Routed w1 and w3 in one dispatch (`gather2_qmv_fast`) | 41.4 | 34.6 |
+  | Dense pairs in one dispatch (`qmv2_fast`): the shared expert's w1 and w3, attention's `wq_a` and `wkv` | 41.0 | 34.2 |
+
+  - **Logits are bit-identical at every dumped step,** and the layer checks are unchanged (attention differs in the same 3 of 40 layers at step 8 of `decode160`).
+  - **The matvecs now run near memory bandwidth:** the routed w1+w3 at about 550 GB/s, w2 490, `wq_b`, `wo_a` and `wo_b` 500–525, the paired shared expert 485. Together they're about 24 of the profile's 38.9 ms.
+  - `wkv` now writes after `wq_a` in `t1`, at offset `q_lora_rank`, so the two can share a dispatch.
 
 - **Wrong guesses leaked cache slots; fixed,** 2026-11-09. A slot's read handle was released only when a layer waited for that expert, and nothing waits for a guess no layer uses. So every wrong guess kept its slot "being read" forever, and the cache shrank as the run went on. Found from a sweep of guesses per layer, where more guesses gave more misses, and inserting guesses cold changed the miss count by exactly zero. Now:
   - A finished read is released, without blocking, whenever a slot is considered (`slot_ready`), for eviction and for the hit test. So a guess that already landed also counts as ready and runs with the first group.

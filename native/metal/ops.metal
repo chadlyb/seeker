@@ -85,21 +85,17 @@ inline float tg_sum(float v, threadgroup float *scratch, uint lid, uint n_thread
     return r;
 }
 
-// ---- act_quant: ops._act_quant, fp8 fake-quant on blocks of 32, power-of-two scales. One thread
-// per block. x and y are bf16; y may alias x.
+// ---- act_quant: ops._act_quant, fp8 fake-quant on blocks of 32, power-of-two scales. One
+// simdgroup per block, a lane per value; the block's max is exact in any order. Grid: 32 threads
+// per block, in threadgroups of whole simdgroups. x and y are bf16; y may alias x.
 
 [[kernel]] void act_quant_bf16(const device bfloat16_t *x [[buffer(0)]], device bfloat16_t *y [[buffer(1)]],
-                               const constant uint &n_blocks [[buffer(2)]], uint b [[thread_position_in_grid]]) {
-    if (b >= n_blocks) return;
-    const device bfloat16_t *xb = x + b * 32;
-    float v[32];
-    float amax = 0.0f;
-    for (int i = 0; i < 32; i++) {
-        v[i] = float(xb[i]);
-        amax = max(amax, abs(v[i]));
-    }
+                               const constant uint &n_blocks [[buffer(2)]], uint t [[thread_position_in_grid]]) {
+    if (t / 32 >= n_blocks) return;  // whole simdgroups leave together
+    float v = float(x[t]);
+    float amax = simd_max(abs(v));
     float s = pow2_ceil(max(amax, 1e-4f) / FP8_MAX);
-    for (int i = 0; i < 32; i++) y[b * 32 + i] = bfloat16_t(from_e4m3(to_e4m3(clamp(v[i] / s, -FP8_MAX, FP8_MAX))) * s);
+    y[t] = bfloat16_t(from_e4m3(to_e4m3(clamp(v / s, -FP8_MAX, FP8_MAX))) * s);
 }
 
 // ---- rms_norm: ops._rms_c, one row per threadgroup. y = bf16(w * x * rsqrt(mean(x^2) + eps))
