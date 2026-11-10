@@ -37,6 +37,10 @@ int dsn_engine_load_dump_state(dsn_engine *e, const char *dump_dir, char *err, s
 // the tokens one at a time, and so is the state the forward leaves.
 int dsn_engine_forward(dsn_engine *e, const int *tokens, int L, float *logits, char *err, size_t errlen);
 
+// Keeps only the first keep (1 to L) tokens of the last forward, as after a partial accept: the
+// state becomes exactly what a forward of those tokens alone would leave.
+int dsn_engine_trim(dsn_engine *e, int keep, char *err, size_t errlen);
+
 // Feeds one token at the current position: the forward with L = 1.
 int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen);
 

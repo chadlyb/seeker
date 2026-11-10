@@ -4,9 +4,10 @@
 // Then it replays the last tokens twice from a snapshot, the second time with their experts all
 // cached, and reports that pass's time per token: the engine's compute cost.
 //
-//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--profile]
+//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim] [--profile]
 //
-// --batch N feeds the tokens N at a time through one forward; every step must then match --batch 1
+// --batch N feeds the tokens N at a time through one forward; with --trim, each forward then keeps
+// a pseudo-random 1..N of its rows and trims the rest, as partial accepts do. Every step must match --batch 1
 // bit for bit (compare the logits_hash of the step events).
 
 #include "engine.h"
@@ -73,7 +74,8 @@ int main(int argc, char **argv) {
     }
     const char *dump = argv[3];
     double cache_gib = 48;
-    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1;
+    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0;
+    uint64_t trim_rng = 1;
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--profile")) profile = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--cache-gib")) cache_gib = atof(argv[++i]);
@@ -82,6 +84,7 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--spec-k")) spec_k = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--fill")) fill = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--batch")) batch = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--trim")) trim = 1;
     }
     if (batch < 1 || batch > 8) {
         fprintf(stderr, "--batch takes 1 to 8 tokens per forward\n");
@@ -151,6 +154,17 @@ int main(int argc, char **argv) {
         if (dsn_engine_forward(e, toks, n, all_logits, err, sizeof err)) {
             fprintf(stderr, "step %d: %s\n", s, err);
             return 1;
+        }
+        if (trim && n > 1) {
+            // keep a pseudo-random 1..n rows, as a partial accept would; the rest are fed again next
+            trim_rng = trim_rng * 6364136223846793005ull + 1442695040888963407ull;
+            const int kept = 1 + (int)((trim_rng >> 33) % (uint64_t)n);
+            if (dsn_engine_trim(e, kept, err, sizeof err)) {
+                fprintf(stderr, "trim at step %d: %s\n", s, err);
+                return 1;
+            }
+            printf("{\"event\": \"trim\", \"step\": %d, \"rows\": %d, \"kept\": %d}\n", s, n, kept);
+            n = kept;
         }
         dsn_engine_stats so_far = dsn_engine_stats_get(e);
         for (int r = 0; r < n; r++) {

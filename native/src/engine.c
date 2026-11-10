@@ -42,6 +42,10 @@ typedef struct {
     int kv, index_k;  // COMP_CAP rows each
     int rows;         // f32 [2, head_dim] kv, then [2, head_dim] score: the carried tail and the new row
     int n, n_index, has_tail;
+    // for dsn_engine_trim: the counts as each row of the last forward found them, and the tail
+    // (kv then score, f32 [2, head_dim]) saved at the start of each row that found one
+    int at_row[FW_MAX][3];
+    int tails;
 } comp_t;
 
 struct dsn_engine {
@@ -53,12 +57,15 @@ struct dsn_engine {
     int inv_base, inv_comp;
 
     // sequence state
-    int ring[DSN_MAX_LAYERS];  // [window + 1, head_dim] bf16: the window, then the new row
+    int ring[DSN_MAX_LAYERS];  // [window + 2 * FW_MAX, head_dim] bf16: the window, a forward's new rows, the rows they replaced
     int32_t ring_pos[DSN_MAX_LAYERS][WIN_MAX];
     comp_t comp[DSN_MAX_LAYERS];
     int64_t *cids;
     size_t n_cids, cap_cids;
     int pos;
+    // the last forward, for dsn_engine_trim: its rows, and the positions its new rows' slots held before
+    int fw_rows;
+    int32_t fw_ring_pos[DSN_MAX_LAYERS][FW_MAX];
 
     // Engram hashing
     int en, eheads;
@@ -504,6 +511,15 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L) {
             LABEL("attn.compress");
             if (e->is_source[layer]) e->cur_source = layer;
             comp_t *c = &e->comp[e->cur_source];
+            if (e->is_source[layer]) {
+                // what trimming back to row r restores; a later row may overwrite the tail, so save it
+                c->at_row[r][0] = c->n, c->at_row[r][1] = c->n_index, c->at_row[r][2] = c->has_tail;
+                if (L > 1 && r > 0 && c->has_tail && ratio > 1) {
+                    const uint64_t so = (uint64_t)r * 2 * HD * 4;
+                    copy(e, b, c->rows, 0, c->tails, so, 2 * HD);                       // kv, f32 as pairs of bf16
+                    copy(e, b, c->rows, 2 * HD * 4, c->tails, so + HD * 4, 2 * HD);  // score
+                }
+            }
             const int first_group = c->n;
             int have_latent = 0;
             *((int32_t *)C(e->gposb) + (size_t)layer * FW_MAX + r) = first_group * ratio;
@@ -603,9 +619,14 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L) {
     act_quant(e, b, e->oa, 0, e->oaq, 0, (uint32_t)L * OG * N);
     qmv8_rows(e, b, e->oaq, layer, "attn.wo_b", e->attn_out, 0, (int32_t)(OG * N), L);
 
-    // the new rows join the window, each in the slot of the position that just left it
+    // the new rows join the window, each in the slot of the position that just left it; with more
+    // than one row, the rows they replace are kept after the new rows, for dsn_engine_trim
     for (int r = 0; r < L; r++) {
         const int slot = (P0 + r) % (int)WIN;
+        if (L > 1) {
+            copy(e, b, ring, (uint64_t)slot * HD * 2, ring, newrow + (uint64_t)(FW_MAX + r) * HD * 2, HD);
+            e->fw_ring_pos[layer][r] = e->ring_pos[layer][slot];
+        }
         copy(e, b, ring, newrow + (uint64_t)r * HD * 2, ring, (uint64_t)slot * HD * 2, HD);
         e->ring_pos[layer][slot] = P0 + r;
     }
@@ -871,6 +892,7 @@ int dsn_engine_forward(dsn_engine *e, const int *tokens, int L, float *logits, c
     }
     if (e->keep && L == 1) memcpy(e->keep, C(e->keepb), (size_t)A->n_layers * 4 * D * 2);
     e->pos += L;
+    e->fw_rows = L;
     e->st.steps += L;
     e->st.step_s += now_s() - t0;
     return 0;
@@ -878,6 +900,47 @@ int dsn_engine_forward(dsn_engine *e, const int *tokens, int L, float *logits, c
 
 int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen) {
     return dsn_engine_forward(e, &token, 1, logits, err, errlen);
+}
+
+int dsn_engine_trim(dsn_engine *e, int keep, char *err, size_t errlen) {
+    const dsn_args *A = &e->bd.args;
+    const int L = e->fw_rows;
+    if (keep == L) return 0;
+    if (keep < 1 || keep > L) {
+        snprintf(err, errlen, "can't keep %d of the last forward's %d rows", keep, L);
+        return -1;
+    }
+    const uint32_t HD = (uint32_t)A->head_dim, WIN = (uint32_t)A->window_size;
+    const int P0 = e->pos - L;
+    e->bad = 0;
+    dsn_batch *b = dsn_batch_begin(e->g);
+    for (int layer = 0; layer < A->n_layers; layer++) {
+        // the dropped rows' slots get back the rows they replaced
+        const int ring = e->ring[layer];
+        for (int r = keep; r < L; r++) {
+            const int slot = (P0 + r) % (int)WIN;
+            copy(e, b, ring, (uint64_t)(WIN + FW_MAX + r) * HD * 2, ring, (uint64_t)slot * HD * 2, HD);
+            e->ring_pos[layer][slot] = e->fw_ring_pos[layer][r];
+        }
+        // each compressor as row keep found it: the rows after are dropped by their counts
+        if (e->is_source[layer]) {
+            comp_t *c = &e->comp[layer];
+            c->n = c->at_row[keep][0], c->n_index = c->at_row[keep][1], c->has_tail = c->at_row[keep][2];
+            if (c->has_tail && A->compress_ratios[layer] > 1) {
+                const uint64_t so = (uint64_t)keep * 2 * HD * 4;
+                copy(e, b, c->tails, so, c->rows, 0, 2 * HD);
+                copy(e, b, c->tails, so + HD * 4, c->rows, 2 * HD * 4, 2 * HD);
+            }
+        }
+    }
+    if (end_batch(e, b)) {
+        snprintf(err, errlen, "%s", e->err);
+        return -1;
+    }
+    e->pos = P0 + keep;
+    e->n_cids -= (size_t)(L - keep);
+    e->fw_rows = keep;
+    return 0;
 }
 
 // ---- setup
@@ -983,12 +1046,13 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     memcpy(C(e->inv_comp), inv, sizeof inv);
 
     for (int i = 0; i < A->n_layers; i++) {
-        e->ring[i] = alloc(e, (WIN + FW_MAX) * HD * 2);  // the window, then a forward's new rows
+        e->ring[i] = alloc(e, (WIN + 2 * FW_MAX) * HD * 2);  // the window, a forward's new rows, the rows they replaced
         for (uint32_t j = 0; j < WIN; j++) e->ring_pos[i][j] = -1;
         if (e->is_source[i]) {
             e->comp[i].kv = alloc(e, (size_t)COMP_CAP * HD * 2);
             e->comp[i].index_k = alloc(e, (size_t)COMP_CAP * A->index_head_dim * 2);
             e->comp[i].rows = alloc(e, 4 * HD * 4);
+            e->comp[i].tails = alloc(e, (size_t)FW_MAX * 2 * HD * 4);
         }
     }
     // Working buffers. Those holding a token's values have a row per token of a forward (F rows);
