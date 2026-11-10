@@ -1,0 +1,53 @@
+No-wait mode on the current tree (read queue, chained probe), session benchmark, 95 GiB, 2026-11-10. dsn_run --replay 0 --nowait renorm --nowait-mass M.
+Reply NLL: mean per-step nll over the 5,846 reply tokens (/tmp/rnll.py: steps after the first whose turn kind is reply). Exact (/tmp/sess-merged.jsonl, the read-queue build, --probe-prefetch --spec-k 0): 0.22568.
+Exactness of the wiring: decode160, exact --probe-prefetch depth 2 vs /tmp/d-ex.jsonl: 0 of 152 hashes differ; --nowait renorm --nowait-mass 0.7 --spec-k 0 with and without --probe-route: 0 of 152 differ.
+
+== mass 0.7, spec-k 3, then mass 0.7 + --probe-prefetch (depth 2) --spec-k 0
+A: nowait mass 0.7, spec-k 3 (old recipe)
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 492.65, "ms_per_token": 40.0, "tok_s": 24.98, "misses_per_token": 11.2, "read_wait_ms_per_token": 5.3, "gpu_wait_ms_per_token": 32.1, "spec_reads_per_token": 8.9, "spec_used_per_token": 3.5, "syncs_per_token": 41.0, "skipped_per_token": 12.77, "substituted_per_token": 0.00, "spec_dropped_per_token": 5.28}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 38.7, "tok_s": 25.81, "misses_per_token": 10.5, "reads_per_token": 19.1, "read_wait_ms": 4.0}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 41.1, "tok_s": 24.31, "misses_per_token": 11.9, "reads_per_token": 21.0, "read_wait_ms": 6.7}
+{"reply_from": 1795, "tokens": 109, "ms_per_token": 73.4, "reads_per_token": 56.8}
+{"reply_from": 2007, "tokens": 1506, "ms_per_token": 37.6, "reads_per_token": 16.0}
+{"reply_from": 5244, "tokens": 236, "ms_per_token": 46.1, "reads_per_token": 27.8}
+{"reply_from": 5801, "tokens": 1804, "ms_per_token": 38.4, "reads_per_token": 17.8}
+{"reply_from": 9143, "tokens": 173, "ms_per_token": 49.0, "reads_per_token": 31.9}
+{"reply_from": 9615, "tokens": 63, "ms_per_token": 60.3, "reads_per_token": 44.2}
+{"reply_from": 9726, "tokens": 1288, "ms_per_token": 40.2, "reads_per_token": 20.5}
+{"reply_from": 12359, "tokens": 219, "ms_per_token": 46.1, "reads_per_token": 25.3}
+{"reply_from": 12626, "tokens": 222, "ms_per_token": 46.1, "reads_per_token": 27.9}
+{"reply_from": 13722, "tokens": 135, "ms_per_token": 51.2, "reads_per_token": 34.8}
+{"reply_from": 13927, "tokens": 47, "ms_per_token": 52.3, "reads_per_token": 36.2}
+{"reply_from": 14041, "tokens": 44, "ms_per_token": 45.0, "reads_per_token": 28.1}
+B: nowait mass 0.7 + probe-prefetch depth 2, spec-k 0
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 488.27, "ms_per_token": 39.7, "tok_s": 25.20, "misses_per_token": 12.7, "read_wait_ms_per_token": 5.5, "gpu_wait_ms_per_token": 31.5, "spec_reads_per_token": 2.5, "spec_used_per_token": 2.0, "syncs_per_token": 41.0, "skipped_per_token": 12.76, "substituted_per_token": 0.00, "spec_dropped_per_token": 0.52}
+{"event": "probe", "layers_per_token": 2.50, "named": 0.863, "misses_per_token": 2.40, "misses_named": 0.805, "prefetch_reads_per_token": 2.50, "far_layers_per_token": 1.05, "far_named": 0.810}
+{"event": "miss_causes", "inflight_per_token": 0.00, "probe_wrong_per_token": 0.00, "unprobed_per_token": 0.00, "wait_inflight_only_ms_per_token": 0.00, "wait_with_fresh_ms_per_token": 0.00}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 38.3, "tok_s": 26.14, "misses_per_token": 12.0, "reads_per_token": 13.5, "read_wait_ms": 4.1}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 40.9, "tok_s": 24.44, "misses_per_token": 13.4, "reads_per_token": 17.0, "read_wait_ms": 7.0}
+{"reply_from": 1795, "tokens": 109, "ms_per_token": 73.3, "reads_per_token": 57.3}
+{"reply_from": 2007, "tokens": 1506, "ms_per_token": 37.1, "reads_per_token": 12.2}
+{"reply_from": 5244, "tokens": 236, "ms_per_token": 45.6, "reads_per_token": 24.8}
+{"reply_from": 5801, "tokens": 1804, "ms_per_token": 37.9, "reads_per_token": 12.5}
+{"reply_from": 9143, "tokens": 173, "ms_per_token": 48.8, "reads_per_token": 28.5}
+{"reply_from": 9615, "tokens": 63, "ms_per_token": 60.1, "reads_per_token": 42.6}
+{"reply_from": 9726, "tokens": 1288, "ms_per_token": 39.7, "reads_per_token": 16.3}
+{"reply_from": 12359, "tokens": 219, "ms_per_token": 45.7, "reads_per_token": 23.1}
+{"reply_from": 12626, "tokens": 222, "ms_per_token": 50.2, "reads_per_token": 24.7}
+{"reply_from": 13722, "tokens": 135, "ms_per_token": 51.0, "reads_per_token": 31.5}
+{"reply_from": 13927, "tokens": 47, "ms_per_token": 60.1, "reads_per_token": 33.8}
+{"reply_from": 14041, "tokens": 44, "ms_per_token": 45.3, "reads_per_token": 25.1}
+
+Reply NLL: mass 0.7 0.23056; mass 0.7 + probe 0.23124
+
+== mass 0.85 and 0.8, spec-k 3
+nowait renorm mass 0.85, spec-k 3
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 578.60, "ms_per_token": 47.0, "tok_s": 21.27, "misses_per_token": 11.1, "read_wait_ms_per_token": 12.2, "gpu_wait_ms_per_token": 32.1, "spec_reads_per_token": 8.8, "spec_used_per_token": 3.4, "syncs_per_token": 41.0, "skipped_per_token": 8.16, "substituted_per_token": 0.00, "spec_dropped_per_token": 5.19}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 45.6, "tok_s": 21.92, "misses_per_token": 10.4, "reads_per_token": 18.9, "read_wait_ms": 10.9}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 48.2, "tok_s": 20.73, "misses_per_token": 11.8, "reads_per_token": 20.9, "read_wait_ms": 13.5}
+/tmp/nws-m0.85.jsonl 5846 0.2261499880260007
+nowait renorm mass 0.8, spec-k 3
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 539.44, "ms_per_token": 43.8, "tok_s": 22.81, "misses_per_token": 11.1, "read_wait_ms_per_token": 8.9, "gpu_wait_ms_per_token": 32.3, "spec_reads_per_token": 8.8, "spec_used_per_token": 3.4, "syncs_per_token": 41.0, "skipped_per_token": 10.90, "substituted_per_token": 0.00, "spec_dropped_per_token": 5.27}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 42.0, "tok_s": 23.82, "misses_per_token": 10.4, "reads_per_token": 19.0, "read_wait_ms": 7.2}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 45.6, "tok_s": 21.95, "misses_per_token": 11.9, "reads_per_token": 21.0, "read_wait_ms": 10.7}
+/tmp/nws-m0.8.jsonl 5846 0.22823879404721176

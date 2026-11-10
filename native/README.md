@@ -36,7 +36,7 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | `build/dsn_pread MODEL_DIR [--rounds 12]` | How the drive serves expert reads: throughput and landing times by record count, chunk size and worker count, and how long demand reads wait behind guesses under whole, FIFO-chunk and demand-first queues. Unload dsserve first |
 | `build/dsn_draft_test MODEL_DIR metal DUMP_DIR` | Checks DSpark's draft layers against a dump made with `dump_reference.py --draft-steps` |
 | `tests/compare_reads.py DUMP_DIR DSN_RUN_LOG` | Expert reads per token, span by span, of the reference (from a timing dump) and `dsn_run` |
-| `tests/session_bench.py DUMP_DIR DSN_RUN_LOG` | The session benchmark's figures, split into reply and prompt tokens; the dump comes from `dump_reference.py --trajectory --no-decode` |
+| `tests/session_bench.py DUMP_DIR DSN_RUN_LOG` | The session benchmark's figures, split into reply and prompt tokens, with each kind's mean NLL; the dump comes from `dump_reference.py --trajectory --no-decode` |
 | `../smoke/export_engram_hash.py` | Saves the Engram hash constants to `engram_hash.json` in the build folder; needed once per build |
 
 ## Documents
@@ -50,6 +50,7 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | [docs/mlx-kernels.md](docs/mlx-kernels.md) | MLX's quantized kernels and layouts |
 | [docs/speed-brainstorm-native.md](docs/speed-brainstorm-native.md) | Ideas for reaching 20–25 tok/s, with our checks of their premises |
 | [docs/dspark-reference.md](docs/dspark-reference.md) | How the reference runtime does DSpark: drafts, verify, acceptance, state rollback |
+| [docs/ghost-pass.md](docs/ghost-pass.md) | Design of the ghost pass: dry layers during read waits, to start reads earlier |
 
 Terms are in the project's [GLOSSARY.md](../GLOSSARY.md).
 

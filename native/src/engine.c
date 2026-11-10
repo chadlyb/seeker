@@ -805,6 +805,74 @@ static int probe_next(dsn_engine *e, dsn_batch *b, int layer, const int *ready, 
     return n;
 }
 
+// reads the probe's picks for layer t, `ahead` layers on, as guesses
+static void probe_prefetch(dsn_engine *e, int t, int ahead) {
+    const uint64_t before = e->st.spec_reads;
+    speculate(e, t, ahead, (const uint32_t *)C(e->probe_ids) + (size_t)t * MAX_K, (int)e->bd.args.n_activated_experts);
+    e->st.probe_reads += e->st.spec_reads - before;
+}
+
+// Provisional routing's prefetch (PROBE_PREFETCH): waits for this layer's own reads (slots own[0..n))
+// and for the GPU to pass the probe's marks (marks[i] for layer + 1 + i) together, in one polling
+// loop, so each probed layer's picks are read as guesses the moment they're ready while the
+// layer's own reads are still landing. The filler starts only once the GPU has finished the probe,
+// since until then it has work. Time until the layer's reads land counts as read wait; any wait
+// for the probe after that as GPU wait.
+static int wait_reads_and_probe(dsn_engine *e, int layer, const int *own, uint32_t n, const uint64_t *marks, int n_marks) {
+    const double t0 = now_s(), give_up = t0 + 10.0;
+    double t_reads = 0;
+    int picked = 0, filling = 0;
+    uint32_t q = 0;
+    for (unsigned i = 0;; i++) {
+        while (q < n && slot_ready(e, own[q])) q++;
+        if (q == n && !t_reads) t_reads = now_s();
+        while (picked < n_marks && dsn_gpu_mark_passed(e->g, marks[picked])) {
+            probe_prefetch(e, layer + 1 + picked, picked + 1);
+            if (++picked == n_marks && q < n && e->fill_iters) {
+                dsn_gpu_fill_start(e->g, e->pso[P_FILL], e->fill_sink, e->fill_iters);
+                filling = 1;
+            }
+        }
+        if (picked == n_marks && q == n) break;
+        if ((i & 0xfff) == 0 && picked < n_marks && now_s() > give_up) {
+            if (filling) dsn_gpu_fill_stop(e->g);
+            return fail(e, "layer %d: the GPU didn't reach the probe", layer);
+        }
+    }
+    if (filling) dsn_gpu_fill_stop(e->g);
+    const double t1 = now_s();
+    e->st.read_s += (t_reads ? t_reads : t1) - t0;
+    if (t_reads) e->st.gpu_wait_s += t1 - t_reads;
+    return 0;
+}
+
+// When a layer routes: if the probe guessed it (one row), counts the picks against the real ones
+// and against this layer's misses, picks from 2 or more layers back also on their own. Clears the
+// older picks, which are stale from here. Returns probe_for[layer]: 0 if not guessed.
+static int probe_score(dsn_engine *e, int layer, int L) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t k = (uint32_t)A->n_activated_experts;
+    const uint32_t *ids = C(e->ids);
+    const int probed = L == 1 ? e->probe_for[layer] : 0;
+    if (probed) {
+        const uint32_t *pid = (const uint32_t *)C(e->probe_ids) + (size_t)layer * MAX_K;
+        for (uint32_t j = 0; j < k; j++) {
+            int in = 0;
+            for (uint32_t i = 0; i < k; i++) in |= pid[i] == ids[j];
+            const int s = e->slot_of[layer * A->n_routed_experts + (int)ids[j]];
+            const int missing = s < 0 || !slot_ready(e, s);
+            e->st.probe_overlap += (uint64_t)in;
+            e->st.probe_misses += (uint64_t)missing;
+            e->st.probe_caught += (uint64_t)(missing && in);
+            if (probed > 1) e->st.probe_far_overlap += (uint64_t)in;
+        }
+        e->st.probe_layers++;
+        if (probed > 1) e->st.probe_far_layers++;
+    }
+    for (int t = 0; t <= layer; t++) e->probe_for[t] = 0;
+    return probed;
+}
+
 // The no-wait mode (optional, lossy). Per token and layer, the experts that aren't ready in the
 // cache are sorted by routing weight, and the lightest are left out, at most nowait_max of them
 // and while the experts kept carry at least nowait_mass of the weight; the rest are waited for as
@@ -812,7 +880,8 @@ static int probe_next(dsn_engine *e, dsn_batch *b, int layer, const int *ready, 
 // NOWAIT_DROP leaves it empty; NOWAIT_RENORM weighs the rest as the router would have had it
 // picked only those; NOWAIT_SUBSTITUTE puts in the router's next choice (by score + bias) that is
 // ready, and weighs the new set as the router weighs its picks. A row's empty places point
-// moe_sum at oe's zero row, MAXP.
+// moe_sum at oe's zero row, MAXP. With the probe on, a layer that waits probes the next layers as
+// routed() does, on the experts it kept that are ready.
 static int routed_nowait(dsn_engine *e, dsn_batch *b, int layer, int L) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, k = (uint32_t)A->n_activated_experts, n_exp = (uint32_t)A->n_routed_experts;
@@ -820,6 +889,7 @@ static int routed_nowait(dsn_engine *e, dsn_batch *b, int layer, int L) {
     const float *w = C(e->rw), *lg = C(e->logits);
     const float *bias = (const float *)((const char *)C(wbuf(e, layer)) + woff(e, layer, "ffn.gate.bias"));
     const float route_scale = (float)A->route_scale;
+    probe_score(e, layer, L);
     e->tick++;
     e->pin_tick = e->tick;
     // state per pair p = r * k + j: 1 ready, 0 waited for, -1 left out
@@ -927,10 +997,27 @@ static int routed_nowait(dsn_engine *e, dsn_batch *b, int layer, int L) {
     for (uint32_t p = 0; p < np; p++)
         if (state[p] < 0) at[p] = MAXP;
     if (h) expert_group(e, b, layer, 0, h);
+    uint64_t marks[DSN_MAX_LAYERS];
+    int n_probed = 0;
+    if (e->probe && L == 1 && q > h && layer + 1 < A->n_layers && e->engram_of[layer + 1] < 0) {
+        int ready[MAX_K];
+        for (uint32_t j = 0; j < k; j++) ready[j] = state[j] == 1;
+        n_probed = probe_next(e, b, layer, ready, e->probe >= PROBE_PREFETCH ? marks : NULL);
+    }
     dsn_batch_commit(b);
+    int own[MAXP];
+    uint32_t n_own = 0;
     for (uint32_t p = 0; p < np; p++)
-        if (state[p] == 0) wait_slot(e, slot[p]);
+        if (state[p] == 0) own[n_own++] = slot[p];
+    if (n_probed && e->probe == PROBE_PREFETCH && wait_reads_and_probe(e, layer, own, n_own, marks, n_probed)) return -1;
+    for (uint32_t i = 0; i < n_own; i++) wait_slot(e, own[i]);
     if (dsn_readq_failed(e->rq)) return fail(e, "reading an expert of layer %d failed", layer);
+    if (n_probed && e->probe == PROBE_PREFETCH_LATE) {
+        const double t = now_s();
+        if (dsn_gpu_wait_mark(e->g, marks[n_probed - 1])) return fail(e, "layer %d: the GPU didn't reach the probe", layer);
+        e->st.gpu_wait_s += now_s() - t;
+        for (int i = 0; i < n_probed; i++) probe_prefetch(e, layer + 1 + i, i + 1);
+    }
     if (e->spec_k && layer + 1 < A->n_layers) speculate(e, layer + 1, 1, C(e->pred), e->spec_k);
     if (q > h) expert_group(e, b, layer, h, q - h);
     for (int r = 0; r < L; r++) {
@@ -941,72 +1028,13 @@ static int routed_nowait(dsn_engine *e, dsn_batch *b, int layer, int L) {
     return 0;
 }
 
-// reads the probe's picks for layer t, `ahead` layers on, as guesses
-static void probe_prefetch(dsn_engine *e, int t, int ahead) {
-    const uint64_t before = e->st.spec_reads;
-    speculate(e, t, ahead, (const uint32_t *)C(e->probe_ids) + (size_t)t * MAX_K, (int)e->bd.args.n_activated_experts);
-    e->st.probe_reads += e->st.spec_reads - before;
-}
-
-// Provisional routing's prefetch (PROBE_PREFETCH): waits for this layer's own reads (slots own[0..n))
-// and for the GPU to pass the probe's marks (marks[i] for layer + 1 + i) together, in one polling
-// loop, so each probed layer's picks are read as guesses the moment they're ready while the
-// layer's own reads are still landing. The filler starts only once the GPU has finished the probe,
-// since until then it has work. Time until the layer's reads land counts as read wait; any wait
-// for the probe after that as GPU wait.
-static int wait_reads_and_probe(dsn_engine *e, int layer, const int *own, uint32_t n, const uint64_t *marks, int n_marks) {
-    const double t0 = now_s(), give_up = t0 + 10.0;
-    double t_reads = 0;
-    int picked = 0, filling = 0;
-    uint32_t q = 0;
-    for (unsigned i = 0;; i++) {
-        while (q < n && slot_ready(e, own[q])) q++;
-        if (q == n && !t_reads) t_reads = now_s();
-        while (picked < n_marks && dsn_gpu_mark_passed(e->g, marks[picked])) {
-            probe_prefetch(e, layer + 1 + picked, picked + 1);
-            if (++picked == n_marks && q < n && e->fill_iters) {
-                dsn_gpu_fill_start(e->g, e->pso[P_FILL], e->fill_sink, e->fill_iters);
-                filling = 1;
-            }
-        }
-        if (picked == n_marks && q == n) break;
-        if ((i & 0xfff) == 0 && picked < n_marks && now_s() > give_up) {
-            if (filling) dsn_gpu_fill_stop(e->g);
-            return fail(e, "layer %d: the GPU didn't reach the probe", layer);
-        }
-    }
-    if (filling) dsn_gpu_fill_stop(e->g);
-    const double t1 = now_s();
-    e->st.read_s += (t_reads ? t_reads : t1) - t0;
-    if (t_reads) e->st.gpu_wait_s += t1 - t_reads;
-    return 0;
-}
-
 static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, k = (uint32_t)A->n_activated_experts, np = (uint32_t)L * k;
     const uint32_t *ids = C(e->ids);
     const float *w = C(e->rw);
     if (e->nowait) return routed_nowait(e, b, layer, L);
-    const int probed = L == 1 ? e->probe_for[layer] : 0;
-    if (probed) {
-        // the probe's picks for this layer, against the real ones and against this layer's misses;
-        // picks from 2 or more layers back are also counted on their own
-        const uint32_t *pid = (const uint32_t *)C(e->probe_ids) + (size_t)layer * MAX_K;
-        for (uint32_t j = 0; j < k; j++) {
-            int in = 0;
-            for (uint32_t i = 0; i < k; i++) in |= pid[i] == ids[j];
-            const int s = e->slot_of[layer * A->n_routed_experts + (int)ids[j]];
-            const int missing = s < 0 || !slot_ready(e, s);
-            e->st.probe_overlap += (uint64_t)in;
-            e->st.probe_misses += (uint64_t)missing;
-            e->st.probe_caught += (uint64_t)(missing && in);
-            if (probed > 1) e->st.probe_far_overlap += (uint64_t)in;
-        }
-        e->st.probe_layers++;
-        if (probed > 1) e->st.probe_far_layers++;
-    }
-    for (int t = 0; t <= layer; t++) e->probe_for[t] = 0;  // older picks are stale from here
+    const int probed = probe_score(e, layer, L);
     e->tick++;
     e->pin_tick = e->tick;
     // order: ready hits first, then experts being read or to be read

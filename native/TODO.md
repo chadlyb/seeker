@@ -17,7 +17,7 @@ Where a reply token's time goes now (session benchmark, 95 GiB, 17.4 tok/s): abo
    - **Where the session's misses come from** ([log](logs/probe-chain-20261110.txt); `dsn_run` prints a `miss_causes` event). Per token, routed experts not ready when their layer routes: **8.58 fresh misses at layers the probe didn't run for** (it runs only after a layer with misses, so these follow all-hit layers), 5.19 probe prefetches still in flight, 0.58 fresh misses the probe named wrong. Read wait: 14.75 ms per token at layers with fresh misses, 4.14 at layers waiting only on reads in flight. So most of the wait is misses nothing guessed in time.
    - **The chained probe: built, exact, +1–2%** ([log](logs/probe-chain-20261110.txt)). `--probe-depth N` continues the dry pass N layers past a miss layer, each on the previous one's shared expert alone. At depth 2, session replies **18.58 tok/s** (18.15–18.41 at depth 1), fresh misses 9.2 → 8.0 per token, read wait 19.4 → 17.0 ms, but GPU wait 30.4 → 32.3 ms; `long1200` 15.51 (15.36). Depth 3 is slower than 2 on `long1200` (15.43). The farther layers' picks name 80–83% of their experts. Bit-identical: `decode160` at depths 1–4 and with `--batch 6 --trim`, `long1200` at 1–3 (0 of 1,200), the session at 2 (0 of 12,305). Depth 2 is the default.
    - **Two bugs it found in dry passes,** both fixed. (1) Only layers 2, 8, 14, 20, 24, 28, 32 and 36 run the indexer; the other compressed layers attend with the top-k the last index layer left in the shared `e->topk`, and layer 20 writes the shared candidate mask. A dry index layer two or more ahead overwrote them, and the real layers in between read its top-k (first divergence: real layer 19 after a dry layer 20). Depth 1 was safe only because the next real layer is the dry one, which rewrites them first. Dry passes now use their own `probe_topk` and `probe_cand`, seeded from the real ones. (2) Dry passes restored the real compressor cursors (`cur_source`, `cur_index_k`), so a dry layer after a dry source layer read the wrong compressor; early in a token that gave garbage and a router id of -1, which `speculate` read past an expert file's end with. The probe now has its own cursors, and `speculate` skips ids out of range. Both matter for any pass that runs layers ahead, the ghost pass included.
-2. **A no-wait "ghost" pass whose only output is prefetch,** e.g. the next DSpark round's draft rows run inside each verify forward without waiting, then trimmed away. Lossless, since only exact rows emit tokens. Builds on 1; worth it if 1's agreement is high (above about 85%).
+2. **The ghost pass: designed** ([docs/ghost-pass.md](docs/ghost-pass.md)). While a layer waits for reads, spend the filler's GPU time on more dry layers, one at a time, until the reads land; prefetch each one's picks. This targets the 8.6 unprobed misses per token. Ghost rows in the verify batch cost about 16 ms each now, too much. First measure a dry layer's cost, how far ahead the picks stay useful, and the filler time per token.
 3. **Demand reads before guesses: built; +6% on `long1200`, +0.7% on the session.** Abandon a guess's remaining reads once its layer routed without it, so guessing two layers ahead stops competing with demand. `dsn_pread` ([log](logs/pread-bench-20261110.jsonl), 20 rounds, random records, `F_NOCACHE`):
    - **Throughput:** one whole 18.8 MB record lands in 1.53 ms (12.3 GB/s); 8 or more at once reach 13.2–14.0 GB/s. Chunks of 512 KiB to 8 MiB match whole reads with 8 or more workers; with 4 workers, chunks of 1 MiB or less fall to 9–10 GB/s.
    - **Whole reads share the drive evenly,** so concurrent records all land near the end: 16 records land at 20 ms on average, against 11.6 ms for 1 MiB chunks taken in order by 8 workers. The batch still ends at 21.5–22 ms either way.
@@ -49,7 +49,7 @@ Not worth more time: eviction policy (at most 6% fewer misses in simulation), wi
 
 ### Lossy, optional
 
-- **The no-wait mode** (below): choose a policy once its quality is measured finely (KL and NLL against the exact run, then the scoring sets).
+- **The no-wait mode** (below): measured on the current tree. Keeping 85% of the weight gives 20.7 tok/s at +0.2% reply NLL; 70% gives 24.3 at +2.2%. Next: the scoring sets.
 - **Better lossy policies to try:** wait for reads about to land (a deadline instead of a skip); replace a skipped expert with its mean output over a trace (about 160 MB for all); let only insensitive layers skip, from a per-layer sensitivity measurement; a low-rank sketch of every expert (rank 8 is about 3.8 GB for all, kept in memory) or a low-bit copy on the SSD (needs a converter step; the draft experts' affine kernels would serve).
 
 ### Other
@@ -91,6 +91,19 @@ Not worth more time: eviction policy (at most 6% fewer misses in simulation), wi
     - **Weight-share policies beat count-based ones** on every measure, especially the worst cases (KL max 1–3 against 5–10).
     - Keeping 85% has KL near the reference's own noise floor (0.03–0.06 on these dumps), but is the slowest policy. Its NLL on `long1200` came out *below* exact (1.208 against 1.240), which a lossy policy shouldn't do systematically; treat as noise on one dump until other text confirms it.
     - Next: the scoring sets on the best two or three (once prompts can be prefilled), and the policies in "Lossy, optional" above.
+  - **On the current tree** (read queue, chained probe; [log](logs/nowait-session-20261110b.txt)). Session replies, `--nowait renorm --nowait-mass M`, default `--spec-k 3`; `session_bench.py` now prints each kind's NLL:
+
+    | Policy | Reply tok/s | Reply NLL | vs exact | Skipped per token | Read wait, ms |
+    |---|---:|---:|---:|---:|---:|
+    | Exact, `--probe-prefetch --spec-k 0` | 18.6 | 0.22568 | | 0 | 17–21 |
+    | keep ≥ 85% | **20.7** | **0.22615** | **+0.2%** | 8.2 | 13.5 |
+    | keep ≥ 80% | 22.0 | 0.22824 | +1.1% | 10.9 | 10.7 |
+    | keep ≥ 70% | 24.3 | 0.23056 | +2.2% | 12.8 | 6.7 |
+    | keep ≥ 70%, `--probe-prefetch --spec-k 0` | 24.4 | 0.23124 | +2.5% | 12.8 | 7.0 |
+
+    - **Every policy got faster with the read queue:** 70% went from 22.3 to 24.3 tok/s. Keeping 85% now reaches the target range at +0.0005 NLL, about the size of the gap between two exact runs' figures measured differently (0.2254 against 0.2257).
+    - **The probe now works in no-wait mode** (a layer that waits probes the next layers, as in exact mode), but **doesn't stack:** +0.5% speed, within noise. No-wait already cuts read wait to 7–13 ms; GPU wait, about 32 ms per token, is the rest. So for lossy decoding the lever is GPU time (item 6), not lead time.
+    - **Suggested policies:** keep ≥ 85% when quality comes first, 70% for speed. Still off by default. Confirm on the scoring sets once prompts can be prefilled.
 ### Milestones
 
 7. **DSpark** ([ARCHITECTURE.md](ARCHITECTURE.md#speculative-decoding), [reference notes](docs/dspark-reference.md)), in steps, each with its check:
