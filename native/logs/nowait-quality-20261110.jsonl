@@ -1,0 +1,13 @@
+{"policy": "renorm1", "bench": "long1200", "quality": {"event": "quality", "nll_steps": 1199, "nll_mean": 1.27378, "kl_steps": 1200, "kl_mean": 0.0811235, "kl_max": 9.70484, "top_agree_with_saved": 1100}, "tok_s": 16.35}
+{"policy": "renorm2", "bench": "long1200", "quality": {"event": "quality", "nll_steps": 1199, "nll_mean": 1.28665, "kl_steps": 1200, "kl_mean": 0.131132, "kl_max": 8.34997, "top_agree_with_saved": 1075}, "tok_s": 18.69}
+{"policy": "subst2", "bench": "long1200", "quality": {"event": "quality", "nll_steps": 1199, "nll_mean": 1.27346, "kl_steps": 1200, "kl_mean": 0.103666, "kl_max": 8.0039, "top_agree_with_saved": 1101}, "tok_s": 18.97}
+{"policy": "drop2", "bench": "long1200", "quality": {"event": "quality", "nll_steps": 1199, "nll_mean": 1.27149, "kl_steps": 1200, "kl_mean": 0.103011, "kl_max": 4.75572, "top_agree_with_saved": 1085}, "tok_s": 19.22}
+{"policy": "mass70", "bench": "long1200", "quality": {"event": "quality", "nll_steps": 1199, "nll_mean": 1.26690, "kl_steps": 1200, "kl_mean": 0.0801661, "kl_max": 3.24793, "top_agree_with_saved": 1104}, "tok_s": 17.75}
+{"policy": "mass85", "bench": "long1200", "quality": {"event": "quality", "nll_steps": 1199, "nll_mean": 1.20782, "kl_steps": 1200, "kl_mean": 0.0345768, "kl_max": 1.18624, "top_agree_with_saved": 1124}, "tok_s": 15.82}
+{"policy": "never", "bench": "long1200", "quality": {"event": "quality", "nll_steps": 1199, "nll_mean": 1.29516, "kl_steps": 1200, "kl_mean": 0.161171, "kl_max": 7.18592, "top_agree_with_saved": 1065}, "tok_s": 19.13}
+{"policy": "exact", "bench": "session", "replies": {"reply_tokens": 5846, "reply_nll": 0.22542003592199797}, "split": {"kind": "reply", "tokens": 5846, "ms_per_token": 58.4, "tok_s": 17.13, "misses_per_token": 11.7, "reads_per_token": 20.8, "read_wait_ms": 24.8}}
+{"policy": "mass70", "bench": "session", "replies": {"reply_tokens": 5846, "reply_nll": 0.22918543106397535}, "split": {"kind": "reply", "tokens": 5846, "ms_per_token": 44.9, "tok_s": 22.25, "misses_per_token": 11.9, "reads_per_token": 21.1, "read_wait_ms": 10.0}}
+{"policy": "renorm1", "bench": "session", "replies": {"reply_tokens": 5846, "reply_nll": 0.22980723913787204}, "split": {"kind": "reply", "tokens": 5846, "ms_per_token": 47.6, "tok_s": 21.0, "misses_per_token": 11.9, "reads_per_token": 21.1, "read_wait_ms": 12.8}}
+{"policy": "never", "bench": "session", "replies": {"reply_tokens": 5846, "reply_nll": 0.2508859322613753}, "split": {"kind": "reply", "tokens": 5846, "ms_per_token": 42.3, "tok_s": 23.64, "misses_per_token": 12.1, "reads_per_token": 21.2, "read_wait_ms": 7.3}}
+
+[exited with code 0]

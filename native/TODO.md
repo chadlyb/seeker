@@ -47,7 +47,22 @@ Not worth more time: eviction policy (at most 6% fewer misses in simulation), wi
   - **Every policy costs measurable quality:** even the mildest loses 27 agreements in 1,200, about nine times the noise run's gap. They reach 20.7–23.2 tok/s, the project's target range.
   - **The weight-share policy is the best trade so far:** about as fast as dropping two, with less loss. Substituting doesn't beat dropping, and renormalizing does slightly worse than dropping at two.
   - **Left-out experts still get read,** so the SSD stays busy, and reads that queue up delay the next step's Engram rows: from a cold cache, read wait stayed at 32 ms per token with nothing waited for.
-  - Next: KL on dumped logits, then the scoring sets, before any default. Other candidates: wait a short time for reads already in flight; allow skips only in less sensitive layers; a low-bit copy of each expert on the SSD, read instead of the full record when a token is waiting (needs a converter step; the draft experts' affine kernels would serve).
+  - **Finer quality** ([log](logs/nowait-quality-20261110.jsonl)). `dsn_run` now prints each step's NLL of the text's next token, and with `--save-logits`/`--compare-logits` each step's KL from a saved exact run. On `long1200` against the exact run (exact NLL 1.2397), and reply-token NLL on the session (exact 0.2254, 17.1 tok/s):
+
+    | Policy | `long1200` KL mean | KL max | Top token as exact | NLL | Session reply NLL | Session reply tok/s |
+    |---|---:|---:|---:|---:|---:|---:|
+    | keep ≥ 85% of the weight | 0.035 | 1.19 | 1,124 / 1,200 | 1.208 | | |
+    | keep ≥ 70% of the weight | 0.080 | 3.25 | 1,104 | 1.267 | 0.2292 (+1.7%) | 22.3 |
+    | renorm, at most 1 | 0.081 | 9.70 | 1,100 | 1.274 | 0.2298 (+2.0%) | 21.0 |
+    | drop, at most 2 | 0.103 | 4.76 | 1,085 | 1.271 | | |
+    | substitute, at most 2 | 0.104 | 8.00 | 1,101 | 1.273 | | |
+    | renorm, at most 2 | 0.131 | 8.35 | 1,075 | 1.287 | | |
+    | never wait | 0.161 | 7.19 | 1,065 | 1.295 | 0.2509 (+11%) | 23.6 |
+
+    - **Keeping 70% of the weight costs +0.004 NLL on real agent replies, for +30% speed.** For scale, [QUALITY.md](../QUALITY.md) treated build changes of 0.01–0.02 NLL as meaningful; its smallest reported gain was 0.008 ± 0.004. Never waiting costs ten times as much.
+    - **Weight-share policies beat count-based ones** on every measure, especially the worst cases (KL max 1–3 against 5–10).
+    - Keeping 85% has KL near the reference's own noise floor (0.03–0.06 on these dumps), but is the slowest policy. Its NLL on `long1200` came out *below* exact (1.208 against 1.240), which a lossy policy shouldn't do systematically; treat as noise on one dump until other text confirms it.
+    - Next: the scoring sets on the best two or three (once prompts can be prefilled), and the policies in "Lossy, optional" above.
 ### Milestones
 
 7. **DSpark** ([ARCHITECTURE.md](ARCHITECTURE.md#speculative-decoding), [reference notes](docs/dspark-reference.md)), in steps, each with its check:
