@@ -76,6 +76,8 @@ void dsn_gpu_fill_stop(dsn_gpu *g);
 // Waits until the GPU has passed mark value v. Returns 0, or -1 after 10 s (a failed command
 // buffer never signals; ending the batch then reports why).
 int dsn_gpu_wait_mark(dsn_gpu *g, uint64_t v);
+// Whether the GPU has passed mark value v, without waiting.
+int dsn_gpu_mark_passed(dsn_gpu *g, uint64_t v);
 
 // Profiling: while on, each dispatch runs in its own command buffer, and its GPU time is added
 // to a counter for the current label and its pipeline. Turning it on clears the counters.

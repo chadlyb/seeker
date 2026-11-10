@@ -338,6 +338,8 @@ int dsn_gpu_wait_mark(dsn_gpu *g, uint64_t v) {
     return 0;
 }
 
+int dsn_gpu_mark_passed(dsn_gpu *g, uint64_t v) { return g->marks.signaledValue >= v; }
+
 int dsn_batch_end(dsn_batch *b, double *gpu_ms, char *err, size_t errlen) {
     if (b->cbs) {
         dsn_gpu *g = b->g;

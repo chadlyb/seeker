@@ -892,6 +892,42 @@ static int routed_nowait(dsn_engine *e, dsn_batch *b, int layer, int L) {
     return 0;
 }
 
+// Provisional routing's prefetch (PROBE_PREFETCH): waits for this layer's own reads (slots own[0..n))
+// and for the GPU to pass the probe's mark together, in one polling loop, so the probe's picks
+// are read as guesses the moment they're ready while the layer's own reads are still landing. The
+// filler starts only once the GPU has finished the probe, since until then it has work. Time
+// until the layer's reads land counts as read wait; any wait for the probe after that as GPU wait.
+static int wait_reads_and_probe(dsn_engine *e, int layer, const int *own, uint32_t n, uint64_t mark) {
+    const double t0 = now_s(), give_up = t0 + 10.0;
+    double t_reads = 0;
+    int picked = 0, filling = 0;
+    uint32_t q = 0;
+    for (unsigned i = 0;; i++) {
+        while (q < n && slot_ready(e, own[q])) q++;
+        if (q == n && !t_reads) t_reads = now_s();
+        if (!picked && dsn_gpu_mark_passed(e->g, mark)) {
+            const uint64_t before = e->st.spec_reads;
+            speculate(e, layer + 1, C(e->probe_ids), (int)e->bd.args.n_activated_experts);
+            e->st.probe_reads += e->st.spec_reads - before;
+            picked = 1;
+            if (q < n && e->fill_iters) {
+                dsn_gpu_fill_start(e->g, e->pso[P_FILL], e->fill_sink, e->fill_iters);
+                filling = 1;
+            }
+        }
+        if (picked && q == n) break;
+        if ((i & 0xfff) == 0 && !picked && now_s() > give_up) {
+            if (filling) dsn_gpu_fill_stop(e->g);
+            return fail(e, "layer %d: the GPU didn't reach the probe", layer);
+        }
+    }
+    if (filling) dsn_gpu_fill_stop(e->g);
+    const double t1 = now_s();
+    e->st.read_s += (t_reads ? t_reads : t1) - t0;
+    if (t_reads) e->st.gpu_wait_s += t1 - t_reads;
+    return 0;
+}
+
 static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, k = (uint32_t)A->n_activated_experts, np = (uint32_t)L * k;
@@ -957,18 +993,13 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
     if (e->probe && L == 1 && h < np && layer + 1 < A->n_layers && e->engram_of[layer + 1] < 0) {
         probe_next(e, b, layer, ready);
         if (e->probe >= PROBE_PREFETCH) probe_mark = dsn_batch_mark(b);
-        if (e->probe == PROBE_PREFETCH) {
-            // provisional routing: once the GPU has the probe's picks, read the next layer's
-            // missing ones now, as guesses, while this layer's own reads land
-            const double t = now_s();
-            if (dsn_gpu_wait_mark(e->g, probe_mark)) return fail(e, "layer %d: the GPU didn't reach the probe", layer);
-            e->st.gpu_wait_s += now_s() - t;
-            const uint64_t before = e->st.spec_reads;
-            speculate(e, layer + 1, C(e->probe_ids), (int)k);
-            e->st.probe_reads += e->st.spec_reads - before;
-        }
     }
     dsn_batch_commit(b);
+    if (probe_mark && e->probe == PROBE_PREFETCH) {
+        int own[MAXP];
+        for (uint32_t q = h; q < np; q++) own[q - h] = slot[order[q]];
+        if (wait_reads_and_probe(e, layer, own, np - h, probe_mark)) return -1;
+    }
     for (uint32_t q = h; q < np; q++) wait_slot(e, slot[order[q]]);
     if (e->read_failed) return fail(e, "reading an expert of layer %d failed", layer);
     if (probe_mark && e->probe == PROBE_PREFETCH_LATE) {

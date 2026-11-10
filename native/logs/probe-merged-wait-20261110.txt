@@ -1,0 +1,24 @@
+Merged probe wait (one polling loop over the probe's mark and the layer's reads), 95 GiB, 2026-11-10. dsn_run --replay 0. Accounting changed: waiting on the probe while the layer's reads are in flight now counts as read wait, not GPU wait.
+
+long1200: 0 of 1,200 logits hashes differ from the exact run (same build).
+exact:  {"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 87.10, "ms_per_token": 72.6, "tok_s": 13.78, "misses_per_token": 19.0, "read_wait_ms_per_token": 40.2, "gpu_wait_ms_per_token": 29.7, "spec_reads_per_token": 11.8, "spec_used_per_token": 6.8, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00}
+merged: {"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 82.40, "ms_per_token": 68.7, "tok_s": 14.56, "misses_per_token": 13.6, "read_wait_ms_per_token": 35.9, "gpu_wait_ms_per_token": 29.6, "spec_reads_per_token": 13.4, "spec_used_per_token": 12.2, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00}
+probe:  {"event": "probe", "layers_per_token": 16.39, "named": 0.954, "misses_per_token": 12.71, "misses_named": 0.902, "prefetch_reads_per_token": 13.45}
+
+session (sess-tagrle), --probe-prefetch --spec-k 0:
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 659.89, "ms_per_token": 53.6, "tok_s": 18.65, "misses_per_token": 9.3, "read_wait_ms_per_token": 20.4, "gpu_wait_ms_per_token": 30.4, "spec_reads_per_token": 5.6, "spec_used_per_token": 5.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00}
+{"event": "probe", "layers_per_token": 10.17, "named": 0.949, "misses_per_token": 5.43, "misses_named": 0.897, "prefetch_reads_per_token": 5.64}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 51.6, "tok_s": 19.37, "misses_per_token": 8.9, "reads_per_token": 13.3, "read_wait_ms": 18.4}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 55.5, "tok_s": 18.02, "misses_per_token": 9.7, "reads_per_token": 16.6, "read_wait_ms": 22.5}
+{"reply_from": 1795, "tokens": 109, "ms_per_token": 107.8, "reads_per_token": 53.4}
+{"reply_from": 2007, "tokens": 1506, "ms_per_token": 49.4, "reads_per_token": 12.0}
+{"reply_from": 5244, "tokens": 236, "ms_per_token": 64.4, "reads_per_token": 24.5}
+{"reply_from": 5801, "tokens": 1804, "ms_per_token": 50.2, "reads_per_token": 12.3}
+{"reply_from": 9143, "tokens": 173, "ms_per_token": 68.6, "reads_per_token": 27.6}
+{"reply_from": 9615, "tokens": 63, "ms_per_token": 84.0, "reads_per_token": 40.6}
+{"reply_from": 9726, "tokens": 1288, "ms_per_token": 55.3, "reads_per_token": 16.3}
+{"reply_from": 12359, "tokens": 219, "ms_per_token": 63.0, "reads_per_token": 22.7}
+{"reply_from": 12626, "tokens": 222, "ms_per_token": 63.8, "reads_per_token": 23.5}
+{"reply_from": 13722, "tokens": 135, "ms_per_token": 72.2, "reads_per_token": 30.6}
+{"reply_from": 13927, "tokens": 47, "ms_per_token": 74.3, "reads_per_token": 32.0}
+{"reply_from": 14041, "tokens": 44, "ms_per_token": 65.8, "reads_per_token": 24.8}
