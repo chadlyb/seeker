@@ -5,7 +5,8 @@
 // cached, and reports that pass's time per token: the engine's compute cost.
 //
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
-//             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--save-logits FILE] [--compare-logits FILE] [--profile]
+//             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late]
+//             [--save-logits FILE] [--compare-logits FILE] [--profile]
 //
 // Each step also prints the NLL of the text's next token. --save-logits writes every step's logits to
 // FILE (f32); a later run with --compare-logits FILE prints each step's KL from them, for a lossy
@@ -82,6 +83,7 @@ int main(int argc, char **argv) {
     int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
+    int probe = 0;
     uint64_t trim_rng = 1;
     const char *save_path = NULL, *cmp_path = NULL;
     for (int i = 4; i < argc; i++) {
@@ -102,6 +104,9 @@ int main(int argc, char **argv) {
             }
         } else if (i + 1 < argc && !strcmp(argv[i], "--nowait-max")) nowait_max = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--nowait-mass")) nowait_mass = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--probe-route")) probe = PROBE_MEASURE;
+        else if (!strcmp(argv[i], "--probe-prefetch")) probe = PROBE_PREFETCH;
+        else if (!strcmp(argv[i], "--probe-prefetch-late")) probe = PROBE_PREFETCH_LATE;
         else if (i + 1 < argc && !strcmp(argv[i], "--save-logits")) save_path = argv[++i];
         else if (i + 1 < argc && !strcmp(argv[i], "--compare-logits")) cmp_path = argv[++i];
     }
@@ -110,7 +115,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass};
+    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {
@@ -293,6 +298,15 @@ int main(int argc, char **argv) {
     printf("{\"event\": \"quality\", \"nll_steps\": %ld, \"nll_mean\": %.5f", nll_n, nll_n ? nll_sum / nll_n : 0);
     if (kl_n) printf(", \"kl_steps\": %ld, \"kl_mean\": %.6g, \"kl_max\": %.6g, \"top_agree_with_saved\": %d", kl_n, kl_sum / kl_n, kl_max, saved_agree);
     printf("}\n");
+    if (st.probe_layers) {
+        // provisional routing: of the probed layers' routed experts, the share the probe named; of
+        // their misses, the share it named, so a prefetch would have started early
+        const double routed = (double)st.probe_layers * dsn_engine_args(e)->n_activated_experts;
+        printf("{\"event\": \"probe\", \"layers_per_token\": %.2f, \"named\": %.3f, \"misses_per_token\": %.2f, \"misses_named\": %.3f, "
+               "\"prefetch_reads_per_token\": %.2f}\n",
+               (double)st.probe_layers / steps, st.probe_overlap / routed, (double)st.probe_misses / steps,
+               st.probe_misses ? (double)st.probe_caught / st.probe_misses : 0, (double)st.probe_reads / steps);
+    }
     if (save_f) fclose(save_f);
     if (cmp_f) fclose(cmp_f);
 

@@ -1,0 +1,8 @@
+Provisional routing on long1200, 95 GiB, 2026-11-10 (dsn_run --replay 0; every variant's 1,200 logits hashes equal the exact run's).
+
+exact:                                 13.35 tok/s, misses 19.0, read wait 41.2 ms, GPU wait 30.9 ms per token
+--probe-route (measure only):          13.73 tok/s; probe at 16.73 layers per token, named 0.954 of the next layer's experts, 13.86 misses per token at those layers, named 0.907 of them
+--probe-prefetch:                      13.45 tok/s, misses 11.2, read wait 25.7, GPU wait 45.4; 13.00 prefetch reads per token
+--probe-prefetch-late:                 13.85 tok/s, misses 10.8, read wait 38.8, GPU wait 30.1; spec reads 21.2, of which 13.87 the probe's
+--probe-prefetch-late --spec-k 0:      14.25 tok/s, misses 13.2, read wait 38.1, GPU wait 28.9
+--probe-prefetch --spec-k 0:           14.62 tok/s, misses 13.6, read wait 25.1, GPU wait 40.1

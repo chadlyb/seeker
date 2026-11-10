@@ -106,6 +106,9 @@ struct dsn_engine {
     int moe_at;                          // per layer: the row each of the router's experts ran as
     uint32_t fill_iters;                 // filler work per pass while waiting for reads; 0 for none
     int nowait, nowait_max;              // the no-wait mode (dsn_engine_opts)
+    // the provisional-routing probe (dsn_engine_opts.probe): its buffers, and the layer whose
+    // routing it has guessed (-1 for none)
+    int probe, probe_pending, probe_rows, probe_xq, probe_at, probe_moe, probe_x, probe_s2, probe_mix, probe_logits, probe_ids, probe_w;
     double nowait_mass;
     int fill_sink;
 
@@ -481,7 +484,10 @@ static void engram(dsn_engine *e, dsn_batch *b, int layer, int li, int r) {
 // Attention.__call__. The projections see all rows at once; the compressor, the indexer and the
 // core go row by row, so each row sees exactly the state that decoding up to it would leave.
 
-static void attention(dsn_engine *e, dsn_batch *b, int layer, int L) {
+// dry: a pass that leaves the sequence state as it found it (the provisional-routing probe): the
+// compressors' counts and the source layer's tail are put back, and the window isn't updated.
+// Rows it appends past the counts are rewritten by the exact pass.
+static void attention(dsn_engine *e, dsn_batch *b, int layer, int L, int dry) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, HD = (uint32_t)A->head_dim, H = (uint32_t)A->n_heads, QL = (uint32_t)A->q_lora_rank;
     const uint32_t IH = (uint32_t)A->index_n_heads, IHD = (uint32_t)A->index_head_dim, WIN = (uint32_t)A->window_size;
@@ -489,6 +495,13 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L) {
     const int ratio = A->compress_ratios[layer], P0 = e->pos;
     const int inv = ratio ? e->inv_comp : e->inv_base, ring = e->ring[layer];
     const uint32_t zero = 0, one = 1, per_q = H, per_i = IH;
+    static comp_t saved_comp[DSN_MAX_LAYERS];
+    const int saved_source = e->cur_source, saved_index_k = e->cur_index_k;
+    const int dry_source = ratio ? (e->is_source[layer] ? layer : e->cur_source) : -1;
+    if (dry) {
+        memcpy(saved_comp, e->comp, sizeof e->comp);
+        if (dry_source >= 0) copy(e, b, e->comp[dry_source].rows, 0, e->probe_rows, 0, 8 * HD);  // f32 [4, HD] as bf16 pairs
+    }
     const uint64_t newrow = (uint64_t)WIN * HD * 2;  // row r's new kv row is ring row WIN + r
 
     // each row's window: positions before the forward come from the ring, its own rows from the new rows
@@ -636,6 +649,12 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L) {
     act_quant(e, b, e->oa, 0, e->oaq, 0, (uint32_t)L * OG * N);
     qmv8_rows(e, b, e->oaq, layer, "attn.wo_b", e->attn_out, 0, (int32_t)(OG * N), L);
 
+    if (dry) {
+        memcpy(e->comp, saved_comp, sizeof e->comp);
+        e->cur_source = saved_source, e->cur_index_k = saved_index_k;
+        if (dry_source >= 0) copy(e, b, e->probe_rows, 0, e->comp[dry_source].rows, 0, 8 * HD);
+        return;
+    }
     // the new rows join the window, each in the slot of the position that just left it; with more
     // than one row, the rows they replace are kept after the new rows, for dsn_engine_trim
     for (int r = 0; r < L; r++) {
@@ -702,6 +721,43 @@ static void expert_group(dsn_engine *e, dsn_batch *b, int layer, uint32_t p0, ui
 // at once, so the GPU computes them while the missing ones are read; then this layer's reads are
 // waited for, guesses for the next layer started, and the rest run. Each row's sum then adds its
 // experts in the router's order.
+// The provisional-routing probe (measure only, one row): at a layer that has to wait for reads,
+// encoded right after its cached experts and before the wait, the next layer's attention and
+// router run on the provisional output (the shared expert and the cached experts, the missing
+// ones left out), in a dry pass that changes no state. Its picks go to probe_ids; when the next
+// layer routes for real, routed() counts how many it shares and how many of the next layer's
+// misses it named. Nothing is prefetched yet.
+static void probe_next(dsn_engine *e, dsn_batch *b, int layer, const int *ready) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, k = (uint32_t)A->n_activated_experts, n_exp = (uint32_t)A->n_routed_experts;
+    const int nl = layer + 1;
+    const uint64_t mo = (uint64_t)layer * 24 * 4;
+    const float route_scale = (float)A->route_scale;
+    // the routed experts' rows as they ran, the missing ones pointed at oe's zero row
+    uint32_t *pat = C(e->probe_at);
+    const uint32_t *at = (const uint32_t *)C(e->moe_at) + (size_t)layer * MAXP;
+    for (uint32_t i = 0; i < k; i++) pat[i] = ready[i] ? at[i] : MAXP;
+    copy(e, b, e->xq, 0, e->probe_xq, 0, D);  // the missing experts still need this layer's xq
+    dsn_arg s[] = {BUF(e->shared), BUF(e->oe), BUF(e->probe_moe), VAL(D), VAL(k), BUF(e->probe_at)};
+    run(e, b, P_MOESUM, s, 6, (D + 255) / 256, 1, 1, 256, 1);
+    hc_post(e, b, e->probe_moe, 0, e->s2, 0, e->mix_f, mo, e->probe_x, 0);
+    // the next layer, as the forward runs it, into the probe's own streams and mixes
+    hc_mix(e, b, e->probe_x, 0, nl, "attn", e->probe_mix, 0);
+    hc_pre(e, b, e->probe_x, 0, e->mix_f, mo, e->t1, 0);
+    rms_rows(e, b, e->t1, 0, nl, "attn_norm.weight", e->attn_in, 0, D, 1);
+    attention(e, b, nl, 1, 1);
+    hc_post(e, b, e->attn_out, 0, e->probe_x, 0, e->probe_mix, 0, e->probe_s2, 0);
+    hc_mix(e, b, e->probe_s2, 0, nl, "ffn", e->probe_mix, 24 * 4);
+    hc_pre(e, b, e->probe_s2, 0, e->probe_mix, 0, e->t1, 0);
+    rms_rows(e, b, e->t1, 0, nl, "ffn_norm.weight", e->ffn_in, 0, D, 1);
+    matvec(e, b, 1, e->ffn_in, 0, nl, "ffn.gate.weight", e->probe_logits, 0, D, n_exp);
+    dsn_arg r[] = {BUF(e->probe_logits), AT(wbuf(e, nl), woff(e, nl, "ffn.gate.bias")), BUF(e->probe_ids), BUF(e->probe_w), VAL(n_exp),
+                   VAL(k), VAL(route_scale)};
+    run(e, b, P_ROUTER, r, 7, 1, 1, 1, 512, 1);
+    copy(e, b, e->probe_xq, 0, e->xq, 0, D);
+    e->probe_pending = nl;
+}
+
 // The no-wait mode (optional, lossy). Per token and layer, the experts that aren't ready in the
 // cache are sorted by routing weight, and the lightest are left out, at most nowait_max of them
 // and while the experts kept carry at least nowait_mass of the weight; the rest are waited for as
@@ -842,6 +898,21 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
     const uint32_t *ids = C(e->ids);
     const float *w = C(e->rw);
     if (e->nowait) return routed_nowait(e, b, layer, L);
+    if (e->probe_pending == layer && L == 1) {
+        // the probe's picks for this layer, against the real ones and against this layer's misses
+        const uint32_t *pid = C(e->probe_ids);
+        for (uint32_t j = 0; j < k; j++) {
+            int in = 0;
+            for (uint32_t i = 0; i < k; i++) in |= pid[i] == ids[j];
+            const int s = e->slot_of[layer * A->n_routed_experts + (int)ids[j]];
+            const int missing = s < 0 || !slot_ready(e, s);
+            e->st.probe_overlap += (uint64_t)in;
+            e->st.probe_misses += (uint64_t)missing;
+            e->st.probe_caught += (uint64_t)(missing && in);
+        }
+        e->st.probe_layers++;
+    }
+    e->probe_pending = -1;
     e->tick++;
     e->pin_tick = e->tick;
     // order: ready hits first, then experts being read or to be read
@@ -882,9 +953,34 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
         at[p] = q;
     }
     if (h) expert_group(e, b, layer, 0, h);
+    uint64_t probe_mark = 0;
+    if (e->probe && L == 1 && h < np && layer + 1 < A->n_layers && e->engram_of[layer + 1] < 0) {
+        probe_next(e, b, layer, ready);
+        if (e->probe >= PROBE_PREFETCH) probe_mark = dsn_batch_mark(b);
+        if (e->probe == PROBE_PREFETCH) {
+            // provisional routing: once the GPU has the probe's picks, read the next layer's
+            // missing ones now, as guesses, while this layer's own reads land
+            const double t = now_s();
+            if (dsn_gpu_wait_mark(e->g, probe_mark)) return fail(e, "layer %d: the GPU didn't reach the probe", layer);
+            e->st.gpu_wait_s += now_s() - t;
+            const uint64_t before = e->st.spec_reads;
+            speculate(e, layer + 1, C(e->probe_ids), (int)k);
+            e->st.probe_reads += e->st.spec_reads - before;
+        }
+    }
     dsn_batch_commit(b);
     for (uint32_t q = h; q < np; q++) wait_slot(e, slot[order[q]]);
     if (e->read_failed) return fail(e, "reading an expert of layer %d failed", layer);
+    if (probe_mark && e->probe == PROBE_PREFETCH_LATE) {
+        // the same, but only once this layer's own reads have landed, so they don't compete; by
+        // then the GPU has long finished the probe
+        const double t = now_s();
+        if (dsn_gpu_wait_mark(e->g, probe_mark)) return fail(e, "layer %d: the GPU didn't reach the probe", layer);
+        e->st.gpu_wait_s += now_s() - t;
+        const uint64_t before = e->st.spec_reads;
+        speculate(e, layer + 1, C(e->probe_ids), (int)k);
+        e->st.probe_reads += e->st.spec_reads - before;
+    }
     if (e->spec_k && layer + 1 < A->n_layers) speculate(e, layer + 1, C(e->pred), e->spec_k);
     if (h < np) expert_group(e, b, layer, h, np - h);
     for (int r = 0; r < L; r++) {
@@ -958,7 +1054,7 @@ int dsn_engine_forward(dsn_engine *e, const int *tokens, int L, float *logits, c
             hc_pre(e, b, e->x, r * XS, layer ? e->mix_f : e->pre0, layer ? r * MS + mo - 24 * 4 : 0, e->t1, (uint64_t)r * D * 2);
         }
         rms_rows(e, b, e->t1, 0, layer, "attn_norm.weight", e->attn_in, 0, D, L);
-        attention(e, b, layer, L);
+        attention(e, b, layer, L, 0);
         if (e->bad) break;
         LABEL("hc");
         for (int r = 0; r < L; r++) {
@@ -1640,6 +1736,10 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->spec_k = o->spec_k < 0 ? 0 : o->spec_k > MAX_K ? MAX_K : o->spec_k;
     e->fill_iters = o->fill_iters > 0 ? (uint32_t)o->fill_iters : 0;
     e->nowait = o->nowait, e->nowait_max = o->nowait_max, e->nowait_mass = o->nowait_mass;
+    e->probe = o->probe, e->probe_pending = -1;
+    e->probe_rows = alloc(e, 4 * HD * 4), e->probe_xq = alloc(e, D * 2), e->probe_at = alloc(e, MAX_K * 4), e->probe_moe = alloc(e, D * 2);
+    e->probe_x = alloc(e, 4 * D * 2), e->probe_s2 = alloc(e, 4 * D * 2), e->probe_mix = alloc(e, 2 * 24 * 4);
+    e->probe_logits = alloc(e, (size_t)A->n_routed_experts * 4), e->probe_ids = alloc(e, MAX_K * 4), e->probe_w = alloc(e, MAX_K * 4);
     e->fill_sink = alloc(e, 32 * 4);
     e->pred = alloc(e, MAX_K * 4), e->plogits = alloc(e, (size_t)A->n_routed_experts * 4), e->pw = alloc(e, MAX_K * 4);
     e->rw2 = alloc(e, (size_t)A->n_layers * MAXP * 4);

@@ -128,7 +128,7 @@ int main(int argc, char **argv) {
     for (int i = 4; i < argc; i++)
         if (i + 1 < argc && !strcmp(argv[i], "--cache-gib")) cache_gib = atof(argv[++i]);
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], 8, 3, 1000, NOWAIT_OFF, 0, 0};
+    dsn_engine_opts o = {cache_gib, argv[2], 8, 3, 1000, NOWAIT_OFF, 0, 0, 0};
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {
         fprintf(stderr, "open: %s\n", err);

@@ -17,6 +17,11 @@ typedef struct dsn_engine dsn_engine;
 // The no-wait mode's choices for an expert that isn't ready in the cache (dsn_engine_opts.nowait)
 enum { NOWAIT_OFF, NOWAIT_DROP, NOWAIT_RENORM, NOWAIT_SUBSTITUTE };
 
+// Provisional routing (dsn_engine_opts.probe): at a layer waiting for reads, the next layer's router
+// runs on the output so far; MEASURE only scores its picks, PREFETCH also reads them at once,
+// PREFETCH_LATE once that layer's own reads have landed
+enum { PROBE_OFF, PROBE_MEASURE, PROBE_PREFETCH, PROBE_PREFETCH_LATE };
+
 typedef struct {
     double cache_gib;        // expert cache size
     const char *metal_dir;   // where quantized.metal and ops.metal are
@@ -29,6 +34,7 @@ typedef struct {
     // The rest are waited for.
     int nowait, nowait_max;
     double nowait_mass;
+    int probe;               // provisional routing (one row per forward): PROBE_MEASURE, or PROBE_PREFETCH to act on it; changes no output
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);
@@ -89,6 +95,9 @@ void dsn_snapshot_free(dsn_snapshot *s);
 typedef struct {
     uint64_t steps, expert_hits, expert_misses, gpu_syncs, spec_reads, spec_used;
     uint64_t expert_skipped, expert_substituted;  // the no-wait mode: experts left out, and those replaced
+    // the provisional-routing probe: layers it guessed; of their routed experts, those it named, the
+    // missing ones, and the missing ones it named
+    uint64_t probe_layers, probe_overlap, probe_misses, probe_caught, probe_reads;  // probe_reads: reads it started (PROBE_PREFETCH)
     double read_s, gpu_wait_s, step_s;  // read_s: time waiting for reads (experts and Engram rows)
 } dsn_engine_stats;
 dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e);
