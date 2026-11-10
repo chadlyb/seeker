@@ -80,6 +80,7 @@ struct dsn_engine {
     volatile int read_failed;
     dispatch_queue_t ioq;
     int spec_k, pred, plogits, pw, rw2;  // guesses per layer; their ids, scores, weights; reordered routing weights
+    int moe_at;                          // per layer: the row each of the router's experts ran as
     uint32_t fill_iters;                 // filler work per pass while waiting for reads; 0 for none
     int fill_sink;
 
@@ -634,10 +635,12 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer) {
         if (!ready[i]) order[n++] = i;
     uint32_t *pb1 = (uint32_t *)C(e->pairs1) + (size_t)layer * MAX_K * 2, *pb2 = (uint32_t *)C(e->pairs2) + (size_t)layer * MAX_K * 2;
     float *w2 = (float *)C(e->rw2) + (size_t)layer * MAX_K;
+    uint32_t *at = (uint32_t *)C(e->moe_at) + (size_t)layer * MAX_K;  // the router's i-th expert ran as row at[i]
     for (uint32_t r = 0; r < k; r++) {
         pb1[2 * r] = 0, pb1[2 * r + 1] = (uint32_t)slot[order[r]];
         pb2[2 * r] = r < h ? r : r - h, pb2[2 * r + 1] = (uint32_t)slot[order[r]];
         w2[r] = w[order[r]];
+        at[order[r]] = r;
     }
     if (h) expert_group(e, b, layer, 0, h);
     dsn_batch_commit(b);
@@ -645,8 +648,8 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer) {
     if (e->read_failed) return fail(e, "reading an expert of layer %d failed", layer);
     if (e->spec_k && layer + 1 < A->n_layers) speculate(e, layer + 1, C(e->pred), e->spec_k);
     if (h < k) expert_group(e, b, layer, h, k - h);
-    dsn_arg s[] = {BUF(e->shared), BUF(e->oe), BUF(e->moe_out), VAL(D), VAL(k)};
-    run(e, b, P_MOESUM, s, 5, (D + 255) / 256, 1, 1, 256, 1);
+    dsn_arg s[] = {BUF(e->shared), BUF(e->oe), BUF(e->moe_out), VAL(D), VAL(k), AT(e->moe_at, (uint64_t)layer * MAX_K * 4)};
+    run(e, b, P_MOESUM, s, 6, (D + 255) / 256, 1, 1, 256, 1);
     return 0;
 }
 
@@ -940,6 +943,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->fill_sink = alloc(e, 32 * 4);
     e->pred = alloc(e, MAX_K * 4), e->plogits = alloc(e, (size_t)A->n_routed_experts * 4), e->pw = alloc(e, MAX_K * 4);
     e->rw2 = alloc(e, (size_t)A->n_layers * MAX_K * 4);
+    e->moe_at = alloc(e, (size_t)A->n_layers * MAX_K * 4);
     for (int i = 0; i < A->n_layers * A->n_routed_experts; i++) e->slot_of[i] = -1;
     for (int i = 0; i < e->n_slots; i++) e->slot_key[i] = -1;
     if (e->bad) {

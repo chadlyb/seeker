@@ -386,8 +386,11 @@ static void test_layer(const dsn_build *bd, int layer) {
         run(b, pso(fast ? "gather_qmv_fast_mxfp4_bf16" : "gather_qmv_mxfp4_bf16"), a, 6, 1, (uint32_t)(pr->out + 7) / 8, k, 32, 2);
     }
     {
-        dsn_arg a[] = {BUF(shared_ref), BUF(oe), BUF(out), VAL(D), VAL(k)};
-        run(b, pso("moe_sum"), a, 5, (D + 255) / 256, 1, 1, 256, 1);
+        // the experts ran in the router's order
+        int at = scratch(k * 4);
+        for (uint32_t i = 0; i < k; i++) ((uint32_t *)dsn_gpu_contents(g, at))[i] = i;
+        dsn_arg a[] = {BUF(shared_ref), BUF(oe), BUF(out), VAL(D), VAL(k), BUF(at)};
+        run(b, pso("moe_sum"), a, 6, (D + 255) / 256, 1, 1, 256, 1);
     }
     if (dsn_batch_end(b, NULL, err, sizeof err)) die("moe routed");
     report(layer, "F.moe.out", compare_bf16(out, &moe_out));

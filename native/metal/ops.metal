@@ -297,15 +297,18 @@ template [[host_name("matvec_f32_f32_f32")]] [[kernel]] void matvec<float, float
 }
 
 // ---- the MoE's sum: y = bf16(shared + sum_i o[i]), as MoE._experts_into's y + o.sum(axis=0):
-// the routed rows are summed first, in row order. shared f32, o [count, n] bf16. (The reference
-// sums cache hits and misses as two groups, in cache-slot order, which a port can't reproduce.)
+// the routed rows are summed first, in the router's order: row at[i] of o holds the router's
+// i-th expert, whatever order the experts ran in. So the sum doesn't depend on which experts were
+// cached. shared f32, o [count, n] bf16. (The reference sums cache hits and misses as two groups,
+// in cache-slot order, which a port can't reproduce.)
 
 [[kernel]] void moe_sum(const device float *shared [[buffer(0)]], const device bfloat16_t *o [[buffer(1)]],
                         device bfloat16_t *y [[buffer(2)]], const constant uint &n [[buffer(3)]],
-                        const constant uint &count [[buffer(4)]], uint d [[thread_position_in_grid]]) {
+                        const constant uint &count [[buffer(4)]], const device uint *at [[buffer(5)]],
+                        uint d [[thread_position_in_grid]]) {
     if (d >= n) return;
-    float acc = float(o[d]);
-    for (uint i = 1; i < count; i++) acc += float(o[i * n + d]);
+    float acc = float(o[at[0] * n + d]);
+    for (uint i = 1; i < count; i++) acc += float(o[at[i] * n + d]);
     y[d] = bfloat16_t(shared[d] + acc);
 }
 
