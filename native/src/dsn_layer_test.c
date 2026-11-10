@@ -683,7 +683,7 @@ static void test_attention(const dsn_build *bd) {
             int ckeys = ratio ? topk : wkeys_buf;
             dsn_arg a[] = {BUF(q), BUF(wsrc), BUF(wkeys_buf), BUF(compbuf), BUF(ckeys), AT(w.r.buf, woff(&w, "attn.attn_sink")),
                            BUF(o), VAL(HD), VAL(WIN), VAL(nc), VAL(scale)};
-            run(b, pso("attn_core"), a, 11, H, 1, 1, 1024, 1);
+            run(b, pso("attn_core"), a, 11, H / 2, 1, 1, 1024, 1);  // ATTN_HEADS (2) heads per threadgroup, as in ops.metal
             uint32_t n_o = H * HD;
             dsn_arg c1[] = {BUF(o), BUF(dbg_core), VAL(n_o)};
             run(b, pso("copy_bf16"), c1, 3, (n_o + 255) / 256, 1, 1, 256, 1);

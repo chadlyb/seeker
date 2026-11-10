@@ -17,6 +17,7 @@
 #define WIN_MAX 128
 #define COMP_CAP 16384  // compressed rows per source layer: 16K tokens on the ratio-1 layers
 #define MAX_K 16        // routed experts per token
+#define ATTN_HEADS 2    // heads per attn_core threadgroup, as in ops.metal
 #define HC_CHUNKS 16   // hc_mix_partial threadgroups
 
 enum {
@@ -521,7 +522,7 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer) {
     uint32_t win = WIN;
     dsn_arg a[] = {BUF(e->q), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ratio ? (dsn_arg)BUF(e->topk) : (dsn_arg)AT(e->wkeys, wko),
                    AT(wbuf(e, layer), woff(e, layer, "attn.attn_sink")), BUF(e->o), VAL(HD), VAL(win), VAL(nc), VAL(scale)};
-    run(e, b, P_ATTN, a, 11, H, 1, 1, 1024, 1);
+    run(e, b, P_ATTN, a, 11, H / ATTN_HEADS, 1, 1, 1024, 1);
     LABEL("attn.out");
     rope(e, b, e->o, 0, H, HD, e->posb, 0, inv, per_q, one);
     act_quant(e, b, e->o, 0, e->o, 0, H * HD);

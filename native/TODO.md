@@ -11,8 +11,8 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
   - **DSpark** is the larger lever: a verify batch reads each expert once for several tokens.
 - **Compare against the patched reference runtime.** The long run's reference ran without speed patches. The patched runtime decodes plain text at about 11.4 tok/s with a 90 GiB cache ([PERFORMANCE.md](../PERFORMANCE.md)), on free generation rather than these tokens. Time it on the same dump, or time dsnative on free generation once it can sample.
 - **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
-- **Faster compute: 41 ms per cached step now** (Done, "Kernel fixes"). The matvecs are near bandwidth; the rest of the profile's 38.9 ms is:
-  1. **`attn_core`, 5.2 ms** (130 µs × 40 at 640 keys, which is the most it gets: 512 chosen plus the 128-slot window). It scores one key at a time per head. All 64 heads share the keys, so it's a small matrix product, [64 × 512] by [512 × 640], fit for simdgroup matrix ops. That changes the summation order, so check against the noise floor.
+- **Faster compute: 39.2 ms per cached step now** (Done, "Kernel fixes"). The matvecs are near bandwidth; the rest is:
+  1. **`attn_core`, about 3.5 ms** after the 2-heads change (it was 5.2 ms at 640 keys, which is the most it gets: 512 chosen plus the 128-slot window). It's a small matrix product, [64 × 512] by [512 × 640], fit for simdgroup matrix ops. That changes the summation order, so check against the noise floor.
   2. **The small kernels, about 10 ms:** `hc_mix` 2.2 ms, the router and guess-router matvecs 1.35 ms (bf16 weights at about 230 GB/s), `router_topk` 0.65 ms, and the first `act_quant` of each layer's attention at 13 µs where the others take 3–8.
   3. **The 41 syncs per token,** about 6.7 ms idle.
 
@@ -37,10 +37,13 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
   | `act_quant` with a simdgroup per block (it had one thread per block, 32 serial loads) | 41.7 | 34.8 |
   | Routed w1 and w3 in one dispatch (`gather2_qmv_fast`) | 41.4 | 34.6 |
   | Dense pairs in one dispatch (`qmv2_fast`): the shared expert's w1 and w3, attention's `wq_a` and `wkv` | 41.0 | 34.2 |
+  | `attn_core` with 2 heads per threadgroup, each key read once for both | 39.2 | 32.4 |
 
-  - **Logits are bit-identical at every dumped step,** and the layer checks are unchanged (attention differs in the same 3 of 40 layers at step 8 of `decode160`).
+  - **Session benchmark at 95 GiB: replies at 15.9 tok/s** (63.1 ms per token), up from 14.6; 16.3 over the whole run. The top token is identical at all 12,305 steps ([summary](logs/session-tagrle-c95-kernels-20261109.jsonl), [run](logs/run-session-tagrle-c95-kernels-20261109.jsonl.gz)).
+  - **Logits are bit-identical at every dumped step,** and the layer checks are unchanged (attention differs in the same 3 of 40 layers at step 8 of `decode160`, and the same 19 on `decode700p600`).
   - **The matvecs now run near memory bandwidth:** the routed w1+w3 at about 550 GB/s, w2 490, `wq_b`, `wo_a` and `wo_b` 500–525, the paired shared expert 485. Together they're about 24 of the profile's 38.9 ms.
   - `wkv` now writes after `wq_a` in `t1`, at offset `q_lora_rank`, so the two can share a dispatch.
+  - **`attn_core`: latency, not traffic.** All 64 heads attend over the same keys, so one head per threadgroup reads each key 64 times. With 4 heads per threadgroup it read a quarter as much and ran no faster (41.4 ms); loading 2–16 keys ahead didn't help either. 2 heads per threadgroup is fastest, and 4 runs short of registers. Every variant kept each head's sums in the same order, so outputs stay bit-identical. The output loop walks 80 keys per thread in sequence; a faster core needs that chain shortened, for example simdgroup matrix ops, which would change the summation order.
 
 - **Wrong guesses leaked cache slots; fixed,** 2026-11-09. A slot's read handle was released only when a layer waited for that expert, and nothing waits for a guess no layer uses. So every wrong guess kept its slot "being read" forever, and the cache shrank as the run went on. Found from a sweep of guesses per layer, where more guesses gave more misses, and inserting guesses cold changed the miss count by exactly zero. Now:
   - A finished read is released, without blocking, whenever a slot is considered (`slot_ready`), for eviction and for the hit test. So a guess that already landed also counts as ready and runs with the first group.

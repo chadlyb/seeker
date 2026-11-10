@@ -520,12 +520,16 @@ inline uint tg_scan(uint v, threadgroup uint *scratch, uint lid, uint nt, thread
 // q [heads, D] bf16. Keys (== values) come from two lists: wkeys [nw] index into wsrc (the
 // window plus the new row), ckeys [nc] into comp (compressed rows); -1 marks an empty slot.
 // s = q.k * scale over valid keys; p = exp(s - max); denom = sum p + exp(sink - max);
-// o = sum bf16(p) * k / denom. One threadgroup of 1024 per head; o [heads, D] bf16. D <= 512, and
-// up to 1024 keys. Each simdgroup scores keys in turn, its 32 lanes splitting the dot product so
-// that a key's row is read contiguously. For the output, eight groups of 128 threads each take a
-// contiguous run of keys, every thread 4 dims; the groups' sums are then added in order.
+// o = sum bf16(p) * k / denom. o [heads, D] bf16. D <= 512, and up to 1024 keys.
+// All heads share the keys, so one threadgroup of 1024 takes ATTN_HEADS heads and reads each key
+// once for all of them. Grid: heads / ATTN_HEADS. Each simdgroup scores keys in turn, its 32 lanes
+// splitting the dot product so that a key's row is read contiguously. For the output, eight
+// groups of 128 threads each take a contiguous run of keys, every thread 4 dims of every head;
+// the groups' sums are then added in order. Per head, every sum runs in the same order as with
+// one head per threadgroup.
 
 #define ATTN_GROUPS 8
+#define ATTN_HEADS 2  // 2 measured fastest: 4 runs short of registers; the host's grid must match
 #define COMP_ROW 0x40000000
 
 [[kernel]] void attn_core(const device bfloat16_t *q [[buffer(0)]], const device bfloat16_t *wsrc [[buffer(1)]],
@@ -533,75 +537,95 @@ inline uint tg_scan(uint v, threadgroup uint *scratch, uint lid, uint nt, thread
                           const device int *ckeys [[buffer(4)]], const device float *sink [[buffer(5)]],
                           device bfloat16_t *o [[buffer(6)]], const constant uint &D [[buffer(7)]],
                           const constant uint &nw [[buffer(8)]], const constant uint &nc [[buffer(9)]],
-                          const constant float &scale [[buffer(10)]], uint h [[threadgroup_position_in_grid]],
+                          const constant float &scale [[buffer(10)]], uint hb [[threadgroup_position_in_grid]],
                           uint lid [[thread_position_in_threadgroup]], uint nt [[threads_per_threadgroup]],
                           uint sg [[simdgroup_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]]) {
-    threadgroup float p[1024];
-    threadgroup int rows[1024];  // a key's row: in wsrc, or with COMP_ROW set, in comp; -1 for none
-    threadgroup float part[ATTN_GROUPS][512];
+    threadgroup float p[ATTN_HEADS][1024];
+    threadgroup float qs[ATTN_HEADS * 512];  // the heads' q, then the output sums
+    threadgroup int rows[1024];              // a key's row: in wsrc, or with COMP_ROW set, in comp; -1 for none
     threadgroup float red[32];
-    const uint n = nw + nc, n_sg = nt / 32;
-    // each key's row, once
+    const uint n = nw + nc, n_sg = nt / 32, h0 = hb * ATTN_HEADS;
+    // each key's row, once; the heads' q
     for (uint j = lid; j < n; j += nt) {
         int k = j < nw ? wkeys[j] : ckeys[j - nw];
         rows[j] = k < 0 ? -1 : j < nw ? k : (k | COMP_ROW);
     }
+    for (uint i = lid; i < ATTN_HEADS * D; i += nt) qs[(i / D) * 512 + i % D] = float(q[h0 * D + i]);
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    const device bfloat16_t *qh = q + h * D;
-    float qv[16];
-    for (uint i = 0; i < 16; i++) qv[i] = lane + 32 * i < D ? float(qh[lane + 32 * i]) : 0.0f;
-    // scores: a simdgroup per key
+    // scores: a simdgroup per key, for every head
     for (uint j = sg; j < n; j += n_sg) {
         const int rj = rows[j];
         const device bfloat16_t *kr = rj < 0 ? nullptr : (rj & COMP_ROW) ? comp + (ulong)(rj & ~COMP_ROW) * D : wsrc + (ulong)rj * D;
-        float s = -INFINITY;
         if (kr) {
-            float acc = 0.0f;
-            for (uint i = 0; i < 16 && lane + 32 * i < D; i++) acc += qv[i] * float(kr[lane + 32 * i]);
-            s = simd_sum(acc) * scale;
+            float kv[16];
+            for (uint i = 0; i < 16; i++) kv[i] = lane + 32 * i < D ? float(kr[lane + 32 * i]) : 0.0f;
+            for (uint hh = 0; hh < ATTN_HEADS; hh++) {
+                float acc = 0.0f;
+                for (uint i = 0; i < 16 && lane + 32 * i < D; i++) acc += qs[hh * 512 + lane + 32 * i] * kv[i];
+                float s = simd_sum(acc) * scale;
+                if (lane == 0) p[hh][j] = s;
+            }
+        } else if (lane == 0) {
+            for (uint hh = 0; hh < ATTN_HEADS; hh++) p[hh][j] = -INFINITY;
         }
-        if (lane == 0) p[j] = s;
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    float local_max = -INFINITY;
-    for (uint j = lid; j < n; j += nt) local_max = max(local_max, p[j]);
-    local_max = simd_max(local_max);
-    if (lid % 32 == 0) red[lid / 32] = local_max;
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-    float m = -INFINITY;
-    for (uint i = 0; i < (nt + 31) / 32; i++) m = max(m, red[i]);
-    m = max(m, -1e30f);
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-    float local_sum = 0.0f;
-    for (uint j = lid; j < n; j += nt) {
-        float e = exp(p[j] - m);
-        local_sum += e;
-        p[j] = float(bfloat16_t(e));  // probabilities go through bf16 before the PV product
+    // softmax statistics, head by head
+    float denom[ATTN_HEADS];
+    for (uint hh = 0; hh < ATTN_HEADS; hh++) {
+        float local_max = -INFINITY;
+        for (uint j = lid; j < n; j += nt) local_max = max(local_max, p[hh][j]);
+        local_max = simd_max(local_max);
+        if (lid % 32 == 0) red[lid / 32] = local_max;
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        float m = -INFINITY;
+        for (uint i = 0; i < (nt + 31) / 32; i++) m = max(m, red[i]);
+        m = max(m, -1e30f);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        float local_sum = 0.0f;
+        for (uint j = lid; j < n; j += nt) {
+            float e = exp(p[hh][j] - m);
+            local_sum += e;
+            p[hh][j] = float(bfloat16_t(e));  // probabilities go through bf16 before the PV product
+        }
+        local_sum = simd_sum(local_sum);
+        if (lid % 32 == 0) red[lid / 32] = local_sum;
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        float d = 0.0f;
+        for (uint i = 0; i < (nt + 31) / 32; i++) d += red[i];
+        denom[hh] = d + exp(sink[h0 + hh] - m);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
     }
-    local_sum = simd_sum(local_sum);
-    if (lid % 32 == 0) red[lid / 32] = local_sum;
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-    float denom = 0.0f;
-    for (uint i = 0; i < (nt + 31) / 32; i++) denom += red[i];
-    denom += exp(sink[h] - m);
-    // output: group gr sums keys [gr * per, (gr + 1) * per) for dims d0..d0+3
+    // output: group gr sums keys [gr * per, (gr + 1) * per) for dims d0..d0+3 of every head
     const uint gr = lid / 128, d0 = (lid % 128) * 4, per = (n + ATTN_GROUPS - 1) / ATTN_GROUPS;
-    if (gr < ATTN_GROUPS && d0 < D) {
-        float acc[4] = {0, 0, 0, 0};
+    const bool mine = gr < ATTN_GROUPS && d0 < D;
+    float acc[ATTN_HEADS][4];
+    for (uint hh = 0; hh < ATTN_HEADS; hh++)
+        for (uint i = 0; i < 4; i++) acc[hh][i] = 0.0f;
+    if (mine) {
         for (uint j = gr * per; j < min(n, (gr + 1) * per); j++) {
-            float pj = p[j];
-            if (pj == 0.0f) continue;
             const int rj = rows[j];
+            if (rj < 0) continue;  // its probability is 0 for every head
             const device bfloat16_t *kr = ((rj & COMP_ROW) ? comp + (ulong)(rj & ~COMP_ROW) * D : wsrc + (ulong)rj * D) + d0;
-            for (uint i = 0; i < 4; i++) acc[i] += pj * float(kr[i]);
+            float kv[4];
+            for (uint i = 0; i < 4; i++) kv[i] = float(kr[i]);
+            for (uint hh = 0; hh < ATTN_HEADS; hh++) {
+                float pj = p[hh][j];
+                if (pj == 0.0f) continue;
+                for (uint i = 0; i < 4; i++) acc[hh][i] += pj * kv[i];
+            }
         }
-        for (uint i = 0; i < 4; i++) part[gr][d0 + i] = acc[i];
     }
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-    for (uint d = lid; d < D; d += nt) {
-        float acc = part[0][d];
-        for (uint g = 1; g < ATTN_GROUPS; g++) acc += part[g][d];
-        o[h * D + d] = bfloat16_t(acc / denom);
+    // the groups' sums, added in group order into qs
+    for (uint g = 0; g < ATTN_GROUPS; g++) {
+        if (mine && gr == g)
+            for (uint hh = 0; hh < ATTN_HEADS; hh++)
+                for (uint i = 0; i < 4; i++) qs[hh * 512 + d0 + i] = g == 0 ? acc[hh][i] : qs[hh * 512 + d0 + i] + acc[hh][i];
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    for (uint i = lid; i < ATTN_HEADS * D; i += nt) {
+        const uint hh = i / D, d = i % D;
+        o[(h0 + hh) * D + d] = bfloat16_t(qs[hh * 512 + d] / denom[hh]);
     }
 }
 
