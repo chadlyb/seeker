@@ -87,7 +87,14 @@ A layer with every expert in the cache doesn't strictly need its ids on the host
 
 ## Speculative decoding
 
-DSpark verifies up to 6 tokens in one batch. Verification uses the batch kernels (`qmv_wide`, `gather_qmv` over more rows), and a partial accept repairs the state from the verify pass, as `DEEPINFER_NO_REFEED` and ds4's `ds41_dspark_commit` both do.
+DSpark drafts up to 5 tokens with three small draft layers (`M0`–`M2`), then the full model checks the current token and the drafts in one batch of up to 6. Acceptance keeps drafts up to the first one the full model disagrees with, by argmax at temperature 0 and by rejection sampling otherwise, so the output follows the full model. A partial accept trims the state back to the kept tokens, as the reference's `DEEPINFER_NO_REFEED` and ds4's `ds41_dspark_commit` do. The reference's code is summarized in [docs/dspark-reference.md](docs/dspark-reference.md).
+
+**Batch rows are bit-identical to single tokens.** The reference's batch kernels (`qmv_wide`, and other summation orders) make a verify row differ slightly from the same token decoded alone, so its "lossless" output drifted from plain decoding. dsnative's batched forward instead runs every row through exactly the single-token arithmetic: each kernel reads its weights once for all rows, but adds each row's terms in the single-token order. So:
+- DSpark's output equals dsnative's plain decoding exactly, at temperature 0;
+- each batch piece is checked against the single-token path, with no reference batch dumps;
+- prefill uses the same forward, so a prompt's state matches decoding it token by token.
+
+Within a batch, row i attends to the window, the compressed rows, and rows 0..i of the batch, as decoding them in turn would. The draft layers take their own route (no compressor or indexer, a 128-slot window seeded from the full model's hidden states, and the batch attending to itself in both directions) and are checked against the reference.
 
 ## Correctness
 

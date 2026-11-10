@@ -31,6 +31,7 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | `tests/debug_attention.py` | Compares one layer's attention internals with the reference's, from `dsn_layer_test --attn` with `DSN_DEBUG_LAYER` set |
 | `build/dsn_layer_test MODEL_DIR metal DUMP_DIR STEP` | Checks each layer's block and MoE stages against the dump at one step; `--attn` and `--engram` check attention and Engram at the first step after the dump's prefill |
 | `build/dsn_run MODEL_DIR metal DUMP_DIR [--cache-gib 48] [--replay 20] [--profile]` | Decodes a dump's tokens from its saved state with the engine, compares with the reference at every step it decoded, and times a replay with every expert cached; `--profile` adds GPU time by phase and kernel; `--fill 0` turns off the GPU filler during read waits. Use `--cache-gib 95` on the Mac for speed figures |
+| `build/dsn_batch_test MODEL_DIR metal [LAYER]` | Checks the batch kernels against one row at a time on a layer's real weights, bit for bit, and times them |
 | `tests/compare_reads.py DUMP_DIR DSN_RUN_LOG` | Expert reads per token, span by span, of the reference (from a timing dump) and `dsn_run` |
 | `tests/session_bench.py DUMP_DIR DSN_RUN_LOG` | The session benchmark's figures, split into reply and prompt tokens; the dump comes from `dump_reference.py --trajectory --no-decode` |
 | `../smoke/export_engram_hash.py` | Saves the Engram hash constants to `engram_hash.json` in the build folder; needed once per build |
@@ -43,6 +44,7 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | [TODO.md](TODO.md) | Milestones, what's done, open questions |
 | [docs/ds4-survey.md](docs/ds4-survey.md) | How ds4 runs DeepSeek V4.1 on Metal |
 | [docs/mlx-kernels.md](docs/mlx-kernels.md) | MLX's quantized kernels and layouts |
+| [docs/dspark-reference.md](docs/dspark-reference.md) | How the reference runtime does DSpark: drafts, verify, acceptance, state rollback |
 
 Terms are in the project's [GLOSSARY.md](../GLOSSARY.md).
 

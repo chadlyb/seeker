@@ -164,6 +164,63 @@ METAL_FUNC void fp_qmv_fast_impl(const device uint32_t *w, const device uint8_t 
     }
 }
 
+// Ours: fp_qmv_fast_impl for M input rows at once (M fixed at compile time, so the per-row arrays
+// stay in registers). Each weight slice's qdot runs once per row, the same call in the same order,
+// so row m's output is bit-identical to fp_qmv_fast_impl on row m alone; the weights come from
+// memory once. x [M, K], y [M, N].
+template <typename T, int group_size, int bits, int M, int results_per_simdgroup = 4>
+METAL_FUNC void fp_qmv_fast_rows_impl(const device uint32_t *w, const device uint8_t *scales, const device T *x, device T *y,
+                                      const int in_vec_size, const int out_vec_size, uint3 tid, uint simd_gid, uint simd_lid) {
+    constexpr int packs_per_thread = 2;
+    constexpr int num_simdgroups = 2;
+    constexpr int pack_factor = get_pack_factor<32, bits>();
+    constexpr int bytes_per_pack = get_bytes_per_pack<32>();
+    constexpr int values_per_thread = pack_factor * packs_per_thread;
+    constexpr int block_size = values_per_thread * SIMD_SIZE;
+    constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+    const device uint8_t *ws = (const device uint8_t *)w;
+
+    typedef float U;
+    thread U x_thread[M][values_per_thread];
+    thread U result[M][results_per_simdgroup];
+#pragma unroll
+    for (int m = 0; m < M; m++)
+#pragma unroll
+        for (int r = 0; r < results_per_simdgroup; r++) result[m][r] = 0;
+
+    const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+    const int in_vec_size_g = in_vec_size / group_size;
+    const int out_row = tid.y * (num_simdgroups * results_per_simdgroup) + simd_gid * results_per_simdgroup;
+
+    ws += out_row * in_vec_size_w + simd_lid * packs_per_thread * bytes_per_pack;
+    scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+    x += simd_lid * values_per_thread;
+    y += out_row;
+
+    for (int k = 0; k < in_vec_size; k += block_size) {
+#pragma unroll
+        for (int m = 0; m < M; m++) load_vector<T, U, values_per_thread>(x + m * in_vec_size, x_thread[m]);
+        for (int row = 0; row < results_per_simdgroup; row++) {
+            auto wl = (const device uint8_t *)(ws + row * in_vec_size_w);
+            const device auto *sl = scales + row * in_vec_size_g;
+            U s = dequantize_scale<U, group_size>(sl[0]);
+#pragma unroll
+            for (int m = 0; m < M; m++) result[m][row] += qdot<U, values_per_thread, bits>(wl, x_thread[m], s);
+        }
+        ws += block_size * bytes_per_pack / pack_factor;
+        scales += block_size / group_size;
+        x += block_size;
+    }
+
+#pragma unroll
+    for (int m = 0; m < M; m++)
+        for (int row = 0; row < results_per_simdgroup; row++) {
+            U r = simd_sum(result[m][row]);
+            if (simd_lid == 0) y[m * out_vec_size + row] = static_cast<T>(r);
+        }
+}
+
 // fp_qmv_impl: any N and K
 template <typename T, int group_size, int bits>
 METAL_FUNC void fp_qmv_impl(const device uint32_t *w, const device uint8_t *scales, const device T *x, device T *y,
@@ -347,6 +404,28 @@ template <typename T, int bits, bool fast>
     if (fast) fp_qmv_fast_impl<T, 32, bits>(w, scales, x, y, K, N, tid, simd_gid, simd_lid);
     else fp_qmv_impl<T, 32, bits>(w, scales, x, y, K, N, tid, simd_gid, simd_lid);
 }
+
+// Dense, for a batch of M rows: x [M, K], y [M, N], each row bit-identical to qmv_fp's fast path,
+// with the weights read once. Grid (1, N/8, 1).
+template <typename T, int bits, int M>
+[[kernel]] void qmv_rows_fast(const device uint32_t *w [[buffer(0)]], const device uint8_t *scales [[buffer(1)]],
+                              const device T *x [[buffer(2)]], device T *y [[buffer(3)]], const constant int &K [[buffer(4)]],
+                              const constant int &N [[buffer(5)]], uint3 tid [[threadgroup_position_in_grid]],
+                              uint simd_gid [[simdgroup_index_in_threadgroup]], uint simd_lid [[thread_index_in_simdgroup]]) {
+    fp_qmv_fast_rows_impl<T, 32, bits, M>(w, scales, x, y, K, N, tid, simd_gid, simd_lid);
+}
+
+#define QMV_ROWS(m)                                                                                                         \
+    template [[host_name("qmv_rows" #m "_fast_mxfp8_bf16")]] [[kernel]] void qmv_rows_fast<bfloat16_t, 8, m>(               \
+        const device uint32_t *, const device uint8_t *, const device bfloat16_t *, device bfloat16_t *, const constant int &, \
+        const constant int &, uint3, uint, uint);
+QMV_ROWS(2)
+QMV_ROWS(3)
+QMV_ROWS(4)
+QMV_ROWS(5)
+QMV_ROWS(6)
+QMV_ROWS(7)
+QMV_ROWS(8)
 
 // Two dense projections of one input row in one dispatch, so that small ones fill the GPU
 // together: z = 0 is (w0, s0) into y0 with N0 rows, z = 1 is (w1, s1) into y1 with N1. Grid
