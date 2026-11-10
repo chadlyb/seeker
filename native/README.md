@@ -46,6 +46,7 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | [TODO.md](TODO.md) | Milestones, what's done, open questions |
 | [docs/ds4-survey.md](docs/ds4-survey.md) | How ds4 runs DeepSeek V4.1 on Metal |
 | [docs/mlx-kernels.md](docs/mlx-kernels.md) | MLX's quantized kernels and layouts |
+| [docs/speed-brainstorm-native.md](docs/speed-brainstorm-native.md) | Ideas for reaching 20–25 tok/s, with our checks of their premises |
 | [docs/dspark-reference.md](docs/dspark-reference.md) | How the reference runtime does DSpark: drafts, verify, acceptance, state rollback |
 
 Terms are in the project's [GLOSSARY.md](../GLOSSARY.md).

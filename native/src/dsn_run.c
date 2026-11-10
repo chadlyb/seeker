@@ -5,7 +5,11 @@
 // cached, and reports that pass's time per token: the engine's compute cost.
 //
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
-//             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--profile]
+//             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--save-logits FILE] [--compare-logits FILE] [--profile]
+//
+// Each step also prints the NLL of the text's next token. --save-logits writes every step's logits to
+// FILE (f32); a later run with --compare-logits FILE prints each step's KL from them, for a lossy
+// option against the exact run.
 //
 // --batch N feeds the tokens N at a time through one forward; with --trim, each forward then keeps
 // a pseudo-random 1..N of its rows and trims the rest, as partial accepts do. Every step must match --batch 1
@@ -79,6 +83,7 @@ int main(int argc, char **argv) {
     int nowait_max = 6;
     double nowait_mass = 0;
     uint64_t trim_rng = 1;
+    const char *save_path = NULL, *cmp_path = NULL;
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--profile")) profile = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--cache-gib")) cache_gib = atof(argv[++i]);
@@ -97,6 +102,8 @@ int main(int argc, char **argv) {
             }
         } else if (i + 1 < argc && !strcmp(argv[i], "--nowait-max")) nowait_max = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--nowait-mass")) nowait_mass = atof(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--save-logits")) save_path = argv[++i];
+        else if (i + 1 < argc && !strcmp(argv[i], "--compare-logits")) cmp_path = argv[++i];
     }
     if (batch < 1 || batch > 8) {
         fprintf(stderr, "--batch takes 1 to 8 tokens per forward\n");
@@ -147,7 +154,16 @@ int main(int argc, char **argv) {
 
     float *all_logits = malloc((size_t)batch * V * sizeof *all_logits);
     uint16_t *keep = malloc((size_t)L * 4 * D * 2);
-    int agree = 0, compared = 0, steps = 0;
+    int agree = 0, compared = 0, steps = 0, saved_agree = 0;
+    double nll_sum = 0, kl_sum = 0, kl_max = 0;
+    long nll_n = 0, kl_n = 0;
+    // --save-logits writes every step's logits (f32, vocab_size each); --compare-logits reads such a file
+    FILE *save_f = save_path ? fopen(save_path, "wb") : NULL, *cmp_f = cmp_path ? fopen(cmp_path, "rb") : NULL;
+    float *saved = malloc((size_t)V * sizeof *saved);
+    if ((save_path && !save_f) || (cmp_path && !cmp_f)) {
+        fprintf(stderr, "can't open %s\n", save_path && !save_f ? save_path : cmp_path);
+        return 1;
+    }
     double max_lse = 0;
     dsn_snapshot *snap = NULL;
     const int replay_from = n_tok - replay;
@@ -187,10 +203,32 @@ int main(int argc, char **argv) {
             uint64_t hash = 0xcbf29ce484222325ull;
             const uint8_t *lb = (const uint8_t *)lg;
             for (size_t i = 0; i < (size_t)V * 4; i++) hash = (hash ^ lb[i]) * 0x100000001b3ull;
+            // NLL of the text's next token
+            const double nll = s + r + 1 < n_tok ? lse - lg[(int)tokens->items[s + r + 1].number] : NAN;
+            // KL(saved || this) against a saved run's logits for this step, and its top token
+            double kl = NAN;
+            int saved_top = -1;
+            if (cmp_f) {
+                if (fread(saved, sizeof *saved, (size_t)V, cmp_f) == (size_t)V) {
+                    double slse = logsumexp(saved, V, &saved_top);
+                    kl = 0;
+                    for (int v = 0; v < V; v++) {
+                        const double ls = saved[v] - slse;
+                        kl += exp(ls) * (ls - (lg[v] - lse));
+                    }
+                    kl_sum += kl, kl_n++;
+                    saved_agree += saved_top == top;
+                    if (kl > kl_max) kl_max = kl;
+                }
+            }
+            if (save_f) fwrite(lg, sizeof *lg, (size_t)V, save_f);
+            if (!isnan(nll)) nll_sum += nll, nll_n++;
             printf("{\"event\": \"step\", \"step\": %d, \"top\": %d, \"ref_top\": %d, \"logsumexp\": %.6f, \"logits_hash\": \"%016llx\", "
+                   "\"nll\": %.5f, \"kl\": %.6g, \"saved_top\": %d, "
                    "\"t\": %.4f, \"misses\": %llu, \"spec_reads\": %llu, \"read_wait\": %.4f, \"gpu_busy\": %.4f}\n",
-                   s + r, top, ref_top[s + r], lse, (unsigned long long)hash, now_s() - t1, (unsigned long long)so_far.expert_misses,
-                   (unsigned long long)so_far.spec_reads, so_far.read_s, dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy1);
+                   s + r, top, ref_top[s + r], lse, (unsigned long long)hash, isnan(nll) ? -1.0 : nll, isnan(kl) ? -1.0 : kl, saved_top,
+                   now_s() - t1, (unsigned long long)so_far.expert_misses, (unsigned long long)so_far.spec_reads, so_far.read_s,
+                   dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy1);
             steps++;
             if (ref_top[s + r] >= 0) {
                 compared++;
@@ -252,6 +290,11 @@ int main(int argc, char **argv) {
            steps, compared, agree, max_lse, run_s, run_s / steps * 1e3, steps / run_s, (double)st.expert_misses / steps, st.read_s / steps * 1e3,
            st.gpu_wait_s / steps * 1e3, (double)st.spec_reads / steps, (double)st.spec_used / steps, (double)st.gpu_syncs / steps,
            (double)st.expert_skipped / steps, (double)st.expert_substituted / steps);
+    printf("{\"event\": \"quality\", \"nll_steps\": %ld, \"nll_mean\": %.5f", nll_n, nll_n ? nll_sum / nll_n : 0);
+    if (kl_n) printf(", \"kl_steps\": %ld, \"kl_mean\": %.6g, \"kl_max\": %.6g, \"top_agree_with_saved\": %d", kl_n, kl_sum / kl_n, kl_max, saved_agree);
+    printf("}\n");
+    if (save_f) fclose(save_f);
+    if (cmp_f) fclose(cmp_f);
 
     // replay: the same tokens twice from the snapshot; the second pass has every expert cached.
     // With --profile, a third pass times every dispatch on its own (slower overall: one command

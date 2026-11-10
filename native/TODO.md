@@ -4,24 +4,34 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Next
 
-- **Fewer read waits.** On the long run (Done), half of each step is waiting on expert reads. The reference runtime reads as much on the same tokens (Done, "Reads against the reference"), so the cache policy isn't behind; the SSD is. Next:
-  - **Size the cache from the GPU's working set.** 95 GiB is best on the Mac (Done), and 100 GiB pushes the process past the GPU's 112 GiB working set, which doubles GPU time. `dsn_engine_open` could size the cache itself: the device's recommended working set, minus the resident set and a margin of about 1 GiB. That would keep the fit on another machine.
-  - **More overlap.** A reply token now waits 23 ms on reads and 43 ms on the GPU, one after the other. Guesses land too late to help much: one layer computes in about 1.1 ms, and a read takes several. More guesses for the next layer don't help (Done). Options: guesses two or more layers ahead, which the reference's horizon tests found less accurate; the no-wait mode (below). DSpark doesn't cut reads (step 7.5's profile).
-  - Eviction policy: the earlier simulations found at most 6% fewer misses (segmented LRU), so it comes last.
-- **Compare against the patched reference runtime.** The long run's reference ran without speed patches. The patched runtime decodes plain text at about 11.4 tok/s with a 90 GiB cache ([PERFORMANCE.md](../PERFORMANCE.md)), on free generation rather than these tokens. Time it on the same dump, or time dsnative on free generation once it can sample.
-- **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
-- **Faster compute: 33.5 ms per cached step now** (Done, "Kernel fixes"). The matvecs are near bandwidth; the rest is:
-  1. **`attn_core`, about 3.5 ms** after the 2-heads change (it was 5.2 ms at 640 keys, which is the most it gets: 512 chosen plus the 128-slot window). It's a small matrix product, [64 × 512] by [512 × 640], fit for simdgroup matrix ops. That changes the summation order, so check against the noise floor.
-  2. **The small kernels.** A dispatch itself costs only about 1.1 µs in the stream: 40 extra one-element copies per layer (1,600 per token) added 1.7 ms to a cached step. So the step's 1,734 dispatches cost about 2 ms in all, and fusing pays only where a kernel is slow in itself, as `act_quant` was. The per-dispatch profile below overstates them: `hc_mix` 2.2 ms, the router and guess-router matvecs 1.35 ms (bf16 weights at about 230 GB/s), `router_topk` 0.65 ms, and the first `act_quant` of each layer's attention at 13 µs where the others take 3–8.
-  3. **The host still reads the routing each layer,** though the GPU no longer drains for it. With every expert cached, a GPU-side slot table could skip even that.
+Where a reply token's time goes now (session benchmark, 95 GiB, 17.4 tok/s): about 24 ms waiting on expert reads and 34 ms of GPU work, one after the other. The SSD is busy only about half the step: reads start too late, because a layer learns its experts only when it routes. So the lossless levers are **lead time for reads** first, then GPU time. Ideas and their reasoning: [docs/speed-brainstorm-native.md](docs/speed-brainstorm-native.md).
 
-  The older notes below predate these numbers. The token moves about 12 GB (7.7 dense, 4.5 experts), a floor of about 24 ms at 500 GB/s. `dsn_run`'s replay now reports the GPU's time in command buffers (`gpu_busy`). On `decode700p600`, all experts cached: 45.4 ms per step, **38.7 ms running kernels and 6.7 ms idle**, mostly at the 41 routing syncs. So kernels are most of the gap to the floor: by phase, the dense matvecs take about 22 ms against a 15 ms floor, and the routed experts about 14 against 9. The latest profile ([log](logs/profile-fast-20261109.jsonl), 44.8 ms of GPU time over 1,736 dispatches) points at:
-  1. **Small kernels' fixed cost.** `act_quant`, `rms_norm` and `rope_tail` take 13–16 µs each whatever their size, about 240 dispatches per token. Fusing `act_quant` into the next matvec's input load, and the norm and RoPE into the projections around them, removes most of them.
-  2. **The routed experts, 13.8 ms.** `gather_qmv` reads at 300–430 GB/s. w1 and w3 in one dispatch, with the SwiGLU fused after them, saves a dispatch and a round trip per layer.
-  3. **The dense matvecs** (attention projections 8.9 ms, output 7.1, shared expert 4.9) already run at 400–520 GB/s on the big matrices. The small ones (`wq_a`, `wkv`, the shared expert's) are latency-bound and gain from fusion with their neighbors.
-  4. **The 41 syncs per token.** Each layer still waits for its routing ids. With every expert cached, the wait could be skipped: a GPU-side slot table would let the routed experts run without the host.
-- **More overlap of reads and compute.** In the cold test, waiting on reads (64 ms) and on the GPU (46 ms) add up to the step time: little overlaps, because a layer's missing experts gate everything after it. Guessing further ahead, segmented LRU, and a waitable event instead of a full sync per layer are the options; the reference runtime's own tests ([PERFORMANCE.md](../PERFORMANCE.md#expert-guesses-little-room-left)) found little room in guessing, so measure first.
-- **No-wait and DSpark together.** In DSpark's draft step, using whatever experts are loaded costs no quality, since the full model checks every draft; it only lowers acceptance. In the verify step it makes the output exactly as lossy as the no-wait mode alone, no more. So a lossless combination is no-wait for drafts only.
+### Lossless, in order
+
+1. **Provisional routing (in progress).** At a layer waiting on reads, the GPU is idle. Run the next layer's attention and router on the provisional output (the shared expert and the cached experts only), and start that layer's reads early; the exact pass follows unchanged. First, measure only: how often the provisional router picks the experts the exact one does, and how many of the next layer's misses it would have caught.
+2. **A no-wait "ghost" pass whose only output is prefetch,** e.g. the next DSpark round's draft rows run inside each verify forward without waiting, then trimmed away. Lossless, since only exact rows emit tokens. Builds on 1; worth it if 1's agreement is high (above about 85%).
+3. **Demand reads before guesses,** and abandoning a guess's remaining reads once its layer routed without it, so guessing two layers ahead stops competing with demand. Start with a pread microbenchmark: throughput of 1 MB against 18.8 MB reads.
+4. **Split a lone record into 2–4 parallel reads,** if one 18.8 MB read doesn't reach the drive's full speed (same microbenchmark). The reference's decode sweep of `IO_SPLIT` found no gain, so expect little.
+5. **A larger cache past the 100 GiB slowdown:** the cache as an `MTLHeap` with placement buffers, or a residency set, so Metal keeps only the slots in use resident; and stream the draft experts through the cache instead of pinning 4.8 GB. Then size the cache from the device's working set, minus the resident set and a margin, instead of a fixed 95 GiB.
+6. **GPU trims, about 5 ms:** `attn_core` with simdgroup matrix ops (3.5 ms now; changes summation order, so check the noise floor); fusing `hc_mix`, `hc_pre` and the norm (`hc_mix` is 2.2 ms for a tiny op); the router matvecs at full bandwidth (bf16 at about 230 GB/s now); a GPU-side slot table so all-hit layers skip the routing sync. The per-row loops of small kernels in batched forwards, if DSpark's batch cost matters.
+7. **A second drive for guess reads** (hardware: ask first), if 3 shows contention is the cost.
+8. **DSpark at 90 GiB, and its adaptive switch** to plain decoding; acceptance on more prompts; sampling (milestone 7, step 6).
+
+Not worth more time: eviction policy (at most 6% fewer misses in simulation), wider next-layer guessing without 3.
+
+### Lossy, optional
+
+- **The no-wait mode** (below): choose a policy once its quality is measured finely (KL and NLL against the exact run, then the scoring sets).
+- **Better lossy policies to try:** wait for reads about to land (a deadline instead of a skip); replace a skipped expert with its mean output over a trace (about 160 MB for all); let only insensitive layers skip, from a per-layer sensitivity measurement; a low-rank sketch of every expert (rank 8 is about 3.8 GB for all, kept in memory) or a low-bit copy on the SSD (needs a converter step; the draft experts' affine kernels would serve).
+
+### Other
+
+- **Score quality on the scoring sets** (`smoke/score_official.py`'s General 100 and Long 9) once each case's prompt can be prefilled: by the batched forward in chunks, or from a reference dump of each prompt.
+- **Compare against the patched reference runtime** on the same tokens, or on free generation.
+- **Prefill** in larger chunks, needing matmul kernels (milestone 8).
+
+### The no-wait mode
+
 - **The no-wait mode: built, choose a policy.** An optional, lossy switch (`dsn_engine_opts.nowait`, `dsn_run --nowait drop|renorm|substitute [--nowait-max N] [--nowait-mass F]`). Per token and layer, missing experts are sorted by routing weight and the lightest are left out, at most `nowait_max` and while the kept experts carry at least `nowait_mass` of the weight; the rest are waited for. Every missing expert is still read, for later tokens. A left-out place is dropped, renormalized (the router's weighting over the kept experts), or substituted with the router's next choice that's ready. Off, decoding is unchanged (identical at all 152 steps of `decode160`). Sweep at 95 GiB ([log](logs/nowait-sweep-20261110.jsonl)): quality as top-token agreement with the reference on `long1200` (exact 1,141, the noise run 1,138); speed on the session benchmark's replies (exact 17.4 tok/s):
 
   | Policy | `long1200` agreement | Session replies, tok/s | Same top token as exact, session | Experts left out per token, session |
@@ -38,6 +48,8 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
   - **The weight-share policy is the best trade so far:** about as fast as dropping two, with less loss. Substituting doesn't beat dropping, and renormalizing does slightly worse than dropping at two.
   - **Left-out experts still get read,** so the SSD stays busy, and reads that queue up delay the next step's Engram rows: from a cold cache, read wait stayed at 32 ms per token with nothing waited for.
   - Next: KL on dumped logits, then the scoring sets, before any default. Other candidates: wait a short time for reads already in flight; allow skips only in less sensitive layers; a low-bit copy of each expert on the SSD, read instead of the full record when a token is waiting (needs a converter step; the draft experts' affine kernels would serve).
+### Milestones
+
 7. **DSpark** ([ARCHITECTURE.md](ARCHITECTURE.md#speculative-decoding), [reference notes](docs/dspark-reference.md)), in steps, each with its check:
    1. **Multi-row kernels, bit-identical to one row:** dense mxfp8 matvecs and the head reading weights once for L rows; the routed experts grouped by expert over the batch's union; the per-row ops (norms, fake-quant, RoPE, hc, router) over L rows. Check: each row equals the single-row kernel's output exactly.
       - **Dense mxfp8: done.** `qmv_rows{2..8}_fast_mxfp8_bf16` runs MLX's own `qdot` once per row on each weight slice, with M fixed at compile time so the per-row arrays stay in registers. [src/dsn_batch_test.c](src/dsn_batch_test.c) checks it on layer 20's projections against one-row dispatches: identical in all 72 cases ([log](logs/batch-dense-L20-20261109.jsonl)). Six rows cost about twice one row (`wq_b` 0.095 ms against 0.047); the single-row kernel over a grid of 6 rows takes 0.192. Only `wkv` (512 outputs) is faster as a grid, since the rows kernel then has too few threadgroups: use the rows kernel from 1,024 outputs up.
