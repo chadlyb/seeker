@@ -963,11 +963,12 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
         }
         e->st.probe_layers++;
     }
+    const int probed = e->probe_pending == layer;
     e->probe_pending = -1;
     e->tick++;
     e->pin_tick = e->tick;
     // order: ready hits first, then experts being read or to be read
-    int slot[MAXP], ready[MAXP];
+    int slot[MAXP], ready[MAXP], fresh = 0;
     for (uint32_t p = 0; p < np; p++) {
         const uint32_t r = p / k, j = p % k;
         const int key = layer * A->n_routed_experts + (int)ids[r * MAX_K + j];
@@ -976,6 +977,7 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
             e->slot_used[s] = e->tick;
             ready[p] = slot_ready(e, s);
             if (!ready[p]) dsn_readq_promote(e->rq, s);  // a guess still being read is now demand
+            e->st.miss_inflight += (uint64_t)!ready[p];
             if (guess_fresh(e, s)) e->st.spec_used++;  // the layer it was guessed for uses it
             e->slot_guess[s] = 0;
             e->st.expert_hits++;
@@ -985,10 +987,14 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
             start_read(e, layer, (int)ids[r * MAX_K + j], s, READQ_DEMAND);
             ready[p] = 0;
             e->st.expert_misses++;
+            fresh++;
+            if (probed) e->st.miss_probe_wrong++;
+            else e->st.miss_unprobed++;
         }
         slot[p] = s;
     }
     judge_guesses(e, layer);
+    const double read0 = e->st.read_s;
     uint32_t order[MAXP], h = 0;
     for (uint32_t p = 0; p < np; p++)
         if (ready[p]) order[h++] = p;
@@ -1018,6 +1024,8 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
         if (wait_reads_and_probe(e, layer, own, np - h, probe_mark)) return -1;
     }
     for (uint32_t q = h; q < np; q++) wait_slot(e, slot[order[q]]);
+    if (fresh) e->st.wait_fresh_s += e->st.read_s - read0;
+    else e->st.wait_inflight_s += e->st.read_s - read0;
     if (dsn_readq_failed(e->rq)) return fail(e, "reading an expert of layer %d failed", layer);
     if (probe_mark && e->probe == PROBE_PREFETCH_LATE) {
         // the same, but only once this layer's own reads have landed, so they don't compete; by

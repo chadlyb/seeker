@@ -98,6 +98,11 @@ void dsn_snapshot_free(dsn_snapshot *s);
 typedef struct {
     uint64_t steps, expert_hits, expert_misses, gpu_syncs, spec_reads, spec_used;
     uint64_t spec_dropped;  // guesses whose layer routed without them, dropped before they were fully read
+    // routed experts not ready when their layer routes, by cause (waiting mode): a guess still being
+    // read, a fresh read at a layer the probe guessed, and one at a layer it didn't; and the read
+    // wait at layers whose waited reads were all already in flight, and at the rest
+    uint64_t miss_inflight, miss_probe_wrong, miss_unprobed;
+    double wait_inflight_s, wait_fresh_s;
     uint64_t expert_skipped, expert_substituted;  // the no-wait mode: experts left out, and those replaced
     // the provisional-routing probe: layers it guessed; of their routed experts, those it named, the
     // missing ones, and the missing ones it named

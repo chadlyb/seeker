@@ -1,0 +1,47 @@
+Miss causes and the chained probe, 95 GiB, 2026-11-10. dsn_run --replay 0 --probe-prefetch --spec-k 0.
+
+Session, miss-cause counters (0 of 12,305 hashes differ from the merged-wait build):
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 650.57, "ms_per_token": 52.9, "tok_s": 18.91, "misses_per_token": 9.2, "read_wait_ms_per_token": 19.4, "gpu_wait_ms_per_token": 30.4, "spec_reads_per_token": 5.8, "spec_used_per_token": 5.2, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 0.54}
+{"event": "probe", "layers_per_token": 10.28, "named": 0.949, "misses_per_token": 5.77, "misses_named": 0.900, "prefetch_reads_per_token": 5.77}
+{"event": "miss_causes", "inflight_per_token": 5.19, "probe_wrong_per_token": 0.58, "unprobed_per_token": 8.58, "wait_inflight_only_ms_per_token": 4.14, "wait_with_fresh_ms_per_token": 14.75}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 51.3, "tok_s": 19.51, "misses_per_token": 8.8, "reads_per_token": 13.3, "read_wait_ms": 17.8}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 54.3, "tok_s": 18.41, "misses_per_token": 9.5, "reads_per_token": 16.6, "read_wait_ms": 21.1}
+
+Chained probe (--probe-depth N, source code in probe-chain-20261110.patch), first version: long1200
+DEPTH 1 diffs: 0 of 1200
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 78.24, "ms_per_token": 65.2, "tok_s": 15.34, "misses_per_token": 13.2, "read_wait_ms_per_token": 32.6, "gpu_wait_ms_per_token": 29.1, "spec_reads_per_token": 13.9, "spec_used_per_token": 12.6, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.28}
+{"event": "probe", "layers_per_token": 16.73, "named": 0.954, "misses_per_token": 13.82, "misses_named": 0.907, "prefetch_reads_per_token": 13.87, "far_layers_per_token": 0.00, "far_named": 0.000}
+{"event": "miss_causes", "inflight_per_token": 12.54, "probe_wrong_per_token": 1.28, "unprobed_per_token": 11.89, "wait_inflight_only_ms_per_token": 10.56, "wait_with_fresh_ms_per_token": 21.47}
+DEPTH 2 diffs: 1200 of 1200
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1130, "max_lse_diff": 90.35, "seconds": 77.74, "ms_per_token": 64.8, "tok_s": 15.44, "misses_per_token": 10.8, "read_wait_ms_per_token": 28.5, "gpu_wait_ms_per_token": 32.5, "spec_reads_per_token": 21.5, "spec_used_per_token": 15.0, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 4.65}
+{"event": "probe", "layers_per_token": 23.01, "named": 0.906, "misses_per_token": 16.30, "misses_named": 0.829, "prefetch_reads_per_token": 21.46, "far_layers_per_token": 7.13, "far_named": 0.803}
+{"event": "miss_causes", "inflight_per_token": 13.66, "probe_wrong_per_token": 2.64, "unprobed_per_token": 8.19, "wait_inflight_only_ms_per_token": 10.24, "wait_with_fresh_ms_per_token": 17.74}
+DEPTH 3 diffs: 1200 of 0
+awk: syntax error at source line 1
+ context is
+	BEGIN{exit !( >>>  > <<<  15.44)}
+awk: illegal statement at source line 1
+DEPTH 4 diffs: 1200 of 0
+BEST 2
+awk: syntax error at source line 1
+ context is
+	BEGIN{exit !( >>>  > <<<  15.44)}
+awk: illegal statement at source line 1
+SESSION depth 2 diffs: 12305
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 648.71, "ms_per_token": 52.7, "tok_s": 18.97, "misses_per_token": 8.0, "read_wait_ms_per_token": 17.3, "gpu_wait_ms_per_token": 32.2, "spec_reads_per_token": 9.9, "spec_used_per_token": 6.4, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.29}
+{"event": "probe", "layers_per_token": 15.26, "named": 0.885, "misses_per_token": 6.69, "misses_named": 0.792, "prefetch_reads_per_token": 9.86, "far_layers_per_token": 5.66, "far_named": 0.783}
+{"event": "miss_causes", "inflight_per_token": 5.34, "probe_wrong_per_token": 1.35, "unprobed_per_token": 6.67, "wait_inflight_only_ms_per_token": 3.87, "wait_with_fresh_ms_per_token": 12.89}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 51.2, "tok_s": 19.52, "misses_per_token": 7.8, "reads_per_token": 16.1, "read_wait_ms": 16.0}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 54.0, "tok_s": 18.5, "misses_per_token": 8.3, "reads_per_token": 19.8, "read_wait_ms": 18.7}
+
+Chained probe, stopping at source layers past the first step:
+decode160 route depth 2: 0 of 152
+decode160 route depth 3: 0 of 152
+decode160 route depth 4: 0 of 152
+DEPTH 2 diffs: 696 of 1200
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1137, "max_lse_diff": 95.88, "seconds": 78.28, "ms_per_token": 65.2, "tok_s": 15.33, "misses_per_token": 10.9, "read_wait_ms_per_token": 28.7, "gpu_wait_ms_per_token": 32.7, "spec_reads_per_token": 21.2, "spec_used_per_token": 14.9, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 4.56}
+{"event": "probe", "layers_per_token": 22.77, "named": 0.909, "misses_per_token": 16.25, "misses_named": 0.833, "prefetch_reads_per_token": 21.21, "far_layers_per_token": 6.78, "far_named": 0.802}
+{"event": "miss_causes", "inflight_per_token": 13.69, "probe_wrong_per_token": 2.56, "unprobed_per_token": 8.34, "wait_inflight_only_ms_per_token": 10.30, "wait_with_fresh_ms_per_token": 17.85}
+DEPTH 3 diffs: 1200 of 0
+DEPTH 4 diffs: 1200 of 0
+BEST 1

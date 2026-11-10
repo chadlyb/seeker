@@ -311,6 +311,11 @@ int main(int argc, char **argv) {
                (double)st.probe_layers / steps, st.probe_overlap / routed, (double)st.probe_misses / steps,
                st.probe_misses ? (double)st.probe_caught / st.probe_misses : 0, (double)st.probe_reads / steps);
     }
+    // why routed experts weren't ready, per token, and where the expert read wait went
+    printf("{\"event\": \"miss_causes\", \"inflight_per_token\": %.2f, \"probe_wrong_per_token\": %.2f, \"unprobed_per_token\": %.2f, "
+           "\"wait_inflight_only_ms_per_token\": %.2f, \"wait_with_fresh_ms_per_token\": %.2f}\n",
+           (double)st.miss_inflight / steps, (double)st.miss_probe_wrong / steps, (double)st.miss_unprobed / steps,
+           st.wait_inflight_s / steps * 1e3, st.wait_fresh_s / steps * 1e3);
     if (save_f) fclose(save_f);
     if (cmp_f) fclose(cmp_f);
 
