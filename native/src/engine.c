@@ -74,7 +74,7 @@ struct dsn_engine {
     uint64_t *slot_used;
     uint64_t pin_tick;             // slots used at or after this tick belong to the layer being routed
     dispatch_group_t *slot_read;   // the read still filling a slot, or NULL
-    char *slot_spec;               // read on a guess and not yet used
+    uint64_t *slot_guess;          // the tick a guess read this slot, until it is used; 0 otherwise
     volatile int read_failed;
     dispatch_queue_t ioq;
     int spec_k, pred, plogits, pw, rw2;  // guesses per layer; their ids, scores, weights; reordered routing weights
@@ -240,12 +240,26 @@ static char *slot_ptr(dsn_engine *e, int s) {
                          : (char *)C(e->slab[1]) + e->slot_stride * (uint64_t)(s - e->slots0);
 }
 
-// a slot for key: the least recently used one not pinned (used this layer) and not being read
+// whether slot s holds a whole record, without waiting: a finished read is released here, since a
+// guess nobody used is never waited for
+static int slot_ready(dsn_engine *e, int s) {
+    if (!e->slot_read[s]) return 1;
+    if (dispatch_group_wait(e->slot_read[s], DISPATCH_TIME_NOW)) return 0;
+    dispatch_release(e->slot_read[s]);
+    e->slot_read[s] = NULL;
+    return 1;
+}
+
+// a guess made while routing one layer is for the next: it is protected until that layer has routed
+static int guess_fresh(const dsn_engine *e, int s) { return e->slot_guess[s] && e->slot_guess[s] + 1 >= e->tick; }
+
+// a slot for key: the least recently used one not pinned (used this layer), not being read, and
+// not a fresh guess
 static int claim_slot(dsn_engine *e, int key) {
     int s = -1;
     uint64_t best = UINT64_MAX;
     for (int i = 0; i < e->n_slots; i++)
-        if (e->slot_used[i] < best && e->slot_used[i] < e->pin_tick && !e->slot_read[i]) {
+        if (e->slot_used[i] < best && e->slot_used[i] < e->pin_tick && !guess_fresh(e, i) && slot_ready(e, i)) {
             best = e->slot_used[i];
             s = i;
         }
@@ -257,6 +271,7 @@ static int claim_slot(dsn_engine *e, int key) {
     e->slot_key[s] = key;
     e->slot_of[key] = s;
     e->slot_used[s] = e->tick;
+    e->slot_guess[s] = 0;
     return s;
 }
 
@@ -282,14 +297,17 @@ static void wait_slot(dsn_engine *e, int s) {
     e->slot_read[s] = NULL;
 }
 
-// starts reads for guessed experts of a layer, unless cached or already being read
+// starts reads for guessed experts of a layer, unless cached or already being read. A guess goes
+// in cold, as the least recently used slot, so a wrong one is evicted first and displaces nothing
+// that was used; a hit makes it recent like any other.
 static void speculate(dsn_engine *e, int layer, const uint32_t *ids, int n) {
     for (int i = 0; i < n; i++) {
         const int key = layer * e->bd.args.n_routed_experts + (int)ids[i];
         if (e->slot_of[key] >= 0) continue;
         int s = claim_slot(e, key);
         if (s < 0) return;
-        e->slot_spec[s] = 1;
+        e->slot_used[s] = 0;
+        e->slot_guess[s] = e->tick;
         start_read(e, layer, (int)ids[i], s);
         e->st.spec_reads++;
     }
@@ -547,8 +565,9 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer) {
         int s = e->slot_of[key];
         if (s >= 0) {
             e->slot_used[s] = e->tick;
-            ready[i] = !e->slot_read[s];
-            if (e->slot_spec[s]) e->st.spec_used++, e->slot_spec[s] = 0;
+            ready[i] = slot_ready(e, s);
+            if (guess_fresh(e, s)) e->st.spec_used++;  // the layer it was guessed for uses it
+            e->slot_guess[s] = 0;
             e->st.expert_hits++;
         } else {
             s = claim_slot(e, key);
@@ -862,7 +881,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->slot_key = malloc((size_t)e->n_slots * sizeof *e->slot_key);
     e->slot_used = calloc((size_t)e->n_slots, sizeof *e->slot_used);
     e->slot_read = calloc((size_t)e->n_slots, sizeof *e->slot_read);
-    e->slot_spec = calloc((size_t)e->n_slots, 1);
+    e->slot_guess = calloc((size_t)e->n_slots, sizeof *e->slot_guess);
     e->ioq = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
     e->spec_k = o->spec_k < 0 ? 0 : o->spec_k > MAX_K ? MAX_K : o->spec_k;
     e->pred = alloc(e, MAX_K * 4), e->plogits = alloc(e, (size_t)A->n_routed_experts * 4), e->pw = alloc(e, MAX_K * 4);
@@ -883,7 +902,7 @@ void dsn_engine_close(dsn_engine *e) {
     if (!e) return;
     for (int i = 0; e->slot_read && i < e->n_slots; i++) wait_slot(e, i);  // reads still writing into the slab
     free(e->slot_read);
-    free(e->slot_spec);
+    free(e->slot_guess);
     for (int i = 0; i < DSN_MAX_LAYERS; i++) dsn_resident_free(&e->w[i]);
     dsn_resident_free(&e->gw);
     dsn_gpu_close(e->g);

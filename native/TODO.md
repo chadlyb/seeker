@@ -6,7 +6,7 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 - **Fewer read waits.** On the long run (Done), half of each step is waiting on expert reads. The reference runtime reads as much on the same tokens (Done, "Reads against the reference"), so the cache policy isn't behind; the SSD is. Next:
   - **Size the cache from the GPU's working set.** 95 GiB is best on the Mac (Done), and 100 GiB pushes the process past the GPU's 112 GiB working set, which doubles GPU time. `dsn_engine_open` could size the cache itself: the device's recommended working set, minus the resident set and a margin of about 1 GiB. That would keep the fit on another machine.
-  - **More overlap,** worth at most about 25 ms per token: the SSD is busy about 75% of each step.
+  - **More overlap.** A reply token now waits 23 ms on reads and 43 ms on the GPU, one after the other. Guesses land too late to help much: one layer computes in about 1.1 ms, and a read takes several. Next: sweep 2 and 4 guesses on the fixed engine; then guesses two or more layers ahead, which the reference's horizon tests found less accurate; then the no-wait mode (below).
   - Eviction policy: the earlier simulations found at most 6% fewer misses (segmented LRU), so it comes last.
   - **DSpark** is the larger lever: a verify batch reads each expert once for several tokens.
 - **Compare against the patched reference runtime.** The long run's reference ran without speed patches. The patched runtime decodes plain text at about 11.4 tok/s with a 90 GiB cache ([PERFORMANCE.md](../PERFORMANCE.md)), on free generation rather than these tokens. Time it on the same dump, or time dsnative on free generation once it can sample.
@@ -23,6 +23,25 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 9. **Serving.** Put the engine behind dsserve's API, or a C server modeled on ds4's. Decide when we get there.
 
 ## Done
+
+- **Wrong guesses leaked cache slots; fixed,** 2026-11-09. A slot's read handle was released only when a layer waited for that expert, and nothing waits for a guess no layer uses. So every wrong guess kept its slot "being read" forever, and the cache shrank as the run went on. Found from a sweep of guesses per layer, where more guesses gave more misses, and inserting guesses cold changed the miss count by exactly zero. Now:
+  - A finished read is released, without blocking, whenever a slot is considered (`slot_ready`), for eviction and for the hit test. So a guess that already landed also counts as ready and runs with the first group.
+  - Guesses go in cold (least recently used), as in the reference runtime, protected only until the layer they were guessed for has routed.
+  - `spec_used` counts a guess only when that layer uses it. The old count included any later hit.
+
+  Session benchmark at 95 GiB, reply tokens ([sweep](logs/guess-sweep-c95-20261109.jsonl), [fixed run](logs/run-session-tagrle-c95-fixed-20261109.jsonl.gz)):
+
+  | Engine | Guesses per layer | tok/s | ms per token | Misses | Reads | Waiting on reads |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Leaking | 3 | 13.2 | 75.6 | 15.8 | 23.5 | 30.7 ms |
+  | Leaking | 4 | 12.1 | 82.9 | 18.2 | 32.2 | 37.9 ms |
+  | Leaking | 6 | 6.4 | 156.8 | 32.9 | 82.9 | 100.0 ms |
+  | **Fixed** | **3** | **14.6** | 68.3 | 11.7 | 20.8 | 23.2 ms |
+  | Fixed | 6 | 13.1 | 76.2 | 8.3 | 36.2 | 29.6 ms |
+
+  - **14.6 tok/s on reply tokens,** 15.0 over the whole run. The top token is identical at all 12,305 steps in every run, so only the cache changed.
+  - Six guesses cut misses further but read too much: 3.4 of 8.7 guesses per token are used on time with three, 6.3 of 27.4 with six.
+  - All the cache-size and session figures above were measured with the leak, so they understate the cache. The 100 GiB slowdown is about memory and still holds.
 
 - **Cache size: 95 GiB is best,** 2026-11-09. The session benchmark at 95 and 100 GiB, with swap, free pages and the engine's resident memory sampled during the runs ([memory](logs/memory-c100-c95-20261109.txt); summaries `logs/session-tagrle-c{95,100}-20261109.jsonl`, runs `logs/run-session-tagrle-c{95,100}-20261109.jsonl.gz`):
 
