@@ -1,6 +1,6 @@
 # dsnative TODO
 
-Milestones in order, numbered so that other notes can name them. Each one ends with a check against the reference runtime or a measurement. Design: [ARCHITECTURE.md](ARCHITECTURE.md).
+Milestones in order, numbered so that other notes can name them. Each one ends with a check against the reference runtime or a measurement. Design: [ARCHITECTURE.md](ARCHITECTURE.md). New to the work? Start with the [handoff](docs/handoff-20261110.md): environment, workflow, test recipes and where things stand.
 
 ## Next
 

@@ -44,6 +44,7 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The design: weights, memory, the decode step, correctness checks |
 | [TODO.md](TODO.md) | Milestones, what's done, open questions |
+| [docs/handoff-20261110.md](docs/handoff-20261110.md) | Handoff for a new agent: environment, workflow, test recipes, state and next steps |
 | [docs/ds4-survey.md](docs/ds4-survey.md) | How ds4 runs DeepSeek V4.1 on Metal |
 | [docs/mlx-kernels.md](docs/mlx-kernels.md) | MLX's quantized kernels and layouts |
 | [docs/speed-brainstorm-native.md](docs/speed-brainstorm-native.md) | Ideas for reaching 20–25 tok/s, with our checks of their premises |
