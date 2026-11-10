@@ -7,7 +7,7 @@ Session, miss-cause counters (0 of 12,305 hashes differ from the merged-wait bui
 {"kind": "prompt", "tokens": 6458, "ms_per_token": 51.3, "tok_s": 19.51, "misses_per_token": 8.8, "reads_per_token": 13.3, "read_wait_ms": 17.8}
 {"kind": "reply", "tokens": 5846, "ms_per_token": 54.3, "tok_s": 18.41, "misses_per_token": 9.5, "reads_per_token": 16.6, "read_wait_ms": 21.1}
 
-Chained probe (--probe-depth N, source code in probe-chain-20261110.patch), first version: long1200
+Chained probe (--probe-depth N; its first version is in commit 574ae0b as logs/probe-chain-20261110.patch), first version: long1200
 DEPTH 1 diffs: 0 of 1200
 {"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 78.24, "ms_per_token": 65.2, "tok_s": 15.34, "misses_per_token": 13.2, "read_wait_ms_per_token": 32.6, "gpu_wait_ms_per_token": 29.1, "spec_reads_per_token": 13.9, "spec_used_per_token": 12.6, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.28}
 {"event": "probe", "layers_per_token": 16.73, "named": 0.954, "misses_per_token": 13.82, "misses_named": 0.907, "prefetch_reads_per_token": 13.87, "far_layers_per_token": 0.00, "far_named": 0.000}
@@ -45,3 +45,39 @@ DEPTH 2 diffs: 696 of 1200
 DEPTH 3 diffs: 1200 of 0
 DEPTH 4 diffs: 1200 of 0
 BEST 1
+
+Fixed chain (dry passes keep their own top-k, candidate mask and compressor cursors; the chain no longer stops at source layers), 2026-11-10.
+Before the cursor fix, depth 2 and 3 on long1200 were already exact (0 of 1,200) but the chained router returned id -1 at layer 3:
+long1200 depth 2: 0 of 1200
+speculate: expert id 4294967295 out of range for layer 3
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 77.53, "ms_per_token": 64.6, "tok_s": 15.48, "misses_per_token": 10.8, "read_wait_ms_per_token": 28.3, "gpu_wait_ms_per_token": 32.5, "spec_reads_per_token": 21.5, "spec_used_per_token": 15.0, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 4.63}
+{"event": "probe", "layers_per_token": 23.06, "named": 0.908, "misses_per_token": 16.26, "misses_named": 0.831, "prefetch_reads_per_token": 21.45, "far_layers_per_token": 7.17, "far_named": 0.803}
+{"event": "miss_causes", "inflight_per_token": 13.67, "probe_wrong_per_token": 2.60, "unprobed_per_token": 8.16, "wait_inflight_only_ms_per_token": 10.20, "wait_with_fresh_ms_per_token": 17.59}
+long1200 depth 3: 0 of 1200
+speculate: expert id 4294967295 out of range for layer 3
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 78.88, "ms_per_token": 65.7, "tok_s": 15.21, "misses_per_token": 10.1, "read_wait_ms_per_token": 27.1, "gpu_wait_ms_per_token": 34.5, "spec_reads_per_token": 26.0, "spec_used_per_token": 15.6, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 6.99}
+{"event": "probe", "layers_per_token": 26.16, "named": 0.878, "misses_per_token": 15.39, "misses_named": 0.761, "prefetch_reads_per_token": 25.96, "far_layers_per_token": 11.71, "far_named": 0.780}
+{"event": "miss_causes", "inflight_per_token": 11.91, "probe_wrong_per_token": 3.48, "unprobed_per_token": 6.64, "wait_inflight_only_ms_per_token": 9.79, "wait_with_fresh_ms_per_token": 16.78}
+
+With the cursor fix:
+decode160 depth 2: 0
+decode160 depth 3: 0
+decode160 depth 4: 0
+long1200 depth 1: 0 of 1200
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 78.12, "ms_per_token": 65.1, "tok_s": 15.36, "misses_per_token": 13.2, "read_wait_ms_per_token": 32.4, "gpu_wait_ms_per_token": 29.2, "spec_reads_per_token": 13.9, "spec_used_per_token": 12.6, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.28}
+{"event": "probe", "layers_per_token": 16.73, "named": 0.954, "misses_per_token": 13.82, "misses_named": 0.907, "prefetch_reads_per_token": 13.87, "far_layers_per_token": 0.00, "far_named": 0.000}
+{"event": "miss_causes", "inflight_per_token": 12.54, "probe_wrong_per_token": 1.28, "unprobed_per_token": 11.89, "wait_inflight_only_ms_per_token": 10.50, "wait_with_fresh_ms_per_token": 21.39}
+long1200 depth 2: 0 of 1200
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 77.36, "ms_per_token": 64.5, "tok_s": 15.51, "misses_per_token": 10.7, "read_wait_ms_per_token": 28.0, "gpu_wait_ms_per_token": 32.7, "spec_reads_per_token": 19.3, "spec_used_per_token": 15.0, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.87}
+{"event": "probe", "layers_per_token": 22.96, "named": 0.916, "misses_per_token": 16.11, "misses_named": 0.834, "prefetch_reads_per_token": 19.32, "far_layers_per_token": 7.14, "far_named": 0.831}
+{"event": "miss_causes", "inflight_per_token": 13.58, "probe_wrong_per_token": 2.53, "unprobed_per_token": 8.21, "wait_inflight_only_ms_per_token": 9.94, "wait_with_fresh_ms_per_token": 17.53}
+long1200 depth 3: 0 of 1200
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 77.75, "ms_per_token": 64.8, "tok_s": 15.43, "misses_per_token": 10.1, "read_wait_ms_per_token": 25.9, "gpu_wait_ms_per_token": 34.8, "spec_reads_per_token": 22.3, "spec_used_per_token": 15.6, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 3.65}
+{"event": "probe", "layers_per_token": 26.00, "named": 0.890, "misses_per_token": 14.92, "misses_named": 0.761, "prefetch_reads_per_token": 22.29, "far_layers_per_token": 11.78, "far_named": 0.808}
+{"event": "miss_causes", "inflight_per_token": 11.55, "probe_wrong_per_token": 3.38, "unprobed_per_token": 6.73, "wait_inflight_only_ms_per_token": 8.96, "wait_with_fresh_ms_per_token": 16.42}
+session depth 2: 0 of 12305
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 645.41, "ms_per_token": 52.5, "tok_s": 19.07, "misses_per_token": 8.0, "read_wait_ms_per_token": 17.0, "gpu_wait_ms_per_token": 32.3, "spec_reads_per_token": 8.2, "spec_used_per_token": 6.4, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 0.97}
+{"event": "probe", "layers_per_token": 15.16, "named": 0.904, "misses_per_token": 6.46, "misses_named": 0.807, "prefetch_reads_per_token": 8.18, "far_layers_per_token": 5.67, "far_named": 0.826}
+{"event": "miss_causes", "inflight_per_token": 5.26, "probe_wrong_per_token": 1.20, "unprobed_per_token": 6.76, "wait_inflight_only_ms_per_token": 3.72, "wait_with_fresh_ms_per_token": 12.73}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 50.9, "tok_s": 19.64, "misses_per_token": 7.7, "reads_per_token": 14.4, "read_wait_ms": 15.7}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 53.8, "tok_s": 18.58, "misses_per_token": 8.2, "reads_per_token": 18.0, "read_wait_ms": 18.4}

@@ -18,8 +18,8 @@ typedef struct dsn_engine dsn_engine;
 enum { NOWAIT_OFF, NOWAIT_DROP, NOWAIT_RENORM, NOWAIT_SUBSTITUTE };
 
 // Provisional routing (dsn_engine_opts.probe): at a layer waiting for reads, the next layer's router
-// runs on the output so far; MEASURE only scores its picks, PREFETCH also reads them at once,
-// PREFETCH_LATE once that layer's own reads have landed
+// runs on the output so far, and optionally the layers after it (probe_depth); MEASURE only scores
+// its picks, PREFETCH also reads them at once, PREFETCH_LATE once that layer's own reads have landed
 enum { PROBE_OFF, PROBE_MEASURE, PROBE_PREFETCH, PROBE_PREFETCH_LATE };
 
 typedef struct {
@@ -38,6 +38,7 @@ typedef struct {
     // Expert reads (readq.h): worker threads (0: 8) and chunk size (0: 1 MiB; -1: whole records).
     // read_fifo puts guesses and demand reads in one queue and never drops a guess, to compare against.
     int read_workers, read_chunk_kib, read_fifo;
+    int probe_depth;         // layers the probe runs ahead, each on the one before's provisional output (0: 2)
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);
@@ -107,6 +108,7 @@ typedef struct {
     // the provisional-routing probe: layers it guessed; of their routed experts, those it named, the
     // missing ones, and the missing ones it named
     uint64_t probe_layers, probe_overlap, probe_misses, probe_caught, probe_reads;  // probe_reads: reads it started (PROBE_PREFETCH)
+    uint64_t probe_far_layers, probe_far_overlap;  // the same, for layers guessed 2 or more layers ahead
     double read_s, gpu_wait_s, step_s;  // read_s: time waiting for reads (experts and Engram rows)
 } dsn_engine_stats;
 dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e);

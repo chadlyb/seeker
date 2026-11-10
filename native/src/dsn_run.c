@@ -5,7 +5,7 @@
 // cached, and reports that pass's time per token: the engine's compute cost.
 //
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
-//             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late]
+//             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late [--probe-depth 2]]
 //             [--read-workers 8] [--read-chunk-kib 1024 (-1: whole records)] [--read-fifo]
 //             [--save-logits FILE] [--compare-logits FILE] [--profile]
 //
@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
     int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
-    int probe = 0, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
+    int probe = 0, probe_depth = 2, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
     uint64_t trim_rng = 1;
     const char *save_path = NULL, *cmp_path = NULL;
     for (int i = 4; i < argc; i++) {
@@ -111,6 +111,7 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--read-workers")) read_workers = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--read-chunk-kib")) read_chunk_kib = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--read-fifo")) read_fifo = 1;
+        else if (i + 1 < argc && !strcmp(argv[i], "--probe-depth")) probe_depth = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--save-logits")) save_path = argv[++i];
         else if (i + 1 < argc && !strcmp(argv[i], "--compare-logits")) cmp_path = argv[++i];
     }
@@ -119,7 +120,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo};
+    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {
@@ -307,9 +308,11 @@ int main(int argc, char **argv) {
         // their misses, the share it named, so a prefetch would have started early
         const double routed = (double)st.probe_layers * dsn_engine_args(e)->n_activated_experts;
         printf("{\"event\": \"probe\", \"layers_per_token\": %.2f, \"named\": %.3f, \"misses_per_token\": %.2f, \"misses_named\": %.3f, "
-               "\"prefetch_reads_per_token\": %.2f}\n",
+               "\"prefetch_reads_per_token\": %.2f, \"far_layers_per_token\": %.2f, \"far_named\": %.3f}\n",
                (double)st.probe_layers / steps, st.probe_overlap / routed, (double)st.probe_misses / steps,
-               st.probe_misses ? (double)st.probe_caught / st.probe_misses : 0, (double)st.probe_reads / steps);
+               st.probe_misses ? (double)st.probe_caught / st.probe_misses : 0, (double)st.probe_reads / steps,
+               (double)st.probe_far_layers / steps,
+               st.probe_far_layers ? st.probe_far_overlap / ((double)st.probe_far_layers * dsn_engine_args(e)->n_activated_experts) : 0);
     }
     // why routed experts weren't ready, per token, and where the expert read wait went
     printf("{\"event\": \"miss_causes\", \"inflight_per_token\": %.2f, \"probe_wrong_per_token\": %.2f, \"unprobed_per_token\": %.2f, "
