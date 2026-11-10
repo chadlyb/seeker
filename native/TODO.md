@@ -6,9 +6,8 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 - **Fewer read waits.** On the long run (Done), half of each step is waiting on expert reads. The reference runtime reads as much on the same tokens (Done, "Reads against the reference"), so the cache policy isn't behind; the SSD is. Next:
   - **Size the cache from the GPU's working set.** 95 GiB is best on the Mac (Done), and 100 GiB pushes the process past the GPU's 112 GiB working set, which doubles GPU time. `dsn_engine_open` could size the cache itself: the device's recommended working set, minus the resident set and a margin of about 1 GiB. That would keep the fit on another machine.
-  - **More overlap.** A reply token now waits 23 ms on reads and 43 ms on the GPU, one after the other. Guesses land too late to help much: one layer computes in about 1.1 ms, and a read takes several. More guesses for the next layer don't help (Done). Options: guesses two or more layers ahead, which the reference's horizon tests found less accurate; the no-wait mode (below); DSpark, which reads each expert once per verify batch.
+  - **More overlap.** A reply token now waits 23 ms on reads and 43 ms on the GPU, one after the other. Guesses land too late to help much: one layer computes in about 1.1 ms, and a read takes several. More guesses for the next layer don't help (Done). Options: guesses two or more layers ahead, which the reference's horizon tests found less accurate; the no-wait mode (below). DSpark doesn't cut reads (step 7.5's profile).
   - Eviction policy: the earlier simulations found at most 6% fewer misses (segmented LRU), so it comes last.
-  - **DSpark** is the larger lever: a verify batch reads each expert once for several tokens.
 - **Compare against the patched reference runtime.** The long run's reference ran without speed patches. The patched runtime decodes plain text at about 11.4 tok/s with a 90 GiB cache ([PERFORMANCE.md](../PERFORMANCE.md)), on free generation rather than these tokens. Time it on the same dump, or time dsnative on free generation once it can sample.
 - **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
 - **Faster compute: 33.5 ms per cached step now** (Done, "Kernel fixes"). The matvecs are near bandwidth; the rest is:
@@ -60,7 +59,21 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
         | | DSpark, 0.5 | 39.1 | 5.60 | 96.8% | 9.1 ms | 132 ms |
 
       - **On real text DSpark gains only 3–5%.** A round of about 2.4 tokens costs 146 ms, about 61 ms per token against plain's 63.5. Acceptance is low on this agent text (72%, against the reference's 87–93% on its tests), and a verify batch reads each row's new experts. The reference gained 1.5× from DSpark because its single-token path was slow; dsnative's is fast, so there is less to win. When the text is easy (the loop), it reaches 39 tok/s.
-      - Next for DSpark: where a verify round's 137 ms goes (reads against compute, per row); whether the reference's adaptive switch to plain decoding helps; and acceptance on more prompts, with sampling (step 6).
+      - **Profile** (`dsn_gen` now sums each forward's read wait, GPU-busy time and misses by batch size; threshold 0.3; [log](logs/dspark-profile-20261109.jsonl)):
+
+        | Rows per forward | Calls | ms per call | Read wait | GPU busy | Misses | ms per row | Misses per row |
+        |---:|---:|---:|---:|---:|---:|---:|---:|
+        | 1, plain decoding | 400 | 63.3 | 32.1 | 33.7 | 15.2 | 63.3 | 15.2 |
+        | 2 | 15 | 113.0 | 70.9 | 50.4 | 38.9 | 56.5 | 19.4 |
+        | 3 | 46 | 143.9 | 88.7 | 68.4 | 52.4 | 48.0 | 17.5 |
+        | 4 | 38 | 168.7 | 103.3 | 85.3 | 63.3 | 42.2 | 15.8 |
+        | 5 | 21 | 220.3 | 144.7 | 102.2 | 91.3 | 44.1 | 18.3 |
+        | 6 | 14 | 245.6 | 156.2 | 120.5 | 99.0 | 40.9 | 16.5 |
+
+        (Read wait and GPU time overlap, so they sum to more than the call.)
+      - **A verify batch doesn't cut reads per token:** 16–19 misses per row, against 15.2 decoding alone. Neighboring tokens share experts, but plain decoding already gets that sharing from the cache, so the union saves nothing more. The reads are SSD-bound: 99 misses in 156 ms is about 12 GB/s.
+      - **It cuts compute per token,** from 33.7 ms to 20–25 ms per row of 3–6. Per accepted token, a round costs (9 + 169) / 2.96 ≈ 60 ms against 63 alone: the compute saved per row is mostly spent on rejected rows (29% of checked drafts) and the 9 ms draft. Even with every draft accepted, about 32 ms per token of reads would remain.
+      - So on this machine DSpark is worth a few percent on agent text and a lot on easy text; the reads are the lever for both. Its adaptive switch to plain decoding and sampling (step 6) remain to do.
    6. **Sampling:** rejection sampling for temperature > 0.
 8. **Prefill** with the same batched forward in chunks, then bounded replay. Needs matmul kernels for large L.
 9. **Serving.** Put the engine behind dsserve's API, or a C server modeled on ds4's. Decide when we get there.

@@ -27,10 +27,42 @@
 
 #define DRAFT_B 5
 
+static double clock_gettime_s(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec / 1e9;
+}
+
 static double now_s(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec + t.tv_nsec / 1e9;
+}
+
+// one forward's costs, summed per batch size: wall time, waiting on reads, GPU busy, expert misses
+typedef struct {
+    int calls;
+    double wall, read, busy;
+    unsigned long long misses;
+} fw_cost;
+
+static fw_cost costs[DRAFT_B + 2];
+static int costing;
+
+static int forward(dsn_engine *e, const int *toks, int L, float *logits, char *err, size_t errlen) {
+    const dsn_engine_stats s0 = dsn_engine_stats_get(e);
+    const double b0 = dsn_gpu_busy_s(dsn_engine_gpu(e)), t0 = clock_gettime_s();
+    const int rc = dsn_engine_forward(e, toks, L, logits, err, errlen);
+    const dsn_engine_stats s1 = dsn_engine_stats_get(e);
+    if (costing) {
+        fw_cost *c = &costs[L];
+        c->calls++;
+        c->wall += clock_gettime_s() - t0;
+        c->read += s1.read_s - s0.read_s;
+        c->busy += dsn_gpu_busy_s(dsn_engine_gpu(e)) - b0;
+        c->misses += s1.expert_misses - s0.expert_misses;
+    }
+    return rc;
 }
 
 static int argmax(const float *x, int n) {
@@ -99,7 +131,7 @@ int main(int argc, char **argv) {
     float *logits = malloc((size_t)(DRAFT_B + 1) * V * sizeof *logits);
     int *out = malloc((size_t)(n_gen + DRAFT_B + 1) * sizeof *out);
     int n_out = 0, rounds = 0, checked = 0, accepted = 0;
-    double t_draft = 0, t_verify = 0;
+    double t_draft = 0, t_verify = 0, t_trim = 0;
     // the first forward: the dump's next token, whose row chooses t
     if (dsn_engine_forward(e, &first, 1, logits, err, sizeof err)) {
         fprintf(stderr, "forward: %s\n", err);
@@ -113,10 +145,11 @@ int main(int argc, char **argv) {
     while (n_out < n_gen) {
         if (!timing && n_out >= warmup) {
             timing = 1, t0 = now_s(), n0 = n_out;
-            rounds = checked = accepted = 0, t_draft = t_verify = 0;
+            rounds = checked = accepted = 0, t_draft = t_verify = t_trim = 0;
+            costing = 1;
         }
         if (!dspark) {
-            if (dsn_engine_forward(e, &t, 1, logits, err, sizeof err)) break;
+            if (forward(e, &t, 1, logits, err, sizeof err)) break;
             out[n_out++] = t = argmax(logits, V);
             continue;
         }
@@ -137,7 +170,7 @@ int main(int argc, char **argv) {
         int batch[DRAFT_B + 1] = {t};
         for (int i = 0; i < k; i++) batch[i + 1] = drafts[i];
         ts = now_s();
-        if (dsn_engine_forward(e, batch, k + 1, logits, err, sizeof err)) break;
+        if (forward(e, batch, k + 1, logits, err, sizeof err)) break;
         t_verify += now_s() - ts;
         // 4: accept up to the first draft the full model disagrees with
         int acc = 0, nxt;
@@ -148,7 +181,9 @@ int main(int argc, char **argv) {
         }
         out[n_out++] = nxt;
         // 5: keep t and the accepted drafts; their hidden states but the last go to the draft windows
+        ts = now_s();
         if (dsn_engine_trim(e, acc + 1, err, sizeof err) || dsn_engine_seed(e, 0, acc, err, sizeof err)) break;
+        t_trim += now_s() - ts;
         rounds++, checked += k, accepted += acc;
         t = nxt, row = acc;
     }
@@ -170,7 +205,18 @@ int main(int argc, char **argv) {
                "\"draft_ms_per_round\": %.1f, \"verify_ms_per_round\": %.1f",
                rounds, rounds ? (double)timed / rounds : 0, checked, accepted, checked ? (double)accepted / checked : 0,
                rounds ? t_draft / rounds * 1e3 : 0, rounds ? t_verify / rounds * 1e3 : 0);
+    if (dspark) printf(", \"trim_seed_ms_per_round\": %.1f", rounds ? t_trim / rounds * 1e3 : 0);
     printf("}\n");
+    // where the timed forwards' time went, by rows per forward
+    for (int L = 1; L <= DRAFT_B + 1; L++) {
+        const fw_cost *c = &costs[L];
+        if (!c->calls) continue;
+        printf("{\"event\": \"forwards\", \"rows\": %d, \"calls\": %d, \"ms_per_call\": %.1f, \"read_wait_ms\": %.1f, \"gpu_busy_ms\": %.1f, "
+               "\"other_ms\": %.1f, \"misses_per_call\": %.1f, \"ms_per_row\": %.1f, \"misses_per_row\": %.1f}\n",
+               L, c->calls, c->wall / c->calls * 1e3, c->read / c->calls * 1e3, c->busy / c->calls * 1e3,
+               (c->wall - c->read - c->busy) / c->calls * 1e3, (double)c->misses / c->calls, c->wall / c->calls / L * 1e3,
+               (double)c->misses / c->calls / L);
+    }
     dsn_engine_close(e);
     return 0;
 }

@@ -1,0 +1,9 @@
+{"event": "generate", "mode": "plain", "tokens": 600, "timed": 400, "seconds": 25.41, "tok_s": 15.74}
+{"event": "forwards", "rows": 1, "calls": 400, "ms_per_call": 63.3, "read_wait_ms": 32.1, "gpu_busy_ms": 33.7, "other_ms": -2.4, "misses_per_call": 15.2, "ms_per_row": 63.3, "misses_per_row": 15.2}
+{"event": "generate", "mode": "dspark", "tokens": 600, "timed": 400, "seconds": 24.23, "tok_s": 16.51, "rounds": 135, "tokens_per_round": 2.96, "drafts_checked": 375, "drafts_accepted": 265, "accept_rate": 0.707, "draft_ms_per_round": 9.1, "verify_ms_per_round": 169.2, "trim_seed_ms_per_round": 0.6}
+{"event": "forwards", "rows": 1, "calls": 1, "ms_per_call": 51.2, "read_wait_ms": 19.2, "gpu_busy_ms": 33.6, "other_ms": -1.6, "misses_per_call": 9.0, "ms_per_row": 51.2, "misses_per_row": 9.0}
+{"event": "forwards", "rows": 2, "calls": 15, "ms_per_call": 113.0, "read_wait_ms": 70.9, "gpu_busy_ms": 50.4, "other_ms": -8.2, "misses_per_call": 38.9, "ms_per_row": 56.5, "misses_per_row": 19.4}
+{"event": "forwards", "rows": 3, "calls": 46, "ms_per_call": 143.9, "read_wait_ms": 88.7, "gpu_busy_ms": 68.4, "other_ms": -13.2, "misses_per_call": 52.4, "ms_per_row": 48.0, "misses_per_row": 17.5}
+{"event": "forwards", "rows": 4, "calls": 38, "ms_per_call": 168.7, "read_wait_ms": 103.3, "gpu_busy_ms": 85.3, "other_ms": -19.9, "misses_per_call": 63.3, "ms_per_row": 42.2, "misses_per_row": 15.8}
+{"event": "forwards", "rows": 5, "calls": 21, "ms_per_call": 220.3, "read_wait_ms": 144.7, "gpu_busy_ms": 102.2, "other_ms": -26.6, "misses_per_call": 91.3, "ms_per_row": 44.1, "misses_per_row": 18.3}
+{"event": "forwards", "rows": 6, "calls": 14, "ms_per_call": 245.6, "read_wait_ms": 156.2, "gpu_busy_ms": 120.5, "other_ms": -31.1, "misses_per_call": 99.0, "ms_per_row": 40.9, "misses_per_row": 16.5}
