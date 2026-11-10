@@ -11,10 +11,10 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
   - **DSpark** is the larger lever: a verify batch reads each expert once for several tokens.
 - **Compare against the patched reference runtime.** The long run's reference ran without speed patches. The patched runtime decodes plain text at about 11.4 tok/s with a 90 GiB cache ([PERFORMANCE.md](../PERFORMANCE.md)), on free generation rather than these tokens. Time it on the same dump, or time dsnative on free generation once it can sample.
 - **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
-- **Faster compute: 39.2 ms per cached step now** (Done, "Kernel fixes"). The matvecs are near bandwidth; the rest is:
+- **Faster compute: 33.5 ms per cached step now** (Done, "Kernel fixes"). The matvecs are near bandwidth; the rest is:
   1. **`attn_core`, about 3.5 ms** after the 2-heads change (it was 5.2 ms at 640 keys, which is the most it gets: 512 chosen plus the 128-slot window). It's a small matrix product, [64 × 512] by [512 × 640], fit for simdgroup matrix ops. That changes the summation order, so check against the noise floor.
   2. **The small kernels, about 10 ms:** `hc_mix` 2.2 ms, the router and guess-router matvecs 1.35 ms (bf16 weights at about 230 GB/s), `router_topk` 0.65 ms, and the first `act_quant` of each layer's attention at 13 µs where the others take 3–8.
-  3. **The 41 syncs per token,** about 6.7 ms idle.
+  3. **The host still reads the routing each layer,** though the GPU no longer drains for it. With every expert cached, a GPU-side slot table could skip even that.
 
   The older notes below predate these numbers. The token moves about 12 GB (7.7 dense, 4.5 experts), a floor of about 24 ms at 500 GB/s. `dsn_run`'s replay now reports the GPU's time in command buffers (`gpu_busy`). On `decode700p600`, all experts cached: 45.4 ms per step, **38.7 ms running kernels and 6.7 ms idle**, mostly at the 41 routing syncs. So kernels are most of the gap to the floor: by phase, the dense matvecs take about 22 ms against a 15 ms floor, and the routed experts about 14 against 9. The latest profile ([log](logs/profile-fast-20261109.jsonl), 44.8 ms of GPU time over 1,736 dispatches) points at:
   1. **Small kernels' fixed cost.** `act_quant`, `rms_norm` and `rope_tail` take 13–16 µs each whatever their size, about 240 dispatches per token. Fusing `act_quant` into the next matvec's input load, and the norm and RoPE into the projections around them, removes most of them.
@@ -29,6 +29,14 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 ## Done
 
+- **The GPU slows down when reads make it idle; a filler keeps its clock,** 2026-11-09.
+  - **Found from the session benchmark.** With the routing marks (Done, "Kernel fixes"), a cached step takes 33.5 ms, yet the session's GPU-busy time grew with each step's misses: 34.3 ms per token with none, 48.8 with 20 or more. That's about 0.7 ms of extra GPU work per miss, on top of the read.
+  - **Reproduced without reads.** An experiment idled the GPU for a set time on every third layer of a cached replay. GPU-busy time landed on three levels, 32.6, about 51.5 and about 70 ms per token, so they look like clock states. Which one depended on the idle pattern, not simply on the gap's length: 500 µs gaps gave the slow states in most runs, and 1,500 µs gaps didn't. Sleeping through the gaps instead of spinning gave the same, so it isn't the CPU's load.
+  - **The fix:** while the CPU waits on a read, the GPU runs `gpu_fill`, a tiny kernel, one command buffer at a time, each re-committing from its completion handler until the read lands (`dsn_engine_opts.fill_iters`, `dsn_run --fill`, default 1,000 steps). A first version blocked on each filler before checking the read again, which added about 5 ms of read wait per token; the self-repeating one adds about 2.6.
+  - **On the 1,200-token run at 95 GiB: 83.7 → 72.3 ms per token (−14%),** with the same top tokens. The filler lengths tried, 1,000 to 10,000 steps, all gave about the same.
+  - **Session benchmark at 95 GiB: replies at 17.4 tok/s** (57.6 ms per token), up from 15.8; **17.9 over the whole run**. GPU-busy time now stays at 33.5–34.8 ms whatever the step's misses. The top token is identical at all 12,305 steps ([summary](logs/session-tagrle-c95-fill-20261109.txt), [run](logs/run-session-tagrle-c95-fill-20261109.jsonl.gz)).
+  - The routing marks alone hadn't moved the session (15.8 tok/s): the reads' idle gaps were slowing the GPU by more than the marks saved.
+
 - **Kernel fixes, bit-identical,** 2026-11-09. Cached replay on `decode700p600`, 40 tokens, with GPU-busy time ([profile after](logs/profile-fused-20261109.jsonl)):
 
   | Change | ms per step | GPU busy |
@@ -38,6 +46,7 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
   | Routed w1 and w3 in one dispatch (`gather2_qmv_fast`) | 41.4 | 34.6 |
   | Dense pairs in one dispatch (`qmv2_fast`): the shared expert's w1 and w3, attention's `wq_a` and `wkv` | 41.0 | 34.2 |
   | `attn_core` with 2 heads per threadgroup, each key read once for both | 39.2 | 32.4 |
+  | The routing sync waits on a mark after the routers instead of draining the queue; the shared output's bf16-to-f32 copy moves to the GPU | 33.5 | 32.6 |
 
   - **Session benchmark at 95 GiB: replies at 15.9 tok/s** (63.1 ms per token), up from 14.6; 16.3 over the whole run. The top token is identical at all 12,305 steps ([summary](logs/session-tagrle-c95-kernels-20261109.jsonl), [run](logs/run-session-tagrle-c95-kernels-20261109.jsonl.gz)).
   - **Logits are bit-identical at every dumped step,** and the layer checks are unchanged (attention differs in the same 3 of 40 layers at step 8 of `decode160`, and the same 19 on `decode700p600`).

@@ -693,6 +693,16 @@ inline uint tg_scan(uint v, threadgroup uint *scratch, uint lid, uint nt, thread
     if (p.x < n && p.y < 4) y[p.y * n + p.x] = x[p.x];
 }
 
+// ---- filler: busy work that keeps the GPU from dropping its clock while it waits for reads.
+// One simdgroup, iters dependent multiply-adds; the result goes to sink so nothing is optimized out.
+
+[[kernel]] void gpu_fill(device float *sink [[buffer(0)]], const constant uint &iters [[buffer(1)]],
+                         uint lane [[thread_index_in_simdgroup]]) {
+    float a = float(lane) * 1e-3f;
+    for (uint i = 0; i < iters; i++) a = fma(a, 0.999f, 1e-4f);
+    if (a == -1.0f) sink[lane] = a;  // never true; keeps the loop
+}
+
 // ---- conversions
 
 [[kernel]] void bf16_to_f32(const device bfloat16_t *x [[buffer(0)]], device float *y [[buffer(1)]],

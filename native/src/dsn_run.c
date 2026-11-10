@@ -4,7 +4,7 @@
 // Then it replays the last tokens twice from a snapshot, the second time with their experts all
 // cached, and reports that pass's time per token: the engine's compute cost.
 //
-//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--profile]
+//     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--profile]
 
 #include "engine.h"
 #include "json.h"
@@ -70,16 +70,17 @@ int main(int argc, char **argv) {
     }
     const char *dump = argv[3];
     double cache_gib = 48;
-    int replay = 20, profile = 0, flush = 8, spec_k = 3;
+    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000;
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--profile")) profile = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--cache-gib")) cache_gib = atof(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--replay")) replay = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--flush")) flush = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--spec-k")) spec_k = atoi(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--fill")) fill = atoi(argv[++i]);
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k};
+    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {
@@ -128,7 +129,7 @@ int main(int argc, char **argv) {
     dsn_snapshot *snap = NULL;
     const int replay_from = n_tok - replay;
     dsn_engine_stats_reset(e);
-    double t1 = now_s();
+    const double t1 = now_s(), busy1 = dsn_gpu_busy_s(dsn_engine_gpu(e));
     for (int s = (int)P; s < n_tok; s++) {
         if (s == replay_from) snap = dsn_engine_snapshot(e);
         int dumped = 0;
@@ -142,9 +143,9 @@ int main(int argc, char **argv) {
         double lse = logsumexp(logits, V, &top);
         dsn_engine_stats so_far = dsn_engine_stats_get(e);
         printf("{\"event\": \"step\", \"step\": %d, \"top\": %d, \"ref_top\": %d, \"logsumexp\": %.6f, \"t\": %.4f, \"misses\": %llu, "
-               "\"spec_reads\": %llu, \"read_wait\": %.4f}\n",
+               "\"spec_reads\": %llu, \"read_wait\": %.4f, \"gpu_busy\": %.4f}\n",
                s, top, ref_top[s], lse, now_s() - t1, (unsigned long long)so_far.expert_misses, (unsigned long long)so_far.spec_reads,
-               so_far.read_s);
+               so_far.read_s, dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy1);
         steps++;
         if (ref_top[s] >= 0) {
             compared++;

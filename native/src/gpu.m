@@ -3,6 +3,7 @@
 
 #include "gpu.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <unistd.h>
 
@@ -35,6 +36,12 @@ struct dsn_gpu {
     char name[128];
     int flush_every;
     double busy_s;  // GPU time of every batch's command buffers so far
+    id<MTLSharedEvent> marks;
+    uint64_t last_mark;
+    // filler: busy work between batches (dsn_gpu_fill_start)
+    _Atomic int filling, fill_running;
+    int fill_pso, fill_sink;
+    uint32_t fill_iters;
     // profiling
     int profiling;
     NSString *label;
@@ -66,6 +73,7 @@ dsn_gpu *dsn_gpu_open(char *err, size_t errlen) {
         g->dev = dev;
         g->queue = [dev newCommandQueue];
         g->checksum = pso;
+        g->marks = [dev newSharedEvent];
         g->buffers = [NSMutableArray array];
         g->bases = [NSMutableArray array];
         g->libraries = [NSMutableArray array];
@@ -272,6 +280,62 @@ void dsn_batch_commit(dsn_batch *b) {
     b->cb = [b->g->queue commandBuffer];
     b->enc = [b->cb computeCommandEncoder];
     b->n_disp = 0;
+}
+
+uint64_t dsn_batch_mark(dsn_batch *b) {
+    dsn_gpu *g = b->g;
+    const uint64_t v = ++g->last_mark;
+    if (b->cbs) {
+        // profiling: dispatches are already committed one by one; the mark gets its own buffer
+        id<MTLCommandBuffer> cb = [g->queue commandBuffer];
+        [cb encodeSignalEvent:g->marks value:v];
+        [cb commit];
+        return v;
+    }
+    [b->enc endEncoding];
+    [b->cb encodeSignalEvent:g->marks value:v];
+    [b->cb commit];
+    if (!b->committed) b->committed = [NSMutableArray array];
+    [b->committed addObject:b->cb];
+    b->cb = [g->queue commandBuffer];
+    b->enc = [b->cb computeCommandEncoder];
+    b->n_disp = 0;
+    return v;
+}
+
+// one filler command buffer; while filling stays on, its completion commits the next
+static void fill_one(dsn_gpu *g) {
+    id<MTLCommandBuffer> cb = [g->queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+    [enc setComputePipelineState:g->pipelines[(NSUInteger)g->fill_pso]];
+    [enc setBuffer:g->buffers[(NSUInteger)g->fill_sink] offset:0 atIndex:0];
+    uint32_t iters = g->fill_iters;
+    [enc setBytes:&iters length:sizeof iters atIndex:1];
+    [enc dispatchThreadgroups:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
+    [enc endEncoding];
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
+        (void)done;
+        if (atomic_load(&g->filling)) fill_one(g);
+        else atomic_store(&g->fill_running, 0);
+    }];
+    [cb commit];
+}
+
+void dsn_gpu_fill_start(dsn_gpu *g, int pso, int sink, uint32_t iters) {
+    g->fill_pso = pso, g->fill_sink = sink, g->fill_iters = iters;
+    atomic_store(&g->filling, 1);
+    int expected = 0;
+    if (atomic_compare_exchange_strong(&g->fill_running, &expected, 1)) fill_one(g);
+}
+
+void dsn_gpu_fill_stop(dsn_gpu *g) { atomic_store(&g->filling, 0); }
+
+int dsn_gpu_wait_mark(dsn_gpu *g, uint64_t v) {
+    // a spin: the wait is usually tens of microseconds, shorter than a wakeup
+    const CFAbsoluteTime give_up = CFAbsoluteTimeGetCurrent() + 10.0;
+    for (unsigned i = 0; g->marks.signaledValue < v; i++)
+        if ((i & 0xffff) == 0 && CFAbsoluteTimeGetCurrent() > give_up) return -1;
+    return 0;
 }
 
 int dsn_batch_end(dsn_batch *b, double *gpu_ms, char *err, size_t errlen) {

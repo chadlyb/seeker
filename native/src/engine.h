@@ -19,6 +19,7 @@ typedef struct {
     const char *metal_dir;   // where quantized.metal and ops.metal are
     int flush_every;         // commit a command buffer every this many dispatches; 0: once per sync
     int spec_k;              // guessed experts read ahead for the next layer; 0: none
+    int fill_iters;          // filler work per pass while waiting for reads, so the GPU keeps its clock; 0: none
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);

@@ -23,14 +23,14 @@
 enum {
     P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
     P_ROUTER, P_SWIGLU, P_MOESUM, P_ROPE, P_FP4Q, P_SCALE, P_ISCORE, P_ISEL, P_POOL2, P_ATTN, P_EDQ, P_EGATE,
-    P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_G4F2, P_QMV2F, P_COUNT
+    P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_G4F2, P_QMV2F, P_B2F, P_FILL, P_COUNT
 };
 static const char *const pso_names[P_COUNT] = {
     "qmv_fast_mxfp8_bf16", "qmv_mxfp8_bf16", "gather_qmv_fast_mxfp4_bf16", "gather_qmv_mxfp4_bf16", "qmv_affine8_bf16",
     "act_quant_bf16", "rms_norm_bf16", "hc_mix_partial", "hc_pre", "hc_post", "matvec_bf16_bf16_f32", "matvec_bf16_bf16_bf16",
     "router_topk", "swiglu_bf16", "moe_sum", "rope_tail_bf16", "fp4_act_quant_bf16", "scale_bf16", "index_score",
     "index_select", "compress_pool2", "attn_core", "engram_dequant", "engram_gate", "copy_bf16", "repeat4_bf16", "grouped_qmv_fast_mxfp8_bf16", "hc_mix_finish",
-    "gather2_qmv_fast_mxfp4_bf16", "qmv2_fast_mxfp8_bf16",
+    "gather2_qmv_fast_mxfp4_bf16", "qmv2_fast_mxfp8_bf16", "bf16_to_f32", "gpu_fill",
 };
 
 typedef struct {
@@ -80,6 +80,8 @@ struct dsn_engine {
     volatile int read_failed;
     dispatch_queue_t ioq;
     int spec_k, pred, plogits, pw, rw2;  // guesses per layer; their ids, scores, weights; reordered routing weights
+    uint32_t fill_iters;                 // filler work per pass while waiting for reads; 0 for none
+    int fill_sink;
 
     uint16_t *keep;
     dsn_engine_stats st;
@@ -319,7 +321,11 @@ static void start_read(dsn_engine *e, int layer, int expert, int s) {
 static void wait_slot(dsn_engine *e, int s) {
     if (!e->slot_read[s]) return;
     double t = now_s();
+    // with filler on, the GPU runs short busy work until the read lands, so it keeps its clock
+    const int fill = e->fill_iters && dispatch_group_wait(e->slot_read[s], DISPATCH_TIME_NOW);
+    if (fill) dsn_gpu_fill_start(e->g, e->pso[P_FILL], e->fill_sink, e->fill_iters);
     dispatch_group_wait(e->slot_read[s], DISPATCH_TIME_FOREVER);
+    if (fill) dsn_gpu_fill_stop(e->g);
     e->st.read_s += now_s() - t;
     dispatch_release(e->slot_read[s]);
     e->slot_read[s] = NULL;
@@ -707,6 +713,9 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
                 run(e, b, P_ROUTER, p, 7, 1, 1, 1, 512, 1);
             }
         }
+        // the one sync per layer, which experts to read: a mark after the routers, which the CPU
+        // waits for below while the GPU runs the shared expert
+        const uint64_t routed_mark = dsn_batch_mark(b);
         LABEL("moe.shared");
         // one fp8 fake-quant of the ffn input serves w1, w3 and the routed experts
         act_quant(e, b, e->ffn_in, 0, e->xq, 0, D);
@@ -716,18 +725,20 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
             run(e, b, P_SWIGLU, s, 7, (I + 255) / 256, 1, 1, 256, 1);
         }
         linear8(e, b, e->hs, 0, e->hq, layer, "ffn.shared_experts.w2", e->shared_bf, 0, (int32_t)I);
-        // the one sync per layer: which experts to read
-        int synced = end_batch(e, b);
-        b = NULL;
-        if (synced) break;
-        b = dsn_batch_begin(e->g);
         {
             // bf16 -> f32 for the shared output: moe_sum takes f32
-            float *sh = C(e->shared);
-            const uint16_t *sb = C(e->shared_bf);
-            for (uint32_t i = 0; i < D; i++) {
-                uint32_t u = (uint32_t)sb[i] << 16;
-                memcpy(&sh[i], &u, 4);
+            dsn_arg c[] = {BUF(e->shared_bf), BUF(e->shared), VAL(D)};
+            run(e, b, P_B2F, c, 3, (D + 255) / 256, 1, 1, 256, 1);
+        }
+        dsn_batch_commit(b);
+        {
+            const double t = now_s();
+            const int late = dsn_gpu_wait_mark(e->g, routed_mark);
+            e->st.gpu_wait_s += now_s() - t;
+            e->st.gpu_syncs++;
+            if (late) {
+                fail(e, "layer %d: the GPU didn't reach its routing", layer);
+                break;
             }
         }
         LABEL("moe.routed");
@@ -925,6 +936,8 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->slot_guess = calloc((size_t)e->n_slots, sizeof *e->slot_guess);
     e->ioq = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
     e->spec_k = o->spec_k < 0 ? 0 : o->spec_k > MAX_K ? MAX_K : o->spec_k;
+    e->fill_iters = o->fill_iters > 0 ? (uint32_t)o->fill_iters : 0;
+    e->fill_sink = alloc(e, 32 * 4);
     e->pred = alloc(e, MAX_K * 4), e->plogits = alloc(e, (size_t)A->n_routed_experts * 4), e->pw = alloc(e, MAX_K * 4);
     e->rw2 = alloc(e, (size_t)A->n_layers * MAX_K * 4);
     for (int i = 0; i < A->n_layers * A->n_routed_experts; i++) e->slot_of[i] = -1;
