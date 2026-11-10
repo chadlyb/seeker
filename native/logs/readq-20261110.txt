@@ -1,0 +1,31 @@
+Demand-first read queue (readq.c: 8 workers, 1 MiB chunks, two levels, promote and drop), 95 GiB, 2026-11-10. dsn_run --replay 0.
+
+Exactness: decode160 --batch 6 --trim: 0 of 152 hashes differ; long1200: 0 of 1,200 differ from the exact run in every variant below; session: 0 of 12,305 differ from the merged-wait build at --spec-k 0 and 3.
+
+long1200, --probe-prefetch --spec-k 0, demand-first queue:
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 78.16, "ms_per_token": 65.1, "tok_s": 15.35, "misses_per_token": 13.2, "read_wait_ms_per_token": 32.5, "gpu_wait_ms_per_token": 29.1, "spec_reads_per_token": 13.9, "spec_used_per_token": 12.6, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.29}
+long1200, --probe-prefetch --spec-k 0, --read-fifo --read-chunk-kib -1 --read-workers 32 (control):
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 82.71, "ms_per_token": 68.9, "tok_s": 14.51, "misses_per_token": 13.8, "read_wait_ms_per_token": 35.6, "gpu_wait_ms_per_token": 29.4, "spec_reads_per_token": 13.2, "spec_used_per_token": 12.0, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 0.00}
+long1200, no probe, --spec-k 3, queue:
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 83.17, "ms_per_token": 69.3, "tok_s": 14.43, "misses_per_token": 19.0, "read_wait_ms_per_token": 36.5, "gpu_wait_ms_per_token": 29.6, "spec_reads_per_token": 11.8, "spec_used_per_token": 6.8, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 4.95}
+
+Guess sweep on top of the probe (long1200; k0 above):
+k1
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 78.68, "ms_per_token": 65.6, "tok_s": 15.25, "misses_per_token": 12.5, "read_wait_ms_per_token": 31.8, "gpu_wait_ms_per_token": 30.3, "spec_reads_per_token": 15.2, "spec_used_per_token": 13.3, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.89}
+k2
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 77.75, "ms_per_token": 64.8, "tok_s": 15.43, "misses_per_token": 11.7, "read_wait_ms_per_token": 31.3, "gpu_wait_ms_per_token": 30.0, "spec_reads_per_token": 17.5, "spec_used_per_token": 14.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 3.37}
+k3
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1141, "max_lse_diff": 95.88, "seconds": 77.24, "ms_per_token": 64.4, "tok_s": 15.54, "misses_per_token": 10.8, "read_wait_ms_per_token": 30.9, "gpu_wait_ms_per_token": 30.0, "spec_reads_per_token": 21.2, "spec_used_per_token": 15.0, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 6.10}
+BEST 3
+
+Session, --probe-prefetch, queue:
+SESSION k0
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 659.02, "ms_per_token": 53.6, "tok_s": 18.67, "misses_per_token": 9.2, "read_wait_ms_per_token": 19.4, "gpu_wait_ms_per_token": 31.2, "spec_reads_per_token": 5.8, "spec_used_per_token": 5.2, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 0.52}
+{"event": "probe", "layers_per_token": 10.27, "named": 0.949, "misses_per_token": 5.74, "misses_named": 0.900, "prefetch_reads_per_token": 5.76}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 51.9, "tok_s": 19.28, "misses_per_token": 8.8, "reads_per_token": 13.3, "read_wait_ms": 17.8}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 55.1, "tok_s": 18.15, "misses_per_token": 9.5, "reads_per_token": 16.6, "read_wait_ms": 21.0}
+SESSION k3
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 684.97, "ms_per_token": 55.7, "tok_s": 17.96, "misses_per_token": 7.5, "read_wait_ms_per_token": 19.4, "gpu_wait_ms_per_token": 33.2, "spec_reads_per_token": 12.7, "spec_used_per_token": 6.8, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 5.49}
+{"event": "probe", "layers_per_token": 10.26, "named": 0.949, "misses_per_token": 5.72, "misses_named": 0.899, "prefetch_reads_per_token": 5.75}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 53.3, "tok_s": 18.75, "misses_per_token": 7.4, "reads_per_token": 19.1, "read_wait_ms": 17.7}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 57.8, "tok_s": 17.3, "misses_per_token": 7.7, "reads_per_token": 21.4, "read_wait_ms": 21.2}

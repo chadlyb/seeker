@@ -6,6 +6,7 @@
 //
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
 //             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late]
+//             [--read-workers 8] [--read-chunk-kib 1024 (-1: whole records)] [--read-fifo]
 //             [--save-logits FILE] [--compare-logits FILE] [--profile]
 //
 // Each step also prints the NLL of the text's next token. --save-logits writes every step's logits to
@@ -83,7 +84,7 @@ int main(int argc, char **argv) {
     int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
-    int probe = 0;
+    int probe = 0, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
     uint64_t trim_rng = 1;
     const char *save_path = NULL, *cmp_path = NULL;
     for (int i = 4; i < argc; i++) {
@@ -107,6 +108,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--probe-route")) probe = PROBE_MEASURE;
         else if (!strcmp(argv[i], "--probe-prefetch")) probe = PROBE_PREFETCH;
         else if (!strcmp(argv[i], "--probe-prefetch-late")) probe = PROBE_PREFETCH_LATE;
+        else if (i + 1 < argc && !strcmp(argv[i], "--read-workers")) read_workers = atoi(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--read-chunk-kib")) read_chunk_kib = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--read-fifo")) read_fifo = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--save-logits")) save_path = argv[++i];
         else if (i + 1 < argc && !strcmp(argv[i], "--compare-logits")) cmp_path = argv[++i];
     }
@@ -115,7 +119,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe};
+    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {
@@ -291,10 +295,10 @@ int main(int argc, char **argv) {
     printf("{\"event\": \"run\", \"steps\": %d, \"compared\": %d, \"top_agree\": %d, \"max_lse_diff\": %.4g, \"seconds\": %.2f, "
            "\"ms_per_token\": %.1f, \"tok_s\": %.2f, \"misses_per_token\": %.1f, \"read_wait_ms_per_token\": %.1f, "
            "\"gpu_wait_ms_per_token\": %.1f, \"spec_reads_per_token\": %.1f, \"spec_used_per_token\": %.1f, \"syncs_per_token\": %.1f, "
-           "\"skipped_per_token\": %.2f, \"substituted_per_token\": %.2f}\n",
+           "\"skipped_per_token\": %.2f, \"substituted_per_token\": %.2f, \"spec_dropped_per_token\": %.2f}\n",
            steps, compared, agree, max_lse, run_s, run_s / steps * 1e3, steps / run_s, (double)st.expert_misses / steps, st.read_s / steps * 1e3,
            st.gpu_wait_s / steps * 1e3, (double)st.spec_reads / steps, (double)st.spec_used / steps, (double)st.gpu_syncs / steps,
-           (double)st.expert_skipped / steps, (double)st.expert_substituted / steps);
+           (double)st.expert_skipped / steps, (double)st.expert_substituted / steps, (double)st.spec_dropped / steps);
     printf("{\"event\": \"quality\", \"nll_steps\": %ld, \"nll_mean\": %.5f", nll_n, nll_n ? nll_sum / nll_n : 0);
     if (kl_n) printf(", \"kl_steps\": %ld, \"kl_mean\": %.6g, \"kl_max\": %.6g, \"top_agree_with_saved\": %d", kl_n, kl_sum / kl_n, kl_max, saved_agree);
     printf("}\n");

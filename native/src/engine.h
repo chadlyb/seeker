@@ -1,8 +1,8 @@
 // The decode engine: the model's weights on the GPU, one sequence's state, and a step that feeds
 // one token and returns its logits. See ../ARCHITECTURE.md.
 //
-// This version reads missing experts synchronously when a layer's routing is known, and syncs with
-// the GPU once per layer for that. Overlapping reads with compute is milestone 6.
+// Missing experts are read through a demand-first read queue (readq.h) when a layer's routing is
+// known, with the GPU synced once per layer for that; guesses for the next layer are read behind them.
 
 #ifndef DSN_ENGINE_H
 #define DSN_ENGINE_H
@@ -35,6 +35,9 @@ typedef struct {
     int nowait, nowait_max;
     double nowait_mass;
     int probe;               // provisional routing (one row per forward): PROBE_MEASURE, or PROBE_PREFETCH to act on it; changes no output
+    // Expert reads (readq.h): worker threads (0: 8) and chunk size (0: 1 MiB; -1: whole records).
+    // read_fifo puts guesses and demand reads in one queue and never drops a guess, to compare against.
+    int read_workers, read_chunk_kib, read_fifo;
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);
@@ -94,6 +97,7 @@ void dsn_snapshot_free(dsn_snapshot *s);
 
 typedef struct {
     uint64_t steps, expert_hits, expert_misses, gpu_syncs, spec_reads, spec_used;
+    uint64_t spec_dropped;  // guesses whose layer routed without them, dropped before they were fully read
     uint64_t expert_skipped, expert_substituted;  // the no-wait mode: experts left out, and those replaced
     // the provisional-routing probe: layers it guessed; of their routed experts, those it named, the
     // missing ones, and the missing ones it named

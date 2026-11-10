@@ -2,6 +2,7 @@
 
 #include "json.h"
 #include "npy.h"
+#include "readq.h"
 #include "resident.h"
 
 #include <math.h>
@@ -21,6 +22,7 @@
 #define MAXP (FW_MAX * MAX_K)  // (row, expert) pairs in one layer of a forward
 #define ATTN_HEADS 2    // heads per attn_core threadgroup, as in ops.metal
 #define HC_CHUNKS 16   // hc_mix_partial threadgroups
+#define GUESS_MAX 64    // guesses tracked until their layer routes
 
 enum {
     P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
@@ -98,10 +100,11 @@ struct dsn_engine {
     int32_t *slot_key;  // slot -> key or -1
     uint64_t *slot_used;
     uint64_t pin_tick;             // slots used at or after this tick belong to the layer being routed
-    dispatch_group_t *slot_read;   // the read still filling a slot, or NULL
     uint64_t *slot_guess;          // the tick a guess read this slot, until it is used; 0 otherwise
-    volatile int read_failed;
-    dispatch_queue_t ioq;
+    dsn_readq *rq;                 // expert reads, one id per slot
+    // guesses started and not yet judged: the slot and key of each, judged when the key's layer routes
+    int32_t guess_slot[GUESS_MAX], guess_key[GUESS_MAX];
+    int n_guess;
     int spec_k, pred, plogits, pw, rw2;  // guesses per layer; their ids, scores, weights; reordered routing weights
     int moe_at;                          // per layer: the row each of the router's experts ran as
     uint32_t fill_iters;                 // filler work per pass while waiting for reads; 0 for none
@@ -327,22 +330,16 @@ static void hc_post(dsn_engine *e, dsn_batch *b, int h, uint64_t ho, int residua
 }
 
 // ---- the expert cache: slots in two slabs, least recently used first out. A slot whose record is
-// still being read has a dispatch group to wait on.
+// still being read is busy in the read queue.
 
 static char *slot_ptr(dsn_engine *e, int s) {
     return s < e->slots0 ? (char *)C(e->slab[0]) + e->slot_stride * (uint64_t)s
                          : (char *)C(e->slab[1]) + e->slot_stride * (uint64_t)(s - e->slots0);
 }
 
-// whether slot s holds a whole record, without waiting: a finished read is released here, since a
-// guess nobody used is never waited for
-static int slot_ready(dsn_engine *e, int s) {
-    if (!e->slot_read[s]) return 1;
-    if (dispatch_group_wait(e->slot_read[s], DISPATCH_TIME_NOW)) return 0;
-    dispatch_release(e->slot_read[s]);
-    e->slot_read[s] = NULL;
-    return 1;
-}
+// whether slot s has no read in flight, without waiting: for a mapped slot, that it holds a whole
+// record
+static int slot_ready(dsn_engine *e, int s) { return !dsn_readq_busy(e->rq, s); }
 
 // a guess made while routing one layer is for the next: it is protected until that layer has routed
 static int guess_fresh(const dsn_engine *e, int s) { return e->slot_guess[s] && e->slot_guess[s] + 1 >= e->tick; }
@@ -369,35 +366,28 @@ static int claim_slot(dsn_engine *e, int key) {
     return s;
 }
 
-// starts reading an expert's record into slot s on the IO queue
-static void start_read(dsn_engine *e, int layer, int expert, int s) {
-    dispatch_group_t g = dispatch_group_create();
+// starts reading an expert's record into slot s, as a demand read or a guess (READQ_*)
+static void start_read(dsn_engine *e, int layer, int expert, int s, int level) {
     const dsn_expert_file *f = &e->bd.experts[layer];
-    char *dst = slot_ptr(e, s);
-    volatile int *failed = &e->read_failed;
-    dispatch_group_async(g, e->ioq, ^{
-        if (dsn_expert_read(f, expert, dst)) *failed = 1;
-    });
-    e->slot_read[s] = g;
+    dsn_readq_start(e->rq, s, f->fd, (uint64_t)expert * f->stride, f->stride, slot_ptr(e, s), level);
 }
 
-// waits until slot s's record is in memory
+// waits until slot s's record is in memory; a guess still queued moves up to the demand reads
 static void wait_slot(dsn_engine *e, int s) {
-    if (!e->slot_read[s]) return;
+    if (slot_ready(e, s)) return;
     double t = now_s();
+    dsn_readq_promote(e->rq, s);
     // with filler on, the GPU runs short busy work until the read lands, so it keeps its clock
-    const int fill = e->fill_iters && dispatch_group_wait(e->slot_read[s], DISPATCH_TIME_NOW);
-    if (fill) dsn_gpu_fill_start(e->g, e->pso[P_FILL], e->fill_sink, e->fill_iters);
-    dispatch_group_wait(e->slot_read[s], DISPATCH_TIME_FOREVER);
-    if (fill) dsn_gpu_fill_stop(e->g);
+    if (e->fill_iters) dsn_gpu_fill_start(e->g, e->pso[P_FILL], e->fill_sink, e->fill_iters);
+    while (!slot_ready(e, s)) {
+    }
+    if (e->fill_iters) dsn_gpu_fill_stop(e->g);
     e->st.read_s += now_s() - t;
-    dispatch_release(e->slot_read[s]);
-    e->slot_read[s] = NULL;
 }
 
 // starts reads for guessed experts of a layer, unless cached or already being read. A guess goes
 // in cold, as the least recently used slot, so a wrong one is evicted first and displaces nothing
-// that was used; a hit makes it recent like any other.
+// that was used; a hit makes it recent like any other. Guesses are read behind demand reads.
 static void speculate(dsn_engine *e, int layer, const uint32_t *ids, int n) {
     for (int i = 0; i < n; i++) {
         const int key = layer * e->bd.args.n_routed_experts + (int)ids[i];
@@ -406,9 +396,32 @@ static void speculate(dsn_engine *e, int layer, const uint32_t *ids, int n) {
         if (s < 0) return;
         e->slot_used[s] = 0;
         e->slot_guess[s] = e->tick;
-        start_read(e, layer, (int)ids[i], s);
+        start_read(e, layer, (int)ids[i], s, READQ_GUESS);
+        if (e->n_guess < GUESS_MAX) e->guess_slot[e->n_guess] = s, e->guess_key[e->n_guess++] = key;
         e->st.spec_reads++;
     }
+}
+
+// once a layer has routed: its guesses it didn't route to drop their unread chunks, and a slot
+// left part-read is emptied (it stays busy until its chunks in flight land, so nobody claims it
+// sooner). Guesses for later layers are kept.
+static void judge_guesses(dsn_engine *e, int layer) {
+    const int n_exp = e->bd.args.n_routed_experts;
+    int kept = 0;
+    for (int i = 0; i < e->n_guess; i++) {
+        const int s = e->guess_slot[i], key = e->guess_key[i];
+        if (key / n_exp > layer) {
+            e->guess_slot[kept] = s, e->guess_key[kept++] = key;
+            continue;
+        }
+        if (e->slot_key[s] != key || !e->slot_guess[s] || !dsn_readq_cancel(e->rq, s)) continue;
+        e->slot_of[key] = -1;
+        e->slot_key[s] = -1;
+        e->slot_used[s] = 0;
+        e->slot_guess[s] = 0;
+        e->st.spec_dropped++;
+    }
+    e->n_guess = kept;
 }
 
 // ---- Engram
@@ -800,9 +813,10 @@ static int routed_nowait(dsn_engine *e, dsn_batch *b, int layer, int L) {
                 if (s < 0) {
                     s = claim_slot(e, key);
                     if (s < 0) return -1;
-                    start_read(e, layer, (int)id[p], s);
+                    start_read(e, layer, (int)id[p], s, READQ_DEMAND);
                     e->st.expert_misses++;
                 } else {
+                    dsn_readq_promote(e->rq, s);
                     e->st.expert_hits++;  // already being read
                 }
                 state[p] = 0;
@@ -845,6 +859,7 @@ static int routed_nowait(dsn_engine *e, dsn_batch *b, int layer, int L) {
                 e->st.expert_substituted++;
             }
     }
+    judge_guesses(e, layer);
     // pairs: ready first, then the waited-for ones; weights by the fill method
     uint32_t *pb1 = (uint32_t *)C(e->pairs1) + (size_t)layer * MAXP * 2, *pb2 = (uint32_t *)C(e->pairs2) + (size_t)layer * MAXP * 2;
     float *w2 = (float *)C(e->rw2) + (size_t)layer * MAXP;
@@ -881,7 +896,7 @@ static int routed_nowait(dsn_engine *e, dsn_batch *b, int layer, int L) {
     dsn_batch_commit(b);
     for (uint32_t p = 0; p < np; p++)
         if (state[p] == 0) wait_slot(e, slot[p]);
-    if (e->read_failed) return fail(e, "reading an expert of layer %d failed", layer);
+    if (dsn_readq_failed(e->rq)) return fail(e, "reading an expert of layer %d failed", layer);
     if (e->spec_k && layer + 1 < A->n_layers) speculate(e, layer + 1, C(e->pred), e->spec_k);
     if (q > h) expert_group(e, b, layer, h, q - h);
     for (int r = 0; r < L; r++) {
@@ -960,18 +975,20 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
         if (s >= 0) {
             e->slot_used[s] = e->tick;
             ready[p] = slot_ready(e, s);
+            if (!ready[p]) dsn_readq_promote(e->rq, s);  // a guess still being read is now demand
             if (guess_fresh(e, s)) e->st.spec_used++;  // the layer it was guessed for uses it
             e->slot_guess[s] = 0;
             e->st.expert_hits++;
         } else {
             s = claim_slot(e, key);
             if (s < 0) return -1;
-            start_read(e, layer, (int)ids[r * MAX_K + j], s);
+            start_read(e, layer, (int)ids[r * MAX_K + j], s, READQ_DEMAND);
             ready[p] = 0;
             e->st.expert_misses++;
         }
         slot[p] = s;
     }
+    judge_guesses(e, layer);
     uint32_t order[MAXP], h = 0;
     for (uint32_t p = 0; p < np; p++)
         if (ready[p]) order[h++] = p;
@@ -1001,7 +1018,7 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
         if (wait_reads_and_probe(e, layer, own, np - h, probe_mark)) return -1;
     }
     for (uint32_t q = h; q < np; q++) wait_slot(e, slot[order[q]]);
-    if (e->read_failed) return fail(e, "reading an expert of layer %d failed", layer);
+    if (dsn_readq_failed(e->rq)) return fail(e, "reading an expert of layer %d failed", layer);
     if (probe_mark && e->probe == PROBE_PREFETCH_LATE) {
         // the same, but only once this layer's own reads have landed, so they don't compete; by
         // then the GPU has long finished the probe
@@ -1761,9 +1778,16 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->slot_of = malloc((size_t)A->n_layers * A->n_routed_experts * sizeof *e->slot_of);
     e->slot_key = malloc((size_t)e->n_slots * sizeof *e->slot_key);
     e->slot_used = calloc((size_t)e->n_slots, sizeof *e->slot_used);
-    e->slot_read = calloc((size_t)e->n_slots, sizeof *e->slot_read);
     e->slot_guess = calloc((size_t)e->n_slots, sizeof *e->slot_guess);
-    e->ioq = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+    {
+        const int workers = o->read_workers > 0 ? o->read_workers : 8;
+        const uint64_t chunk = o->read_chunk_kib < 0 ? e->slot_stride : (uint64_t)(o->read_chunk_kib > 0 ? o->read_chunk_kib : 1024) << 10;
+        e->rq = dsn_readq_open(e->n_slots, workers, chunk, o->read_fifo);
+        if (!e->rq) {
+            snprintf(err, errlen, "can't start the read queue");
+            goto fail;
+        }
+    }
     e->spec_k = o->spec_k < 0 ? 0 : o->spec_k > MAX_K ? MAX_K : o->spec_k;
     e->fill_iters = o->fill_iters > 0 ? (uint32_t)o->fill_iters : 0;
     e->nowait = o->nowait, e->nowait_max = o->nowait_max, e->nowait_mass = o->nowait_mass;
@@ -1789,8 +1813,7 @@ fail:
 
 void dsn_engine_close(dsn_engine *e) {
     if (!e) return;
-    for (int i = 0; e->slot_read && i < e->n_slots; i++) wait_slot(e, i);  // reads still writing into the slab
-    free(e->slot_read);
+    dsn_readq_close(e->rq);  // before the slab goes: it waits for reads still writing into it
     free(e->slot_guess);
     for (int i = 0; i < DSN_MAX_LAYERS; i++) dsn_resident_free(&e->w[i]);
     dsn_resident_free(&e->gw);

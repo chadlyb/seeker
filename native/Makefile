@@ -7,7 +7,7 @@ OBJCFLAGS = -O2 -g -Wall -Wextra -fobjc-arc
 FRAMEWORKS = -framework Metal -framework Foundation
 
 BUILD = build
-CORE = $(BUILD)/json.o $(BUILD)/safetensors.o $(BUILD)/build.o $(BUILD)/gpu.o $(BUILD)/resident.o $(BUILD)/npy.o $(BUILD)/engine.o
+CORE = $(BUILD)/json.o $(BUILD)/safetensors.o $(BUILD)/build.o $(BUILD)/gpu.o $(BUILD)/resident.o $(BUILD)/npy.o $(BUILD)/readq.o $(BUILD)/engine.o
 
 all: $(BUILD)/metal_smoke $(BUILD)/dsn_inspect $(BUILD)/dsn_kernels $(BUILD)/dsn_layer_test $(BUILD)/dsn_run $(BUILD)/dsn_batch_test $(BUILD)/dsn_draft_test $(BUILD)/dsn_gen $(BUILD)/dsn_pread
 
