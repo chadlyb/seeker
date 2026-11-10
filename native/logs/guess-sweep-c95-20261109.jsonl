@@ -16,3 +16,9 @@
 {"run": "run-sess95-fix-k6", "total": {"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 924.53, "ms_per_token": 75.1, "tok_s": 13.31, "misses_per_token": 8.1, "read_wait_ms_per_token": 28.0, "gpu_wait_ms_per_token": 45.1, "spec_reads_per_token": 27.4, "spec_used_per_token": 6.3, "syncs_per_token": 41.0}}
 {"kind": "prompt", "tokens": 6458, "ms_per_token": 73.8, "tok_s": 13.54, "misses_per_token": 7.8, "reads_per_token": 34.8, "read_wait_ms": 26.5}
 {"kind": "reply", "tokens": 5846, "ms_per_token": 76.2, "tok_s": 13.12, "misses_per_token": 8.3, "reads_per_token": 36.2, "read_wait_ms": 29.6}
+{"run": "run-sess95-fix-k2", "total": {"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 819.92, "ms_per_token": 66.6, "tok_s": 15.01, "misses_per_token": 12.1, "read_wait_ms_per_token": 21.5, "gpu_wait_ms_per_token": 43.3, "spec_reads_per_token": 4.8, "spec_used_per_token": 2.2, "syncs_per_token": 41.0}}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 64.7, "tok_s": 15.46, "misses_per_token": 11.2, "reads_per_token": 15.7, "read_wait_ms": 19.7}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 68.4, "tok_s": 14.61, "misses_per_token": 13.1, "reads_per_token": 18.2, "read_wait_ms": 23.6}
+{"run": "run-sess95-fix-k4", "total": {"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 826.68, "ms_per_token": 67.2, "tok_s": 14.88, "misses_per_token": 9.8, "read_wait_ms_per_token": 21.8, "gpu_wait_ms_per_token": 43.5, "spec_reads_per_token": 13.9, "spec_used_per_token": 4.5, "syncs_per_token": 41.0}}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 65.4, "tok_s": 15.29, "misses_per_token": 9.3, "reads_per_token": 22.9, "read_wait_ms": 20.1}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 68.8, "tok_s": 14.53, "misses_per_token": 10.4, "reads_per_token": 24.6, "read_wait_ms": 23.6}

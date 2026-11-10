@@ -211,7 +211,7 @@ int main(int argc, char **argv) {
             dsn_engine_keep_layer_outputs(e, NULL);
             dsn_gpu_profile(dsn_engine_gpu(e), pass == 2);
             int ok = 0;
-            double t = now_s();
+            const double busy0 = dsn_gpu_busy_s(dsn_engine_gpu(e)), t = now_s();
             for (int s = replay_from; s < n_tok; s++) {
                 if (dsn_engine_step(e, (int)tokens->items[s].number, logits, err, sizeof err)) {
                     fprintf(stderr, "replay: %s\n", err);
@@ -221,12 +221,13 @@ int main(int argc, char **argv) {
                 logsumexp(logits, V, &top);
                 ok += top == ref_top[s];
             }
-            double dt = now_s() - t;
+            double dt = now_s() - t, busy = dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy0;
             st = dsn_engine_stats_get(e);
+            // gpu_busy: the GPU's time in command buffers; the rest of the step it sat idle
             printf("{\"event\": \"replay\", \"pass\": %d, \"tokens\": %d, \"top_agree\": %d, \"ms_per_token\": %.1f, \"expert_misses\": %llu, "
-                   "\"read_ms_per_token\": %.1f, \"gpu_wait_ms_per_token\": %.1f}\n",
+                   "\"read_ms_per_token\": %.1f, \"gpu_wait_ms_per_token\": %.1f, \"gpu_busy_ms_per_token\": %.1f}\n",
                    pass, replay, ok, dt / replay * 1e3, (unsigned long long)st.expert_misses, st.read_s / replay * 1e3,
-                   st.gpu_wait_s / replay * 1e3);
+                   st.gpu_wait_s / replay * 1e3, busy / replay * 1e3);
         }
         if (profile) {
             dsn_gpu *g = dsn_engine_gpu(e);

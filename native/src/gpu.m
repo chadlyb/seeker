@@ -34,6 +34,7 @@ struct dsn_gpu {
     NSMutableArray<NSString *> *pipeline_names;
     char name[128];
     int flush_every;
+    double busy_s;  // GPU time of every batch's command buffers so far
     // profiling
     int profiling;
     NSString *label;
@@ -91,6 +92,8 @@ void dsn_gpu_close(dsn_gpu *g) {
 const char *dsn_gpu_name(const dsn_gpu *g) { return g->name; }
 
 size_t dsn_gpu_max_buffer(const dsn_gpu *g) { return (size_t)g->dev.maxBufferLength; }
+
+double dsn_gpu_busy_s(const dsn_gpu *g) { return g->busy_s; }
 
 int dsn_gpu_alloc(dsn_gpu *g, size_t len, char *err, size_t errlen) {
     id<MTLBuffer> buf = [g->dev newBufferWithLength:len ? len : 1 options:MTLResourceStorageModeShared];
@@ -297,10 +300,12 @@ int dsn_batch_end(dsn_batch *b, double *gpu_ms, char *err, size_t errlen) {
     [b->cb waitUntilCompleted];
     int rc = 0;
     CFTimeInterval first = b->cb.GPUStartTime;
+    b->g->busy_s += b->cb.GPUEndTime - b->cb.GPUStartTime;
     for (id<MTLCommandBuffer> cb in b->committed) {  // earlier pieces of the batch
         [cb waitUntilCompleted];
         if (cb.status != MTLCommandBufferStatusCompleted) rc = set_err(err, errlen, "command buffer failed", cb.error);
         if (cb.GPUStartTime < first) first = cb.GPUStartTime;
+        b->g->busy_s += cb.GPUEndTime - cb.GPUStartTime;
     }
     if (b->cb.status != MTLCommandBufferStatusCompleted) rc = set_err(err, errlen, "command buffer failed", b->cb.error);
     else if (gpu_ms && !rc) *gpu_ms = (b->cb.GPUEndTime - first) * 1e3;

@@ -6,12 +6,12 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
 
 - **Fewer read waits.** On the long run (Done), half of each step is waiting on expert reads. The reference runtime reads as much on the same tokens (Done, "Reads against the reference"), so the cache policy isn't behind; the SSD is. Next:
   - **Size the cache from the GPU's working set.** 95 GiB is best on the Mac (Done), and 100 GiB pushes the process past the GPU's 112 GiB working set, which doubles GPU time. `dsn_engine_open` could size the cache itself: the device's recommended working set, minus the resident set and a margin of about 1 GiB. That would keep the fit on another machine.
-  - **More overlap.** A reply token now waits 23 ms on reads and 43 ms on the GPU, one after the other. Guesses land too late to help much: one layer computes in about 1.1 ms, and a read takes several. Next: sweep 2 and 4 guesses on the fixed engine; then guesses two or more layers ahead, which the reference's horizon tests found less accurate; then the no-wait mode (below).
+  - **More overlap.** A reply token now waits 23 ms on reads and 43 ms on the GPU, one after the other. Guesses land too late to help much: one layer computes in about 1.1 ms, and a read takes several. More guesses for the next layer don't help (Done). Options: guesses two or more layers ahead, which the reference's horizon tests found less accurate; the no-wait mode (below); DSpark, which reads each expert once per verify batch.
   - Eviction policy: the earlier simulations found at most 6% fewer misses (segmented LRU), so it comes last.
   - **DSpark** is the larger lever: a verify batch reads each expert once for several tokens.
 - **Compare against the patched reference runtime.** The long run's reference ran without speed patches. The patched runtime decodes plain text at about 11.4 tok/s with a 90 GiB cache ([PERFORMANCE.md](../PERFORMANCE.md)), on free generation rather than these tokens. Time it on the same dump, or time dsnative on free generation once it can sample.
 - **Score quality once the engine can prefill,** with `smoke/score_official.py`'s sets against the hosted model's answers. Teacher-forced agreement with the reference is at its noise floor (see Done), but scoring tests what matters.
-- **Faster compute: 42 ms per token now.** The token moves about 12 GB (7.7 dense, 4.5 experts), a floor of about 24 ms at 500 GB/s. The latest profile ([log](logs/profile-fast-20261109.jsonl), 44.8 ms of GPU time over 1,736 dispatches) points at:
+- **Faster compute: 42 ms per token now.** The token moves about 12 GB (7.7 dense, 4.5 experts), a floor of about 24 ms at 500 GB/s. `dsn_run`'s replay now reports the GPU's time in command buffers (`gpu_busy`). On `decode700p600`, all experts cached: 45.4 ms per step, **38.7 ms running kernels and 6.7 ms idle**, mostly at the 41 routing syncs. So kernels are most of the gap to the floor: by phase, the dense matvecs take about 22 ms against a 15 ms floor, and the routed experts about 14 against 9. The latest profile ([log](logs/profile-fast-20261109.jsonl), 44.8 ms of GPU time over 1,736 dispatches) points at:
   1. **Small kernels' fixed cost.** `act_quant`, `rms_norm` and `rope_tail` take 13–16 µs each whatever their size, about 240 dispatches per token. Fusing `act_quant` into the next matvec's input load, and the norm and RoPE into the projections around them, removes most of them.
   2. **The routed experts, 13.8 ms.** `gather_qmv` reads at 300–430 GB/s. w1 and w3 in one dispatch, with the SwiGLU fused after them, saves a dispatch and a round trip per layer.
   3. **The dense matvecs** (attention projections 8.9 ms, output 7.1, shared expert 4.9) already run at 400–520 GB/s on the big matrices. The small ones (`wq_a`, `wkv`, the shared expert's) are latency-bound and gain from fusion with their neighbors.
@@ -36,11 +36,13 @@ Milestones in order, numbered so that other notes can name them. Each one ends w
   | Leaking | 3 | 13.2 | 75.6 | 15.8 | 23.5 | 30.7 ms |
   | Leaking | 4 | 12.1 | 82.9 | 18.2 | 32.2 | 37.9 ms |
   | Leaking | 6 | 6.4 | 156.8 | 32.9 | 82.9 | 100.0 ms |
+  | Fixed | 2 | 14.6 | 68.4 | 13.1 | 18.2 | 23.6 ms |
   | **Fixed** | **3** | **14.6** | 68.3 | 11.7 | 20.8 | 23.2 ms |
+  | Fixed | 4 | 14.5 | 68.8 | 10.4 | 24.6 | 23.6 ms |
   | Fixed | 6 | 13.1 | 76.2 | 8.3 | 36.2 | 29.6 ms |
 
   - **14.6 tok/s on reply tokens,** 15.0 over the whole run. The top token is identical at all 12,305 steps in every run, so only the cache changed.
-  - Six guesses cut misses further but read too much: 3.4 of 8.7 guesses per token are used on time with three, 6.3 of 27.4 with six.
+  - **Next-layer guessing is used up.** From 2 to 4 guesses, fewer misses are paid for with more reads, and the wait stays at about 23.5 ms: guesses start about 1 ms before their layer needs them, and a read takes longer. Six read too much. 3 stays the default.
   - All the cache-size and session figures above were measured with the leak, so they understate the cache. The 100 GiB slowdown is about memory and still holds.
 
 - **Cache size: 95 GiB is best,** 2026-11-09. The session benchmark at 95 and 100 GiB, with swap, free pages and the engine's resident memory sampled during the runs ([memory](logs/memory-c100-c95-20261109.txt); summaries `logs/session-tagrle-c{95,100}-20261109.jsonl`, runs `logs/run-session-tagrle-c{95,100}-20261109.jsonl.gz`):
