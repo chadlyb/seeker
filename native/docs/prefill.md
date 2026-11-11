@@ -58,6 +58,15 @@ So a typical tool result costs 3–5 s of reads. The reference took 14 s for the
 
 A cold 1,024-token prefill reads about 214 GB; the session's turns, with a warm cache, need 15–63 GB.
 
+**Reading less** ([log](../logs/prefill-reads-20261111.txt)). Measured by turn, a 1,731-token tool result read 302 GB, not the 60 GB the union predicted, and the drive was busy 85% of the turn. Each 1,024-row chunk scans all 40 layers, and a chunk's layers read more records than the cache's 5,423 slots. So the next chunk, and the reply after, found nothing cached. Four changes, with outputs unchanged:
+
+- **Chunks hold 2,048 rows** (`DSN_PF_ROWS`, up to 4,096; about 0.56 MB of working buffers per row), so most tool results are one chunk.
+- **Read-ahead needs 3 votes** (`DSN_PF_VOTES`): an expert of the next layer is read ahead once 3 rows guessed it. Over many rows the wrong guesses name nearly every expert, each by few rows. At 3 votes, 92% of the guesses read are used.
+- **Prefill's records stay cold** (`DSN_PF_COLD=0` turns it off): after a layer's MoE, the records it read go to the cold end of the cache. The next layers' reads then replace them, and what decoding last used stays.
+- **A claim takes an empty slot first,** so cold records aren't replaced while the cache has room.
+
+That turn now takes 14.7 s (118 tok/s) and reads 98 GB. The realistic session's prefill takes 92.6 s against 151.6, and its decoding 299.3 s against 310.2. Big turns are GPU-bound again. Per token, with each dispatch timed alone: attention's core 2.0 ms (row by row), attention's output projections 1.5, the routed experts 1.2, Engram's projection 0.7 (one 157 MB matvec per row).
+
 ## The plan, in phases
 
 ### Phase A: a layer-major prefill from today's kernels (exact)
