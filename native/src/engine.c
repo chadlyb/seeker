@@ -18,7 +18,8 @@
 #define WIN_MAX 128
 #define COMP_CAP 131072  // compressed rows per source layer: 128K tokens on the ratio-1 layers
 #define MAX_K 16        // routed experts per token
-#define FW_MAX 8        // tokens in one forward: a verify batch, or a prefill chunk
+#define FW_MAX 32       // rows attention takes at once: a forward's, or a block of a prefill
+#define FW_ROWS 8       // tokens in one forward (a verify batch): what the dense rows kernels take
 #define MAXP (FW_MAX * MAX_K)  // (row, expert) pairs in one layer of a forward
 #define ATTN_HEADS 2    // heads per attn_core threadgroup, as in ops.metal
 #define HC_CHUNKS 16   // hc_mix_partial threadgroups
@@ -1413,8 +1414,8 @@ int dsn_engine_forward(dsn_engine *e, const int *tokens, int L, float *logits, c
     double t0 = now_s();
     e->bad = 0;
     e->n_pend = 0;
-    if (L < 1 || L > FW_MAX) {
-        snprintf(err, errlen, "%d tokens in one forward; at most %d", L, FW_MAX);
+    if (L < 1 || L > FW_ROWS) {
+        snprintf(err, errlen, "%d tokens in one forward; at most %d", L, FW_ROWS);
         return -1;
     }
     for (int r = 0; r < L; r++)
@@ -1519,6 +1520,9 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
 // chunk reads nearly every expert it uses again: fewer, larger chunks read less. A row's working
 // buffers take about 0.56 MB.
 #define PF_BLOCK 8   // rows that go through a layer's attention together, as one forward's would
+// With attention's projections done over all rows (attn_split), a block only runs the compressor,
+// the indexer and the core, which take up to FW_MAX rows: fewer, fuller dispatches and fewer syncs.
+#define PF_BLOCK_SPLIT FW_MAX
 
 static int pf_alloc(dsn_engine *e) {
     if (e->pf_cap) return 0;
@@ -1919,9 +1923,10 @@ static int pf_span(dsn_engine *e, const int *tokens, const int total, int keep, 
         // (pf_fetch), while the GPU goes on with the next blocks' attention.
         dsn_batch *prev = NULL;
         int lo = rb, prev_lo = -1, prev_hi = -1;
-        for (int r0 = rb; r0 < n && !e->bad; r0 += PF_BLOCK) {
-            const int L = n - r0 < PF_BLOCK ? n - r0 : PF_BLOCK;
-            e->half = ((r0 - rb) / PF_BLOCK) & 1;
+        const int blk = split ? PF_BLOCK_SPLIT : PF_BLOCK;
+        for (int r0 = rb; r0 < n && !e->bad; r0 += blk) {
+            const int L = n - r0 < blk ? n - r0 : blk;
+            e->half = ((r0 - rb) / blk) & 1;
             e->pos = pos0 + r0;
             for (int r = 0; r < L; r++) ((int32_t *)C(e->posb))[e->half * FW_MAX + r] = e->pos + r;
             if (block_in) {

@@ -119,3 +119,15 @@ which leaves most of the GPU idle; a prefill block's 8 rows fill it. Each row's 
 The 6,144-token cold prefill (as above): 44.26 s (138.8 tok/s), GPU busy 28.77 s (4.7 ms per token), against
 52.28 s and 36.93 s.
 {"event": "turn", "kind": "prompt", "tokens": 6144, "seconds": 44.26, "tok_s": 138.8, "read_wait_s": 5.21, "gpu_busy_s": 28.77, "misses": 1724, "guesses": 12450, "guesses_used": 12188, "guesses_dropped": 0, "gb_read": 266.6, "drive_busy_s": 19.37}
+
+Prefill's attention blocks at 32 rows, 2026-11-11, later. With attention's projections run over all rows
+(prefill_fast), a block only runs the compressor, the indexer and the core; FW_MAX rises from 8 to 32 for
+those blocks (a forward still takes 8 rows, FW_ROWS: what the dense rows kernels take). Each row's arithmetic
+is unchanged:
+  decode160 --batch 6 --trim: 0 of 152 hashes differ; long1200 exact prefill of 1,024: 0 of 1,200
+  the session slice (fast prefill): 0 of 1,854 hashes differ from the 8-row-block run; NLL 0.17463
+The 6,144-token cold prefill: 40.92 s (150.2 tok/s), GPU busy 28.02 s, against 44.26 s.
+On the slice: the 1,731-token prompt 12.17 s (142.3 tok/s; GPU 7.96 s, read wait 2.26 s) against 14.71 s;
+prefill 37.2 s against 39.9; the first prompt, cold, 22.16 s (read-bound; unchanged).
+{"event": "turn", "kind": "prompt", "tokens": 6144, "seconds": 40.92, "tok_s": 150.2, "read_wait_s": 5.29, "gpu_busy_s": 28.02, "misses": 1724, "guesses": 12450, "guesses_used": 12188, "guesses_dropped": 0, "gb_read": 266.6, "drive_busy_s": 19.37}
+{"event": "session", "prompt_tokens": 3628, "prefill_s": 37.2, "prefill_tok_s": 97.5, "reply_tokens": 1852, "decode_s": 93.5, "decode_tok_s": 19.81, "total_s": 130.7}
