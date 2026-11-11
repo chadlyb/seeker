@@ -24,6 +24,7 @@
 
 static char g_err[512];
 static dsn_gpu *g;
+static int have_nax;
 
 static void die(const char *what) {
     fprintf(stderr, "%s: %s\n", what, g_err);
@@ -242,16 +243,23 @@ static void dense_qmm(const st_file *f, const dsn_resident *r, int layer, const 
         double ms1 = 0, msm = 0;
         if (dsn_gpu_run(g, p1, a1, 6, g1, tg1, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, p1, a1, 6, g1, tg1, REPEATS, &ms1, g_err, sizeof g_err))
             die(tensor);
-        const uint32_t tgm[3] = {128, 1, 1}, gm[3] = {(uint32_t)(N + 31) / 32, (uint32_t)(M + 31) / 32, 1};
-        dsn_arg am[] = {{r->buf, wo, 0, 0}, {r->buf, so, 0, 0}, {x, 0, 0, 0}, {ym, 0, 0, 0}, {-1, 0, &K, 4}, {-1, 0, &N, 4}, {-1, 0, &M, 4}};
-        if (dsn_gpu_run(g, pm, am, 7, gm, tgm, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, pm, am, 7, gm, tgm, REPEATS, &msm, g_err, sizeof g_err))
-            die(tensor);
-        double rel;
-        size_t far;
-        compare_rows(dsn_gpu_contents(g, y1), dsn_gpu_contents(g, ym), (size_t)M * N, &rel, &far);
-        printf("{\"layer\": %d, \"tensor\": \"%s\", \"kernel\": \"qmm_mxfp8_bf16\", \"N\": %d, \"K\": %d, \"rows\": %d, \"max_diff_rel\": %.2e, "
-               "\"beyond_1_ulp\": %zu, \"of\": %zu, \"one_row_grid_ms\": %.4f, \"qmm_ms\": %.4f}\n",
-               layer, tensor, N, K, M, rel, far, (size_t)M * N, ms1, msm);
+        // qmm, and nax_qmm (the M5's matrix units) when nax.metal compiled; tiles 32 and 64 wide in N
+        for (int v = 0; v < (have_nax ? 2 : 1); v++) {
+            const char *kn = v ? "nax_qmm_mxfp8_bf16" : "qmm_mxfp8_bf16";
+            const int pk = v ? dsn_gpu_pipeline(g, kn, g_err, sizeof g_err) : pm, bn = v ? 64 : 32;
+            if (pk < 0) die("pipeline");
+            const uint32_t tgm[3] = {128, 1, 1}, gm[3] = {(uint32_t)(N + bn - 1) / bn, (uint32_t)(M + 31) / 32, 1};
+            dsn_arg am[] = {{r->buf, wo, 0, 0}, {r->buf, so, 0, 0}, {x, 0, 0, 0}, {ym, 0, 0, 0}, {-1, 0, &K, 4}, {-1, 0, &N, 4}, {-1, 0, &M, 4}};
+            memset(dsn_gpu_contents(g, ym), 0, (size_t)M * N * 2);
+            if (dsn_gpu_run(g, pk, am, 7, gm, tgm, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, pk, am, 7, gm, tgm, REPEATS, &msm, g_err, sizeof g_err))
+                die(tensor);
+            double rel;
+            size_t far;
+            compare_rows(dsn_gpu_contents(g, y1), dsn_gpu_contents(g, ym), (size_t)M * N, &rel, &far);
+            printf("{\"layer\": %d, \"tensor\": \"%s\", \"kernel\": \"%s\", \"N\": %d, \"K\": %d, \"rows\": %d, \"max_diff_rel\": %.2e, "
+                   "\"beyond_1_ulp\": %zu, \"of\": %zu, \"one_row_grid_ms\": %.4f, \"qmm_ms\": %.4f}\n",
+                   layer, tensor, kn, N, K, M, rel, far, (size_t)M * N, ms1, msm);
+        }
     }
     dsn_gpu_free(g, x);
     dsn_gpu_free(g, y1);
@@ -287,22 +295,29 @@ static void expert_qmm(const dsn_expert_file *ef, int layer) {
     } g2 = {ef->stride, {pr->q_off, pr->q_off}, {pr->s_off, pr->s_off}, K, N, 1, 2};
     const int p1 = dsn_gpu_pipeline(g, "gather_qmv_fast_mxfp4_bf16", g_err, sizeof g_err), pm = dsn_gpu_pipeline(g, "gather_qmm_mxfp4_bf16", g_err, sizeof g_err);
     if (p1 < 0 || pm < 0) die("pipeline");
-    const uint32_t tg1[3] = {32, 2, 1}, g1[3] = {1, (uint32_t)(N + 7) / 8, R}, tgm[3] = {128, 1, 1}, gm[3] = {(uint32_t)(N + 31) / 32, 1, 2};
+    const uint32_t tg1[3] = {32, 2, 1}, g1[3] = {1, (uint32_t)(N + 7) / 8, R}, tgm[3] = {128, 1, 1};
     dsn_arg a1[] = {{slab, 0, 0, 0}, {x, 0, 0, 0}, {y1, 0, 0, 0}, {pairs, 0, 0, 0}, {-1, 0, &ga, sizeof ga}, {slab, 0, 0, 0}};
     dsn_arg am[] = {{slab, 0, 0, 0}, {x, 0, 0, 0}, {ym, 0, 0, 0}, {tiles, 0, 0, 0}, {-1, 0, &g2, sizeof g2},
                     {slab, 0, 0, 0}, {ym, 0, 0, 0}, {idx, 0, 0, 0}, {idx, 0, 0, 0}};
     double ms1 = 0, msm = 0;
     if (dsn_gpu_run(g, p1, a1, 6, g1, tg1, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, p1, a1, 6, g1, tg1, REPEATS, &ms1, g_err, sizeof g_err))
         die("gather");
-    if (dsn_gpu_run(g, pm, am, 9, gm, tgm, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, pm, am, 9, gm, tgm, REPEATS, &msm, g_err, sizeof g_err))
-        die("gather_qmm");
-    // x row i goes to y row i in both
-    double rel;
-    size_t far;
-    compare_rows(dsn_gpu_contents(g, y1), dsn_gpu_contents(g, ym), (size_t)R * N, &rel, &far);
-    printf("{\"layer\": %d, \"proj\": 0, \"kernel\": \"gather_qmm_mxfp4_bf16\", \"N\": %d, \"K\": %d, \"rows\": %d, \"max_diff_rel\": %.2e, "
-           "\"beyond_1_ulp\": %zu, \"of\": %d, \"one_row_each_ms\": %.4f, \"qmm_ms\": %.4f}\n",
-           layer, N, K, R, rel, far, R * N, ms1, msm);
+    for (int v = 0; v < (have_nax ? 2 : 1); v++) {
+        const char *kn = v ? "nax_gather_qmm_mxfp4_bf16" : "gather_qmm_mxfp4_bf16";
+        const int pk = v ? dsn_gpu_pipeline(g, kn, g_err, sizeof g_err) : pm, bn = v ? 64 : 32;
+        if (pk < 0) die("pipeline");
+        const uint32_t gk[3] = {(uint32_t)(N + bn - 1) / bn, 1, 2};
+        memset(dsn_gpu_contents(g, ym), 0, (size_t)R * N * 2);
+        if (dsn_gpu_run(g, pk, am, 9, gk, tgm, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, pk, am, 9, gk, tgm, REPEATS, &msm, g_err, sizeof g_err))
+            die(kn);
+        // x row i goes to y row i in both
+        double rel;
+        size_t far;
+        compare_rows(dsn_gpu_contents(g, y1), dsn_gpu_contents(g, ym), (size_t)R * N, &rel, &far);
+        printf("{\"layer\": %d, \"proj\": 0, \"kernel\": \"%s\", \"N\": %d, \"K\": %d, \"rows\": %d, \"max_diff_rel\": %.2e, "
+               "\"beyond_1_ulp\": %zu, \"of\": %d, \"one_row_each_ms\": %.4f, \"qmm_ms\": %.4f}\n",
+               layer, kn, N, K, R, rel, far, R * N, ms1, msm);
+    }
     dsn_gpu_free(g, slab);
     dsn_gpu_free(g, x);
     dsn_gpu_free(g, y1);
@@ -328,6 +343,10 @@ int main(int argc, char **argv) {
     char path[4096];
     snprintf(path, sizeof path, "%s/quantized.metal", argv[2]);
     if (dsn_gpu_library(g, path, g_err, sizeof g_err)) die("library");
+    // the matrix-unit kernels need Metal 4 (macOS 26.2); without them only the others are checked
+    snprintf(path, sizeof path, "%s/nax.metal", argv[2]);
+    have_nax = !dsn_gpu_library(g, path, g_err, sizeof g_err);
+    if (!have_nax) fprintf(stderr, "nax.metal: %s\n", g_err);
     const st_file *f = &b.dense[layer];
     dsn_resident lr;
     if (dsn_resident_load(g, f, &lr, g_err, sizeof g_err)) die("resident");

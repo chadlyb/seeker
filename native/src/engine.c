@@ -28,7 +28,7 @@ enum {
     P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
     P_ROUTER, P_SWIGLU, P_MOESUM, P_ROPE, P_FP4Q, P_SCALE, P_ISCORE, P_ISEL, P_POOL2, P_ATTN, P_EDQ, P_EGATE,
     P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_G4F2, P_QMV2F, P_FILL, P_QROWS2, P_QROWS3, P_QROWS4, P_QROWS5, P_QROWS6,
-    P_QROWS7, P_QROWS8, P_HCMEAN, P_GA2F, P_GA3F, P_GA2, P_GA3, P_GROWS4F, P_GROWS4, P_QMM8, P_GQMM4, P_COUNT
+    P_QROWS7, P_QROWS8, P_HCMEAN, P_GA2F, P_GA3F, P_GA2, P_GA3, P_GROWS4F, P_GROWS4, P_QMM8, P_GQMM4, P_NAXQMM8, P_NAXGQMM4, P_COUNT  // the last two optional (nax.metal)
 };
 static const char *const pso_names[P_COUNT] = {
     "qmv_fast_mxfp8_bf16", "qmv_mxfp8_bf16", "gather_qmv_fast_mxfp4_bf16", "gather_qmv_mxfp4_bf16", "qmv_affine8_bf16",
@@ -39,7 +39,7 @@ static const char *const pso_names[P_COUNT] = {
     "qmv_rows3_fast_mxfp8_bf16", "qmv_rows4_fast_mxfp8_bf16", "qmv_rows5_fast_mxfp8_bf16", "qmv_rows6_fast_mxfp8_bf16",
     "qmv_rows7_fast_mxfp8_bf16", "qmv_rows8_fast_mxfp8_bf16", "hc_mean_bf16", "gather_qmv_fast_affine2_bf16",
     "gather_qmv_fast_affine3_bf16", "gather_qmv_affine2_bf16", "gather_qmv_affine3_bf16", "gather_rows4_fast_mxfp4_bf16", "gather_rows4_mxfp4_bf16", "qmm_mxfp8_bf16",
-    "gather_qmm_mxfp4_bf16",
+    "gather_qmm_mxfp4_bf16", "nax_qmm_mxfp8_bf16", "nax_gather_qmm_mxfp4_bf16",
 };
 
 typedef struct {
@@ -1415,7 +1415,8 @@ static int pf_alloc(dsn_engine *e) {
     return 0;
 }
 
-// prefill's dense matmul (prefill_fast): M quantized rows xq [M, K] into y [M, N], 32 × 32 tiles
+// prefill's dense matmul (prefill_fast): M quantized rows xq [M, K] into y [M, N], on the matrix
+// units (nax.metal) when Metal 4 has them, else quantized.metal's qmm_mx
 static void qmm8(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *name, int y, int32_t K, int M) {
     char wn[160], sn[160];
     snprintf(wn, sizeof wn, "%s.weight", name);
@@ -1427,7 +1428,8 @@ static void qmm8(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *nam
     }
     const int32_t N = (int32_t)t->shape[0], Mv = M;
     dsn_arg a[] = {AT(wbuf(e, layer), woff(e, layer, wn)), AT(wbuf(e, layer), woff(e, layer, sn)), BUF(xq), BUF(y), VAL(K), VAL(N), VAL(Mv)};
-    run(e, b, P_QMM8, a, 7, (uint32_t)(N + 31) / 32, (uint32_t)(M + 31) / 32, 1, 128, 1);
+    const int nax = e->pso[P_NAXQMM8] >= 0, bn = nax ? 64 : 32;  // the matrix units' tile is 64 wide
+    run(e, b, nax ? P_NAXQMM8 : P_QMM8, a, 7, (uint32_t)(N + bn - 1) / (uint32_t)bn, (uint32_t)(M + 31) / 32, 1, 128, 1);
 }
 
 // Rows [r0, r0 + L) of a prefill buffer (row stride rs bytes) to rows [0, L) of a forward buffer,
@@ -1549,9 +1551,11 @@ static int pf_moe(dsn_engine *e, int layer, int n) {
     } a13 = {e->slot_stride, {p1->q_off, p3->q_off}, {p1->s_off, p3->s_off}, p1->in, p1->out, (uint32_t)e->slots0, ng},
       a2 = {e->slot_stride, {p2->q_off, p2->q_off}, {p2->s_off, p2->s_off}, p2->in, p2->out, (uint32_t)e->slots0, ng};
     const int fast2 = p2->in % 512 == 0;
+    const int gk = e->pso[P_NAXGQMM4] >= 0 ? P_NAXGQMM4 : P_GQMM4;  // the matrix units when there
+    const uint32_t gbn = gk == P_NAXGQMM4 ? 64 : 32;
     if (fast) {
         dsn_arg a[] = {BUF(e->slab[0]), BUF(e->pxq), BUF(e->pge), BUF(e->ptiles), VAL(a13), BUF(e->slab[1]), BUF(e->pue), BUF(e->pxr), BUF(e->pyr)};
-        run(e, b, P_GQMM4, a, 9, (uint32_t)(p1->out + 31) / 32, 1, 2 * ng, 128, 1);
+        run(e, b, gk, a, 9, (uint32_t)(p1->out + gbn - 1) / gbn, 1, 2 * ng, 128, 1);
     } else {
         dsn_arg a[] = {BUF(e->slab[0]), BUF(e->pxq), BUF(e->pge), BUF(e->pgroups), VAL(a13), BUF(e->slab[1]), BUF(e->pue)};
         run(e, b, P_GROWS4F, a, 7, 1, (uint32_t)p1->out / 8, 2 * ng, 32, 2);
@@ -1564,7 +1568,7 @@ static int pf_moe(dsn_engine *e, int layer, int n) {
     if (fast) {
         // w2 reads each pair's own row of phe
         dsn_arg a[] = {BUF(e->slab[0]), BUF(e->phe), BUF(e->poe), BUF(e->ptiles), VAL(a2), BUF(e->slab[1]), BUF(e->poe), BUF(e->pyr), BUF(e->pyr)};
-        run(e, b, P_GQMM4, a, 9, (uint32_t)(p2->out + 31) / 32, 1, ng, 128, 1);
+        run(e, b, gk, a, 9, (uint32_t)(p2->out + gbn - 1) / gbn, 1, ng, 128, 1);
     } else {
         dsn_arg a[] = {BUF(e->slab[0]), BUF(e->phe), BUF(e->poe), AT(e->pgroups, (uint64_t)np * 18 * 4), VAL(a2), BUF(e->slab[1]), BUF(e->poe)};
         run(e, b, fast2 ? P_GROWS4F : P_GROWS4, a, 7, 1, (uint32_t)p2->out / 8, ng, 32, 2);
@@ -2189,8 +2193,19 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
         snprintf(path, sizeof path, "%s/%s", o->metal_dir, libs[i]);
         if (dsn_gpu_library(e->g, path, err, errlen)) goto fail;
     }
-    for (int p = 0; p < P_COUNT; p++)
+    for (int p = 0; p < P_NAXQMM8; p++)
         if ((e->pso[p] = dsn_gpu_pipeline(e->g, pso_names[p], err, errlen)) < 0) goto fail;
+    // the kernels on the matrix units (nax.metal) need Metal 4, macOS 26.2; without them prefill_fast
+    // takes quantized.metal's matmuls
+    e->pso[P_NAXQMM8] = e->pso[P_NAXGQMM4] = -1;
+    {
+        char path[4096], e2[512];
+        snprintf(path, sizeof path, "%s/nax.metal", o->metal_dir);
+        if (!dsn_gpu_library(e->g, path, e2, sizeof e2)) {
+            e->pso[P_NAXQMM8] = dsn_gpu_pipeline(e->g, pso_names[P_NAXQMM8], e2, sizeof e2);
+            e->pso[P_NAXGQMM4] = dsn_gpu_pipeline(e->g, pso_names[P_NAXGQMM4], e2, sizeof e2);
+        }
+    }
     if (load_engram_hash(e, err, errlen)) goto fail;
 
     for (int i = 0; i < A->n_layers; i++) e->engram_of[i] = -1;
