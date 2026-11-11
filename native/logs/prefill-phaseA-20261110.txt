@@ -35,3 +35,9 @@ prefill_fast (the MoE through them), long1200 --prefill 1024: 25.69 s against 25
 14.64 against 15.18; KL against the exact run 0.0255 on the prefilled rows (973 of 1,024 same top
 token), 0.0227 on the 176 decoded after (156 of 176). No gain: an expert gets about 25 rows per layer,
 one partly filled tile, where these kernels are no faster than 4 rows at a time.
+
+Prefill from an empty sequence (dsn_run --from-scratch: dsn_engine_reset, then the dump's prompt through dsn_engine_prefill, in place of the reference's saved state); agreement with the reference's top tokens, and KL against the run from the saved state:
+  decode160 (8-token prompt, 3.3 s): 142 of 152 (140 from the saved state); KL mean 0.0346, max 0.68; 140 of 152 same top
+  decode700p600 (600-token prompt, 19.1 s): 97 of 100 (99); KL 0.0267, max 0.51; 96 of 100
+  long1200 (8-token prompt): 1,138 of 1,200 (1,141; the noise run 1,138); KL 0.0248, max 0.89; 1,140 of 1,200
+  sess-tagrle (1,794-token first turn, two chunks, 42.2 s from a cold cache): reply NLL 0.2246 (0.2257 from the saved state), replies 18.65 tok/s; the same top token as the saved-state run at 12,174 of 12,305 steps

@@ -48,11 +48,15 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
 void dsn_engine_close(dsn_engine *e);
 
 const dsn_args *dsn_engine_args(const dsn_engine *e);
+int dsn_engine_position(const dsn_engine *e);  // tokens in the sequence so far
 dsn_gpu *dsn_engine_gpu(dsn_engine *e);
 
 // The sequence state from a reference dump's saved state (smoke/dump_reference.py): window rings,
 // compressed rows, indexer keys, compressor tails, the position and the Engram history.
 int dsn_engine_load_dump_state(dsn_engine *e, const char *dump_dir, char *err, size_t errlen);
+
+// An empty sequence at position 0, to prefill a prompt from its start.
+void dsn_engine_reset(dsn_engine *e);
 
 // Feeds L tokens (1 to 8) at the current position in one forward: a verify batch, or a prefill
 // chunk. logits, if given, gets L rows of vocab_size floats. Each row is bit-identical to feeding
@@ -89,7 +93,7 @@ int dsn_engine_load_draft_inputs(dsn_engine *e, const char *draft_dir, int row);
 // Feeds one token at the current position: the forward with L = 1.
 int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen);
 
-// Feeds n tokens (1 to 1,024) at the current position, layer by layer: each layer runs on every
+// Feeds n tokens at the current position, layer by layer (1,024 at a time): each layer runs on every
 // token before the next, so each expert is read once for all its tokens ([docs/prefill.md]). Each
 // row's logits, and the state it leaves, are bit-identical to feeding the tokens one at a time.
 // logits, if given, gets every row's (all_rows) or the last row's. dsn_engine_trim can't follow it.

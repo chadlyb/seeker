@@ -1576,7 +1576,8 @@ static int pf_moe(dsn_engine *e, int layer, int n) {
     return end_batch(e, b) ? fail(e, "layer %d: prefill moe", layer) : 0;
 }
 
-int dsn_engine_prefill(dsn_engine *e, const int *tokens, int n, int keep, float *logits, int all_rows, char *err, size_t errlen) {
+// one prefill call of at most PF_CAP tokens (dsn_engine_prefill splits longer prompts)
+static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *logits, int all_rows, char *err, size_t errlen) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, V = (uint32_t)A->vocab_size;
     const uint64_t XS = (uint64_t)4 * D * 2, MS = (uint64_t)A->n_layers * 24 * 4, TK = (uint64_t)A->index_topk * 4;
@@ -1703,6 +1704,21 @@ int dsn_engine_prefill(dsn_engine *e, const int *tokens, int n, int keep, float 
     e->fw_rows = 1;  // a trim after a prefill keeps everything
     e->st.steps += (uint64_t)n;
     e->st.step_s += now_s() - t0;
+    return 0;
+}
+
+int dsn_engine_prefill(dsn_engine *e, const int *tokens, int n, int keep, float *logits, int all_rows, char *err, size_t errlen) {
+    // a long prompt in chunks of PF_CAP, in order, as consecutive forwards would feed it; with
+    // bounded replay only the last chunk replays, and it carries at least keep tokens (the
+    // reference's engine.py _prefill)
+    const int V = e->bd.args.vocab_size, kk = keep > 0 ? keep : 0;
+    for (int c0 = 0, m; c0 < n; c0 += m) {
+        m = n - c0;
+        if (m > PF_CAP) m = m - kk < PF_CAP ? m - kk : PF_CAP;
+        const int last = c0 + m == n;
+        float *lg = !logits ? NULL : all_rows ? logits + (size_t)c0 * V : last ? logits : NULL;
+        if (pf_chunk(e, tokens + c0, m, keep >= 0 && !last ? 0 : keep, lg, all_rows, err, errlen)) return -1;
+    }
     return 0;
 }
 
@@ -2325,6 +2341,8 @@ void dsn_engine_close(dsn_engine *e) {
     free(e);
 }
 
+int dsn_engine_position(const dsn_engine *e) { return e->pos; }
+
 const dsn_args *dsn_engine_args(const dsn_engine *e) { return &e->bd.args; }
 dsn_gpu *dsn_engine_gpu(dsn_engine *e) { return e->g; }
 void dsn_engine_keep_layer_outputs(dsn_engine *e, uint16_t *keep) { e->keep = keep; }
@@ -2424,6 +2442,17 @@ int dsn_engine_load_dump_state(dsn_engine *e, const char *dump_dir, char *err, s
     }
     json_free(&m);
     return 0;
+}
+
+// an empty sequence at position 0: nothing in the windows, the compressors or the Engram history
+void dsn_engine_reset(dsn_engine *e) {
+    const dsn_args *A = &e->bd.args;
+    e->pos = 0, e->n_cids = 0, e->fw_rows = 0, e->n_pend = 0;
+    for (int i = 0; i < A->n_layers; i++) {
+        for (int j = 0; j < WIN_MAX; j++) e->ring_pos[i][j] = -1;
+        e->probe_for[i] = 0;
+        if (e->is_source[i]) e->comp[i].n = e->comp[i].n_index = e->comp[i].has_tail = 0;
+    }
 }
 
 // ---- snapshots

@@ -27,7 +27,7 @@ smoke_files=(smoke.py long_prompt.py trace_routes.py simulate_cache.py profile_d
 # apply_fp4_runtime.py changes these on the Mac, so --check can't compare them with the reference.
 patched_files=(deepinfer_mac/format.py deepinfer_mac/store.py deepinfer_mac/model/model.py)
 mac_py=${DEPLOY_PY:-'~/vllm-metal/venv/bin/python'}
-server_files=(dsserve.py test_dsserve.py run-server.sh)
+server_files=(dsserve.py test_dsserve.py run-server.sh native_llm.py test_native.py)
 corpus_files=(
     inference/model.py encoding/encoding.py inference/kernel.py README.md inference/convert.py
     inference/generate.py inference/engram.py inference/image_processor.py inference/vision.py

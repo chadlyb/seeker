@@ -9,7 +9,7 @@ FRAMEWORKS = -framework Metal -framework Foundation
 BUILD = build
 CORE = $(BUILD)/json.o $(BUILD)/safetensors.o $(BUILD)/build.o $(BUILD)/gpu.o $(BUILD)/resident.o $(BUILD)/npy.o $(BUILD)/readq.o $(BUILD)/engine.o
 
-all: $(BUILD)/metal_smoke $(BUILD)/dsn_inspect $(BUILD)/dsn_kernels $(BUILD)/dsn_layer_test $(BUILD)/dsn_run $(BUILD)/dsn_batch_test $(BUILD)/dsn_draft_test $(BUILD)/dsn_gen $(BUILD)/dsn_pread
+all: $(BUILD)/metal_smoke $(BUILD)/dsn_inspect $(BUILD)/dsn_kernels $(BUILD)/dsn_layer_test $(BUILD)/dsn_run $(BUILD)/dsn_batch_test $(BUILD)/dsn_draft_test $(BUILD)/dsn_gen $(BUILD)/dsn_pread $(BUILD)/libdsnative.dylib
 
 $(BUILD)/%.o: src/%.c src/*.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -51,3 +51,7 @@ clean:
 	rm -rf $(BUILD)
 
 .PHONY: all clean
+
+# the engine as a library for other languages (src/dsnative.h; server/native_llm.py)
+$(BUILD)/libdsnative.dylib: $(BUILD)/dsnative.o $(CORE)
+	$(CC) -dynamiclib -install_name @rpath/libdsnative.dylib $^ -o $@ $(FRAMEWORKS)

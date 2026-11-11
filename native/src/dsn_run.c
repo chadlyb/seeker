@@ -7,7 +7,7 @@
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
 //             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late [--probe-depth 2] [--probe-always] [--probe-lite | --probe-full N]]
 //             [--read-workers 8] [--read-chunk-kib 1024 (-1: whole records)] [--read-fifo]
-//             [--save-logits FILE] [--compare-logits FILE] [--dump-routes FILE] [--prefill N [--prefill-keep 140] [--prefill-fast]] [--profile]
+//             [--save-logits FILE] [--compare-logits FILE] [--dump-routes FILE] [--prefill N [--prefill-keep 140] [--prefill-fast]] [--from-scratch] [--profile]
 //
 // Each step also prints the NLL of the text's next token. --save-logits writes every step's logits to
 // FILE (f32); a later run with --compare-logits FILE prints each step's KL from them, for a lossy
@@ -113,7 +113,7 @@ int main(int argc, char **argv) {
     }
     const char *dump = argv[3];
     double cache_gib = 48;
-    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, prefill = 0, prefill_keep = -1, nowait = NOWAIT_OFF;
+    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, prefill = 0, prefill_keep = -1, from_scratch = 0, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
     int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, prefill_fast = 0, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
@@ -130,6 +130,7 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--prefill")) prefill = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--prefill-keep")) prefill_keep = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--prefill-fast")) prefill_fast = 1;
+        else if (!strcmp(argv[i], "--from-scratch")) from_scratch = 1;
         else if (!strcmp(argv[i], "--trim")) trim = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--nowait")) {
             const char *m = argv[++i];
@@ -167,7 +168,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     printf("{\"event\": \"open\", \"seconds\": %.1f, \"cache_gib\": %.0f}\n", now_s() - t0, cache_gib);
-    if (dsn_engine_load_dump_state(e, dump, err, sizeof err)) {
+    if (!from_scratch && dsn_engine_load_dump_state(e, dump, err, sizeof err)) {
         fprintf(stderr, "state: %s\n", err);
         return 1;
     }
@@ -181,6 +182,20 @@ int main(int argc, char **argv) {
     int64_t P;
     json_get_int(&meta, "prefill", &P);
     const int n_tok = (int)tokens->len;
+    if (from_scratch) {
+        // --from-scratch: an empty sequence, then the dump's prompt through dsn_engine_prefill, in
+        // place of the state the reference saved after it
+        int *pt = malloc((size_t)P * sizeof *pt);
+        for (int i = 0; i < (int)P; i++) pt[i] = (int)tokens->items[i].number;
+        dsn_engine_reset(e);
+        const double tp = now_s();
+        if (dsn_engine_prefill(e, pt, (int)P, prefill_keep, NULL, 0, err, sizeof err)) {
+            fprintf(stderr, "prefill from scratch: %s\n", err);
+            return 1;
+        }
+        printf("{\"event\": \"from_scratch\", \"tokens\": %d, \"seconds\": %.2f}\n", (int)P, now_s() - tp);
+        free(pt);
+    }
     // the per-step record: top token and log-sum-exp; -1 where the reference didn't decode the step
     int *ref_top = malloc((size_t)n_tok * sizeof *ref_top);
     for (int i = 0; i < n_tok; i++) ref_top[i] = -1;

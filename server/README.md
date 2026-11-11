@@ -18,6 +18,16 @@ The 90 GiB cache suits the current build, and peaked at about 102 GiB of MLX mem
 pkill -f dsserve.py
 ```
 
+### With dsnative
+
+`--engine native` serves through our own engine ([native/docs/serving.md](../native/docs/serving.md)) instead of the reference runtime. Build dsnative on the Mac first (`cd ~/dsnative && make`), then:
+
+```bash
+~/deepinfer-smoke/run-server.sh --engine native --native ~/dsnative --cache-gb 95
+```
+
+Sampling, grammars and the API are the same. Prefill is exact but slower than the reference's for now, and decoding is plain, without DSpark. [test_native.py](test_native.py) checks the engine through the same interface without HTTP.
+
 `run-server.sh` turns on these speed changes by default:
 - the one-kernel hc Sinkhorn (`DEEPINFER_HC_KERNEL`),
 - DSpark speculative decoding (`DEEPINFER_ENABLE_MTP_VARLEN`),

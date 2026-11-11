@@ -543,11 +543,25 @@ def main():
     ap.add_argument("--port", type=int, default=8041)
     ap.add_argument("--cache-gb", type=float, default=64.0)
     ap.add_argument("--max-prompt-tokens", type=int, default=128000)
+    ap.add_argument("--engine", choices=("reference", "native"), default="reference",
+                    help="native: dsnative (native/), with the reference engine's sampling")
+    ap.add_argument("--native", type=Path, help="dsnative's folder on this machine, with build/libdsnative.dylib and metal/")
     a = ap.parse_args()
     sys.path[:0] = [str(a.code), str(a.model)]  # the build folder holds DeepSeek's encoding.py
     import encoding as enc
 
+    def load_native():
+        from deepinfer_mac.engine import EOS_ID, SamplingParams
+        from native_llm import NativeLLM
+
+        t = time.perf_counter()
+        llm = NativeLLM(a.model, a.native, a.cache_gb)
+        print(json.dumps({"event": "loaded", "engine": "dsnative", "load_s": round(time.perf_counter() - t, 1), "cache_gb": a.cache_gb}), flush=True)
+        return llm, SamplingParams, EOS_ID
+
     def load():
+        if a.engine == "native":
+            return load_native()
         import hc_kernel
         import speed_patches
         from deepinfer_mac.engine import EOS_ID, LLM, SamplingParams

@@ -2,7 +2,7 @@
 
 Our own inference engine for DeepSeek V4.1 Flash on the Mac, written in C, Objective-C and Metal. It reads the same build as the reference runtime (`~/models/dsv41-mac`) and streams routed experts from the SSD.
 
-**Status:** the engine decodes, starting from a reference dump's saved state, with every op checked against the reference runtime. It agrees with the reference's top token 91% of the time over 152 steps, which is the reference's own agreement with itself under one-ULP noise, and takes 39 ms per token with all experts cached at 700 tokens of context, against the reference runtime's 49 ms at 160. With experts read from the SSD and an 80 GiB cache, it decodes 1,200 tokens at 10.0 tok/s, against 8.2 for the reference runtime without its speed patches. Agreement stays at the noise floor over that run. On a real agent session's tokens with a 95 GiB cache, the best size on the Mac, replies decode at 17.4 tok/s. It prefills prompts layer by layer, bit-identical to decoding them one at a time ([docs/prefill.md](docs/prefill.md)), but can't serve requests yet. See [TODO.md](TODO.md).
+**Status:** the engine decodes, starting from a reference dump's saved state, with every op checked against the reference runtime. It agrees with the reference's top token 91% of the time over 152 steps, which is the reference's own agreement with itself under one-ULP noise, and takes 39 ms per token with all experts cached at 700 tokens of context, against the reference runtime's 49 ms at 160. With experts read from the SSD and an 80 GiB cache, it decodes 1,200 tokens at 10.0 tok/s, against 8.2 for the reference runtime without its speed patches. Agreement stays at the noise floor over that run. On a real agent session's tokens with a 95 GiB cache, the best size on the Mac, replies decode at 17.4 tok/s. It prefills prompts layer by layer, bit-identical to decoding them one at a time ([docs/prefill.md](docs/prefill.md)), and serves requests through dsserve ([docs/serving.md](docs/serving.md)). See [TODO.md](TODO.md).
 
 **Why:** the reference runtime's speed is limited by MLX's per-op overhead, not by the GPU. A native engine can encode whole layers ahead and sync once per layer or less. The aim is the project's target of 20–25 tok/s ([TODO.md](../TODO.md#target)).
 
@@ -53,6 +53,7 @@ Only the Command Line Tools are needed. Shaders compile at runtime.
 | [docs/dspark-reference.md](docs/dspark-reference.md) | How the reference runtime does DSpark: drafts, verify, acceptance, state rollback |
 | [docs/ghost-pass.md](docs/ghost-pass.md) | Design of the ghost pass: dry layers during read waits, to start reads earlier |
 | [docs/prefill.md](docs/prefill.md) | Design of prefill: bounded replay, layer-major processing, the read cost, phases toward serving |
+| [docs/serving.md](docs/serving.md) | Serving: the C API, the Python adapter dsserve loads with `--engine native`, what's missing |
 
 Terms are in the project's [GLOSSARY.md](../GLOSSARY.md).
 
