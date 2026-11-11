@@ -14,6 +14,7 @@ dsn_engine *dsn_open(const char *model_dir, const char *metal_dir, double cache_
     o.probe_depth = 2;
     o.probe_full = -1;
     o.attn_mma = 1;
+    o.prefill_fast = 1;
     o.prefill_ahead = 1;
     dsn_engine *e = dsn_engine_open(model_dir, &o, err, errlen);
     if (e) dsn_engine_reset(e);

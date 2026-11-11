@@ -6,8 +6,10 @@ sampling, grammars and the output records are the reference engine's own code, s
 samples the same way. Prefix reuse follows the reference's `_prefill`: the live sequence when the
 new prompt extends it, else a snapshot taken one token before the previous prompt's end.
 
-Prefill is exact: the state it leaves is the one decoding the prompt token by token would leave
-(native/docs/prefill.md). DSpark isn't wired yet, so decoding is plain.
+Prefill runs through dsnative's matmul kernels (prefill_fast): its state equals the one decoding the
+prompt token by token would leave, to rounding (KL 0.021 on the steps after; the same reply NLL;
+native/docs/prefill.md). Each decoding step runs the exact kernels. DSpark isn't wired yet, so
+decoding is plain.
 """
 
 import ctypes

@@ -1,8 +1,8 @@
 // The engine for other languages: a C ABI with plain arguments, for Python's ctypes
-// (server/native_llm.py). It wraps engine.h with the settings measured best for exact decoding:
-// provisional-routing prefetch two layers ahead, no old next-layer guesses, the GPU filler,
-// prefill reading each next layer's guessed experts ahead,
-// attention on the matrix units.
+// (server/native_llm.py). It wraps engine.h with the settings measured best: provisional-routing
+// prefetch two layers ahead, no old next-layer guesses, the GPU filler, attention on the matrix
+// units; prefill through the matmul kernels (prefill_fast: equal to exact to rounding), reading
+// each next layer's guessed experts ahead.
 // Calls on one handle must come from one thread at a time.
 
 #ifndef DSNATIVE_H
@@ -24,8 +24,9 @@ int dsn_position(const dsn_engine *e);  // tokens in the sequence
 // An empty sequence
 void dsn_reset(dsn_engine *e);
 
-// Feeds n tokens layer by layer, exact (engine.h: dsn_engine_prefill). logits, if given, gets the
-// last token's (vocab_size floats). 0, or -1 with a message in err.
+// Feeds n tokens layer by layer, through the matmul kernels (engine.h: dsn_engine_prefill,
+// prefill_fast). logits, if given, gets the last token's (vocab_size floats). 0, or -1 with a
+// message in err.
 int dsn_prefill(dsn_engine *e, const int *tokens, int n, float *logits, char *err, size_t errlen);
 
 // Feeds one token; logits, if given, gets its vocab_size floats
