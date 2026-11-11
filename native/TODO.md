@@ -67,7 +67,10 @@ Not worth more time: eviction policy (at most 6% fewer misses in simulation), wi
 ### Lossy, optional
 
 - **The no-wait mode** (below): keeping 85% of the weight gives 22.3 tok/s at +0.4% reply NLL, 80% 23.7 at +1.3%, 70% 24.2 at +1.9% (with attention on the matrix units). Next: the scoring sets.
-- **Bounded replay in prefill** (`--prefill-keep 140`, as DeepSeek serves): on the session slice, before prefill read less, 43.1 s of prefill against 64.1 at +1.0% reply NLL (0.17646 against 0.17463; [log](logs/prefill-reads-20261111.txt)). Not yet measured on the current tree, nor wired into the library.
+- **Both lossy options on the current tree, and in serving** ([log](logs/lossy-serving-20261111.txt)). On the session slice (exact: prefill 37.2 s, decoding 19.8 tok/s, NLL 0.17463):
+  - **No-wait keeping 85%: decoding 23.3 tok/s (+17%) at +0.07% NLL;** the long reply runs at 25.4 tok/s. The better trade by far.
+  - **Bounded replay** (`--prefill-keep 140`, as DeepSeek serves): prefill 30.8 s (−17%) at +2.1% NLL. With exact prefill now fast, it saves 5% of the slice.
+  - dsserve takes them as `--native-nowait-mass 0.85` and `--native-prefill-keep 140` (`dsn_set_lossy`), both off by default.
 - **Tried and dropped, 2026-11-11** ([log](logs/lossy-experiments-20261111.txt), with the code as a patch beside it):
   - **Dense weights at 4 bits,** emulated by rounding every mxfp8 projection to mxfp4's values at load: KL 0.094 and NLL +2.6% on `long1200`, for at most 12% (5.5 ms of GPU per token). The no-wait mode at 70% costs the same for 27%.
   - **A grace period for the no-wait mode** (wait up to 300 µs for a left-out expert's read, the "deadline" idea): 0.4 of 15 left-out experts per token landed in time, and it ran 3% slower. A left-out read is a whole record away.

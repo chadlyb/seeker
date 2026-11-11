@@ -552,6 +552,11 @@ def main():
     ap.add_argument("--engine", choices=("reference", "native"), default="reference",
                     help="native: dsnative (native/), with the reference engine's sampling")
     ap.add_argument("--native", type=Path, help="dsnative's folder on this machine, with build/libdsnative.dylib and metal/")
+    ap.add_argument("--native-nowait-mass", type=float, default=0.0,
+                    help="dsnative, lossy: decoding leaves out routed experts not yet read while those kept carry this share "
+                         "of the routing weight (0.85 is the mild setting); 0 waits for every read")
+    ap.add_argument("--native-prefill-keep", type=int, default=0,
+                    help="dsnative, lossy: bounded replay, the decoder layers on a prompt's last N tokens only (140); 0: every token")
     a = ap.parse_args()
     sys.path[:0] = [str(a.code), str(a.model)]  # the build folder holds DeepSeek's encoding.py
     import encoding as enc
@@ -561,8 +566,9 @@ def main():
         from native_llm import NativeLLM
 
         t = time.perf_counter()
-        llm = NativeLLM(a.model, a.native, a.cache_gb)
-        print(json.dumps({"event": "loaded", "engine": "dsnative", "load_s": round(time.perf_counter() - t, 1), "cache_gb": a.cache_gb}), flush=True)
+        llm = NativeLLM(a.model, a.native, a.cache_gb, a.native_nowait_mass, a.native_prefill_keep)
+        print(json.dumps({"event": "loaded", "engine": "dsnative", "load_s": round(time.perf_counter() - t, 1), "cache_gb": a.cache_gb,
+                          "nowait_mass": a.native_nowait_mass, "prefill_keep": a.native_prefill_keep}), flush=True)
         return llm, SamplingParams, EOS_ID
 
     def load():

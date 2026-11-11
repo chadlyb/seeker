@@ -8,8 +8,8 @@ new prompt extends it, else a snapshot taken one token before the previous promp
 
 Prefill runs through dsnative's matmul kernels (prefill_fast): its state equals the one decoding the
 prompt token by token would leave, to rounding (KL 0.021 on the steps after; the same reply NLL;
-native/docs/prefill.md). Each decoding step runs the exact kernels. DSpark isn't wired yet, so
-decoding is plain.
+native/docs/prefill.md). Each decoding step runs the exact kernels, unless the optional lossy
+settings are on (`nowait_mass`, `prefill_keep`). DSpark isn't wired yet, so decoding is plain.
 """
 
 import ctypes
@@ -20,7 +20,9 @@ import numpy as np
 
 
 class NativeLLM:
-    def __init__(self, model, native, cache_gb=95.0):
+    def __init__(self, model, native, cache_gb=95.0, nowait_mass=0.0, prefill_keep=0):
+        """nowait_mass and prefill_keep turn on dsnative's optional, lossy speedups (dsn_set_lossy in
+        native/src/dsnative.h); 0 leaves each off."""
         from tokenizers import Tokenizer
 
         self.root = Path(model).expanduser()
@@ -32,6 +34,7 @@ class NativeLLM:
         lib.dsn_position.restype, lib.dsn_position.argtypes = i, [p]
         lib.dsn_context_limit.restype, lib.dsn_context_limit.argtypes = i, [p]
         lib.dsn_reset.restype, lib.dsn_reset.argtypes = None, [p]
+        lib.dsn_set_lossy.restype, lib.dsn_set_lossy.argtypes = None, [p, d, i]
         lib.dsn_prefill.restype, lib.dsn_prefill.argtypes = i, [p, ctypes.POINTER(i), i, f, s, ctypes.c_size_t]
         lib.dsn_step.restype, lib.dsn_step.argtypes = i, [p, i, f, s, ctypes.c_size_t]
         lib.dsn_snapshot_take.restype, lib.dsn_snapshot_take.argtypes = p, [p]
@@ -42,6 +45,8 @@ class NativeLLM:
         self.h = lib.dsn_open(str(self.root).encode(), str(native / "metal").encode(), cache_gb, self._err, 512)
         if not self.h:
             raise RuntimeError("dsnative: " + self._err.value.decode())
+        if nowait_mass or prefill_keep:
+            lib.dsn_set_lossy(self.h, nowait_mass, prefill_keep)
         self.vocab_size = lib.dsn_vocab_size(self.h)
         self.max_context = lib.dsn_context_limit(self.h)  # prompt and reply together; dsserve keeps requests inside it
         self._logits = np.empty(self.vocab_size, dtype=np.float32)

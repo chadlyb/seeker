@@ -30,6 +30,14 @@ void dsn_reset(dsn_engine *e);
 // message in err.
 int dsn_prefill(dsn_engine *e, const int *tokens, int n, float *logits, char *err, size_t errlen);
 
+// Optional and lossy, both off after dsn_open (../TODO.md, "Lossy, optional"):
+// - nowait_mass in (0, 1): decoding leaves out a routed expert that isn't in the cache yet, the
+//   lightest first, while the experts kept carry at least that share of the routing weight (0.85
+//   is the mild setting). 0 waits for every read.
+// - prefill_keep >= 1: bounded replay, as DeepSeek serves: the layers after the last KV source run
+//   only on a prompt's last prefill_keep tokens (140). Negative runs them on every token.
+void dsn_set_lossy(dsn_engine *e, double nowait_mass, int prefill_keep);
+
 // Feeds one token; logits, if given, gets its vocab_size floats
 int dsn_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen);
 

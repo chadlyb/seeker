@@ -2703,6 +2703,10 @@ dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e) {
     dsn_readq_counters(e->rq, &st.read_bytes, &st.drive_busy_s);
     return st;
 }
+void dsn_engine_set_nowait(dsn_engine *e, int nowait, int nowait_max, double nowait_mass) {
+    e->nowait = nowait, e->nowait_max = nowait_max, e->nowait_mass = nowait_mass;
+}
+
 void dsn_engine_stats_reset(dsn_engine *e) { memset(&e->st, 0, sizeof e->st); }
 
 // ---- state from a reference dump

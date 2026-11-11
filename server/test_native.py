@@ -19,13 +19,15 @@ def main():
     ap.add_argument("--model", type=Path, required=True)
     ap.add_argument("--native", type=Path, required=True)
     ap.add_argument("--cache-gb", type=float, default=95.0)
+    ap.add_argument("--nowait-mass", type=float, default=0.0, help="lossy: see dsserve.py --native-nowait-mass")
+    ap.add_argument("--prefill-keep", type=int, default=0, help="lossy: see dsserve.py --native-prefill-keep")
     a = ap.parse_args()
     sys.path[:0] = [str(Path(__file__).resolve().parent), str(a.code), str(a.model)]
     import encoding as enc
     from deepinfer_mac.engine import EOS_ID, SamplingParams
     from native_llm import NativeLLM
 
-    llm = NativeLLM(a.model, a.native, a.cache_gb)
+    llm = NativeLLM(a.model, a.native, a.cache_gb, a.nowait_mass, a.prefill_keep)
     messages = [{"role": "user", "content": "In two sentences: why do Mixture-of-Experts models need fast storage when the experts don't fit in memory?"}]
     for turn in range(2):
         prompt = enc.encode_messages(messages, thinking_mode="chat")

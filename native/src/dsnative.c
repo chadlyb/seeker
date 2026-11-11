@@ -31,8 +31,17 @@ int dsn_context_limit(const dsn_engine *e) { return dsn_engine_context_limit(e);
 
 void dsn_reset(dsn_engine *e) { dsn_engine_reset(e); }
 
+// dsn_set_lossy's bounded replay: one engine per process serves, so one setting does
+static int prefill_keep = -1;
+
+void dsn_set_lossy(dsn_engine *e, double nowait_mass, int keep) {
+    const int on = nowait_mass > 0 && nowait_mass < 1;
+    dsn_engine_set_nowait(e, on ? NOWAIT_RENORM : NOWAIT_OFF, 6, on ? nowait_mass : 0);
+    prefill_keep = keep >= 1 ? keep : -1;
+}
+
 int dsn_prefill(dsn_engine *e, const int *tokens, int n, float *logits, char *err, size_t errlen) {
-    return dsn_engine_prefill(e, tokens, n, -1, logits, 0, err, errlen);
+    return dsn_engine_prefill(e, tokens, n, prefill_keep, logits, 0, err, errlen);
 }
 
 int dsn_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen) { return dsn_engine_step(e, token, logits, err, errlen); }

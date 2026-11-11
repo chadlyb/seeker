@@ -1,0 +1,24 @@
+The lossy options on the current tree, 2026-11-11: the session slice (dsn_run sess-tagrle --cache-gib 95 --replay 0
+--from-scratch --session --prefill-fast --prefill-ahead --max-tokens 5480, plus each line's options; run from a
+bash script, since zsh on the Mac doesn't split a variable holding several options).
+
+                                                            prefill   decode (tok/s)    total     NLL (1,853 steps)
+  exact: --probe-prefetch --spec-k 0                         37.2 s    93.5 s (19.81)   130.7 s   0.17463
+  --probe-prefetch --spec-k 0 --prefill-keep 140             30.8      93.5             124.3     0.17827 (+2.1%)
+  --nowait renorm --nowait-mass 0.85 --spec-k 3              37.4      79.6 (23.3)      117.0     0.17476 (+0.07%)
+  both                                                       30.8      79.3             110.1     0.17856 (+2.3%)
+
+- No-wait at 85%: 8.59 experts left out per token; the 1,506-token reply decodes at 25.4 tok/s (59.37 s against
+  70.08), the 236-token one at 18.7 (15.9).
+- Bounded replay: the 1,731-token prompt in 9.95 s (174 tok/s; GPU 5.22 s) against 12.17, the cold first prompt
+  in 17.98 s against 22.16. Now that exact prefill is fast, it buys 5% of the slice for 2.1% NLL.
+
+{"event": "session", "prompt_tokens": 3628, "prefill_s": 30.8, "prefill_tok_s": 117.7, "reply_tokens": 1852, "decode_s": 93.5, ...}  keep 140
+{"event": "quality", "nll_steps": 1853, "nll_mean": 0.17827}
+{"event": "session", "prompt_tokens": 3628, "prefill_s": 37.4, "prefill_tok_s": 97.0, "reply_tokens": 1852, "decode_s": 79.6, ...}   no-wait 0.85
+{"event": "quality", "nll_steps": 1853, "nll_mean": 0.17476}
+{"event": "session", "prompt_tokens": 3628, "prefill_s": 30.8, "prefill_tok_s": 117.7, "reply_tokens": 1852, "decode_s": 79.3, ...}  both
+{"event": "quality", "nll_steps": 1853, "nll_mean": 0.17856}
+
+Through the library (server/test_native.py, two greedy chat turns, cold start; --nowait-mass 0.85 --prefill-keep 140
+against none): both runs answer sensibly; decoding 18.0 and 26.9 tok/s against 15.6 and 21.2.

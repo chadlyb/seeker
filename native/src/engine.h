@@ -59,6 +59,10 @@ dsn_gpu *dsn_engine_gpu(dsn_engine *e);
 // compressed rows, indexer keys, compressor tails, the position and the Engram history.
 int dsn_engine_load_dump_state(dsn_engine *e, const char *dump_dir, char *err, size_t errlen);
 
+// The no-wait mode from here on, as dsn_engine_opts' nowait, nowait_max and nowait_mass; NOWAIT_OFF
+// goes back to waiting for every read.
+void dsn_engine_set_nowait(dsn_engine *e, int nowait, int nowait_max, double nowait_mass);
+
 // An empty sequence at position 0, to prefill a prompt from its start.
 void dsn_engine_reset(dsn_engine *e);
 
