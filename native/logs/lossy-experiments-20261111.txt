@@ -1,0 +1,33 @@
+Two lossy ideas tried and dropped, 2026-11-11. Their code is in lossy-experiments-20261111.patch (apply to
+the tree of that day to bring them back). Quality on long1200 against the exact run's logits
+(/tmp/exact-long1200.f32; dsn_run --cache-gib 95 --replay 0 --compare-logits). Exact: NLL 1.23855.
+
+1. Dense weights at 4 bits (DSN_DENSE_FP4=all). At load, every mxfp8 projection of the 40 layers (wq_a, wq_b,
+   wkv, wo_a, wo_b, the shared expert, Engram's wkv) is rounded to what mxfp4 holds: per group of 32, one
+   power-of-two scale and the magnitudes {0, 0.5, 1, 1.5, 2, 3, 4, 6}, the scale chosen for the least squared
+   error. The values go back as mxfp8 codes, which hold them exactly, so the run measures quality only.
+     213,647,360 groups rounded; relative squared error of the weights 0.0138.
+     KL mean 0.0936, KL max 8.10, the same top token as exact at 1,094 of 1,200, NLL 1.27048 (+2.6%).
+   Real 4-bit dense kernels would read about 3.2 GB less per token, about 5.5 ms of the 30.5 ms of GPU time,
+   so about 12% on a 52 ms token. The no-wait mode keeping 70% of the routing weight costs about the same
+   (KL 0.080, NLL 1.267) for 27%. Single tensors weren't tried: each one's share of the bytes is small.
+{"event": "quality", "nll_steps": 1199, "nll_mean": 1.27048, "kl_steps": 1200, "kl_mean": 0.0935644, "kl_max": 8.10213, "top_agree_with_saved": 1094}
+
+2. A grace period for the no-wait mode (--nowait-grace-us N). After a layer's waited reads, it waits up to
+   N microseconds for the reads of the experts it left out, and those that land run after all; the
+   renormalizing scale then multiplies the summed experts (moe_sum_scaled).
+     --nowait renorm --nowait-mass 0.85:                         18.40 tok/s, 14.85 left out per token, KL 0.0362, NLL 1.23670
+     the same with --nowait-grace-us 300:                        17.91 tok/s, 14.59 left out, 0.38 joined per token, KL 0.0374, NLL 1.23504
+   Only 0.38 of about 15 left-out experts per token land within 300 us, and the waits cost 2.8 ms of read
+   wait per token. A left-out expert's read is a whole record away, not nearly done.
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1127, "max_lse_diff": 113, "seconds": 65.21, "ms_per_token": 54.3, "tok_s": 18.40, "misses_per_token": 19.1, "read_wait_ms_per_token": 20.2, "gpu_wait_ms_per_token": 30.5, "skipped_per_token": 14.85, "joined_per_token": 0.00}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1129, "max_lse_diff": 96.48, "seconds": 66.99, "ms_per_token": 55.8, "tok_s": 17.91, "misses_per_token": 19.2, "read_wait_ms_per_token": 23.0, "gpu_wait_ms_per_token": 29.3, "skipped_per_token": 14.59, "joined_per_token": 0.38}
+
+Also from this day, the session benchmark on the tree before these changes (dsn_run sess-tagrle --cache-gib 95
+--replay 0 --probe-prefetch --spec-k 0): 12,305 steps in 629.2 s, 19.56 tok/s over the run, 7.8 misses and
+17.1 ms of read wait per token, GPU wait 30.6 ms.
+{"event": "miss_causes", "inflight_per_token": 5.77, "probe_wrong_per_token": 1.23, "unprobed_per_token": 6.60, "wait_inflight_only_ms_per_token": 3.98, "wait_with_fresh_ms_per_token": 12.60}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [2.74, 6.13, 1.55, 0.24, 0.00], "ms_per_token": [1.34, 9.81, 4.29, 1.13, 0.01]}
+And a cached replay's profile (decode700p600, --replay 48 --profile): 30.5 ms of GPU per token; the big
+matvecs sum to about 24 ms measured one at a time (routed experts 8.8, attention's projections and outputs
+10.0, the shared expert 3.7, the head 1.2, Engram 0.6), all at 490-550 GB/s.

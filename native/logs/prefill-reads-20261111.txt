@@ -1,0 +1,92 @@
+Prefill's expert reads, 2026-11-11. The session slice: dsn_run sess-tagrle --cache-gib 95 --replay 0 --from-scratch
+--session --probe-prefetch --spec-k 0 --prefill-fast --prefill-ahead --max-tokens 5480 (the first prompt, 1,794 tokens
+from a cold cache; replies of 110, 1,506 and 236 tokens; prompts of 103 and 1,731 tokens). dsn_run's turn
+events now carry each turn's demand misses, guesses (started, used, dropped), GB read and the time the drive
+had a read in flight (readq's counters).
+
+What prefill read before (1,024-row chunks, every guess read, prefill's records most recently used):
+  the 1,731-token prompt: 25.72 s, read wait 11.42 s, GPU busy 11.56 s; misses 2,673, guesses 14,971 (1,590 dropped);
+  302.1 GB read, the drive busy 21.72 s (13.9 GB/s). prefill_union.py had put that turn's distinct experts at 141 GB.
+  The 103-token prompt read 47.9 GB.
+  Why: the turn is two chunks, and each chunk scans all 40 layers. One chunk's layers read more records than the
+  cache's 5,423 slots, so the second chunk finds nothing of the first, and nothing of what decoding used.
+
+Step by step on the slice (prefill seconds are the three prompt turns; NLL over the slice's 1,853 reported steps):
+                                              first prompt  1,731 prompt  its GB read  236 reply   prefill  total    NLL
+  before                                         35.32 s      25.72 s       302.1      15.19 s     64.5 s   159.7*   0.17463
+  2,048-row chunks (DSN_PF_ROWS=2048)            22.52        16.50         164.8      15.23       42.5     137.6    0.17463
+  + read ahead at 3 votes (DSN_PF_VOTES=3)       22.41        16.18         155.7      15.24       41.9     136.9    0.17463
+  + prefill's records left cold (DSN_PF_COLD=1)  22.53        14.72          98.3      14.79       40.1     135.0    0.17463
+  + empty slots claimed first                    22.39        14.71          98.3      14.75       39.9     133.6    0.17463
+  (* the "before" total is from the run to token 5,480 before the counters: prefill 64.1 s, decode 95.7 s.)
+  For comparison, bounded replay on the old tree (--prefill-keep 140, lossy): first prompt 24.82, the 1,731 prompt
+  14.84 s, prefill 43.1 s, total 137.2 s, NLL 0.17646 (+1.0%).
+  - Votes: over 1,731 rows the next layer's guesses name nearly all of its 384 experts. At 3 votes, 5,634 of the
+    6,105 guesses read were used (92%).
+  - Cold records without the empty-slot rule made the reply after the cold-start prompt slower (10.06 s against
+    8.70): a claim took a record just read while empty slots were left. With the rule: 8.59 s.
+  - With 4,096-row buffers (DSN_PF_ROWS=4096) the engine's peak footprint was 113.42 GB (105.6 GiB) and
+    decoding was no slower; with 1,024 rows and no prefill it is 111.06 GB (103.4 GiB).
+
+Exactness with the new defaults (2,048 rows, 3 votes, cold records, empty slots first):
+  decode160, DSN_INDEX=keys:                 0 of 152 logits hashes differ from /tmp/d-ex.jsonl
+  decode160, default (matrix-unit indexer):  0 of 152
+  long1200 --prefill 1024 --prefill-ahead:   0 of 1,200 differ from /tmp/l12-exact.jsonl (exact prefill; 36.68 s for the run)
+
+The realistic session with the new defaults (the command above without --max-tokens), against
+logs/prefill-ahead-20261111.txt (prefill 151.6 s, decode 310.2 s, total 461.8 s, reply NLL 0.22873):
+{"event": "from_scratch", "tokens": 1794, "seconds": 22.49}
+{"event": "turn", "kind": "reply", "tokens": 110, "seconds": 8.54, "tok_s": 12.9, "read_wait_s": 4.67, "gpu_busy_s": 5.45, "misses": 1306, "guesses": 3793, "guesses_used": 3029, "guesses_dropped": 659, "gb_read": 85.8, "drive_busy_s": 6.32}
+{"event": "turn", "kind": "prompt", "tokens": 103, "seconds": 2.80, "tok_s": 36.8, "read_wait_s": 1.43, "gpu_busy_s": 1.28, "misses": 1249, "guesses": 783, "guesses_used": 641, "guesses_dropped": 62, "gb_read": 37.1, "drive_busy_s": 2.65}
+{"event": "turn", "kind": "reply", "tokens": 1506, "seconds": 70.09, "tok_s": 21.5, "read_wait_s": 20.84, "gpu_busy_s": 57.90, "misses": 10058, "guesses": 8344, "guesses_used": 6326, "guesses_dropped": 998, "gb_read": 335.6, "drive_busy_s": 27.17}
+{"event": "turn", "kind": "prompt", "tokens": 1731, "seconds": 14.71, "tok_s": 117.7, "read_wait_s": 1.60, "gpu_busy_s": 10.48, "misses": 1816, "guesses": 3409, "guesses_used": 2971, "guesses_dropped": 0, "gb_read": 98.3, "drive_busy_s": 7.22}
+{"event": "turn", "kind": "reply", "tokens": 236, "seconds": 14.78, "tok_s": 16.0, "read_wait_s": 6.54, "gpu_busy_s": 10.87, "misses": 2540, "guesses": 4345, "guesses_used": 3418, "guesses_dropped": 638, "gb_read": 120.9, "drive_busy_s": 9.21}
+{"event": "turn", "kind": "prompt", "tokens": 321, "seconds": 5.33, "tok_s": 60.2, "read_wait_s": 2.50, "gpu_busy_s": 2.58, "misses": 1844, "guesses": 1826, "guesses_used": 1537, "guesses_dropped": 138, "gb_read": 66.5, "drive_busy_s": 4.81}
+{"event": "turn", "kind": "reply", "tokens": 1804, "seconds": 85.82, "tok_s": 21.0, "read_wait_s": 26.66, "gpu_busy_s": 70.15, "misses": 12747, "guesses": 11101, "guesses_used": 8519, "guesses_dropped": 1351, "gb_read": 433.9, "drive_busy_s": 34.99}
+{"event": "turn", "kind": "prompt", "tokens": 1538, "seconds": 13.41, "tok_s": 114.7, "read_wait_s": 1.49, "gpu_busy_s": 9.42, "misses": 1841, "guesses": 3028, "guesses_used": 2579, "guesses_dropped": 0, "gb_read": 91.6, "drive_busy_s": 6.71}
+{"event": "turn", "kind": "reply", "tokens": 173, "seconds": 11.27, "tok_s": 15.3, "read_wait_s": 5.21, "gpu_busy_s": 8.12, "misses": 1930, "guesses": 3569, "guesses_used": 2800, "guesses_dropped": 536, "gb_read": 96.4, "drive_busy_s": 7.30}
+{"event": "turn", "kind": "prompt", "tokens": 299, "seconds": 4.78, "tok_s": 62.6, "read_wait_s": 2.26, "gpu_busy_s": 2.29, "misses": 1659, "guesses": 1689, "guesses_used": 1391, "guesses_dropped": 167, "gb_read": 59.9, "drive_busy_s": 4.31}
+{"event": "turn", "kind": "reply", "tokens": 63, "seconds": 4.15, "tok_s": 15.2, "read_wait_s": 1.88, "gpu_busy_s": 3.03, "misses": 757, "guesses": 1279, "guesses_used": 1026, "guesses_dropped": 160, "gb_read": 36.3, "drive_busy_s": 2.76}
+{"event": "turn", "kind": "prompt", "tokens": 48, "seconds": 1.76, "tok_s": 27.3, "read_wait_s": 0.81, "gpu_busy_s": 0.90, "misses": 781, "guesses": 249, "guesses_used": 183, "guesses_dropped": 2, "gb_read": 19.3, "drive_busy_s": 1.39}
+{"event": "turn", "kind": "reply", "tokens": 1288, "seconds": 66.03, "tok_s": 19.5, "read_wait_s": 23.10, "gpu_busy_s": 52.72, "misses": 10586, "guesses": 11683, "guesses_used": 9076, "guesses_dropped": 1427, "gb_read": 402.6, "drive_busy_s": 31.76}
+{"event": "turn", "kind": "prompt", "tokens": 1345, "seconds": 12.10, "tok_s": 111.2, "read_wait_s": 1.41, "gpu_busy_s": 8.37, "misses": 1883, "guesses": 3324, "guesses_used": 2884, "guesses_dropped": 9, "gb_read": 97.8, "drive_busy_s": 7.09}
+{"event": "turn", "kind": "reply", "tokens": 219, "seconds": 13.13, "tok_s": 16.7, "read_wait_s": 5.57, "gpu_busy_s": 9.78, "misses": 2115, "guesses": 3724, "guesses_used": 2955, "guesses_dropped": 544, "gb_read": 102.5, "drive_busy_s": 7.82}
+{"event": "turn", "kind": "prompt", "tokens": 48, "seconds": 1.99, "tok_s": 24.1, "read_wait_s": 1.01, "gpu_busy_s": 0.94, "misses": 940, "guesses": 320, "guesses_used": 256, "guesses_dropped": 1, "gb_read": 23.7, "drive_busy_s": 1.70}
+{"event": "turn", "kind": "reply", "tokens": 222, "seconds": 12.36, "tok_s": 18.0, "read_wait_s": 4.82, "gpu_busy_s": 9.58, "misses": 2039, "guesses": 2801, "guesses_used": 2207, "guesses_dropped": 345, "gb_read": 86.9, "drive_busy_s": 6.74}
+{"event": "turn", "kind": "prompt", "tokens": 874, "seconds": 8.45, "tok_s": 103.4, "read_wait_s": 2.22, "gpu_busy_s": 5.59, "misses": 1854, "guesses": 3255, "guesses_used": 2867, "guesses_dropped": 131, "gb_read": 93.7, "drive_busy_s": 6.85}
+{"event": "turn", "kind": "reply", "tokens": 135, "seconds": 8.26, "tok_s": 16.3, "read_wait_s": 3.62, "gpu_busy_s": 6.10, "misses": 1433, "guesses": 2273, "guesses_used": 1810, "guesses_dropped": 301, "gb_read": 65.9, "drive_busy_s": 5.12}
+{"event": "turn", "kind": "prompt", "tokens": 70, "seconds": 1.75, "tok_s": 40.1, "read_wait_s": 0.76, "gpu_busy_s": 0.92, "misses": 776, "guesses": 336, "guesses_used": 233, "guesses_dropped": 9, "gb_read": 20.7, "drive_busy_s": 1.51}
+{"event": "turn", "kind": "reply", "tokens": 47, "seconds": 2.62, "tok_s": 17.9, "read_wait_s": 1.01, "gpu_busy_s": 2.04, "misses": 434, "guesses": 602, "guesses_used": 468, "guesses_dropped": 82, "gb_read": 18.5, "drive_busy_s": 1.46}
+{"event": "turn", "kind": "prompt", "tokens": 67, "seconds": 2.28, "tok_s": 29.4, "read_wait_s": 1.19, "gpu_busy_s": 1.04, "misses": 1112, "guesses": 468, "guesses_used": 385, "guesses_dropped": 20, "gb_read": 29.4, "drive_busy_s": 2.13}
+{"event": "turn", "kind": "reply", "tokens": 44, "seconds": 2.29, "tok_s": 19.2, "read_wait_s": 0.78, "gpu_busy_s": 1.81, "misses": 359, "guesses": 408, "guesses_used": 315, "guesses_dropped": 56, "gb_read": 13.8, "drive_busy_s": 1.11}
+{"event": "turn", "kind": "prompt", "tokens": 14, "seconds": 0.76, "tok_s": 18.3, "read_wait_s": 0.40, "gpu_busy_s": 0.35, "misses": 276, "guesses": 48, "guesses_used": 37, "guesses_dropped": 0, "gb_read": 6.1, "drive_busy_s": 0.45}
+{"event": "session", "prompt_tokens": 8252, "prefill_s": 92.6, "prefill_tok_s": 89.1, "reply_tokens": 5847, "decode_s": 299.3, "decode_tok_s": 19.53, "total_s": 392.0}
+{"event": "quality", "nll_steps": 5858, "nll_mean": 0.22873}
+
+Where a 1,024-token prefill's GPU time goes now (long1200 --prefill 1024 --prefill-fast --prefill-ahead --profile; ms per token, each dispatch timed alone):
+{"event": "phase", "name": "moe.routed", "ms_per_token": 1.186, "calls_per_token": 0.2}
+{"event": "phase", "name": "attn.out", "ms_per_token": 1.462, "calls_per_token": 24.1}
+{"event": "phase", "name": "attn.core", "ms_per_token": 2.045, "calls_per_token": 190.0}
+{"event": "phase", "name": "engram", "ms_per_token": 0.710, "calls_per_token": 11.0}
+{"event": "phase", "name": "head", "ms_per_token": 0.367, "calls_per_token": 1.2}
+{"event": "phase", "name": "moe.shared", "ms_per_token": 0.455, "calls_per_token": 0.2}
+{"event": "phase", "name": "moe.router", "ms_per_token": 0.281, "calls_per_token": 3.3}
+{"event": "phase", "name": "attn.proj", "ms_per_token": 0.521, "calls_per_token": 6.6}
+{"event": "phase", "name": "hc", "ms_per_token": 0.378, "calls_per_token": 20.1}
+{"event": "phase", "name": "prefill.copy", "ms_per_token": 0.157, "calls_per_token": 44.2}
+{"event": "phase", "name": "attn.index", "ms_per_token": 0.460, "calls_per_token": 66.0}
+{"event": "phase", "name": "attn.compress", "ms_per_token": 0.153, "calls_per_token": 21.5}
+{"event": "phase", "name": "embed", "ms_per_token": 0.008, "calls_per_token": 1.0}
+{"event": "profile", "gpu_ms_per_token": 8.18, "dispatches_per_token": 389}
+{"event": "kernel", "name": "moe.routed nax_gather_qmm_mxfp4_bf16", "ms_per_token": 1.168, "calls_per_token": 0.1, "us_per_call": 14952.5}
+{"event": "kernel", "name": "attn.out nax_qmm_mxfp8_bf16", "ms_per_token": 1.037, "calls_per_token": 4.9, "us_per_call": 210.7}
+{"event": "kernel", "name": "attn.core attn_output", "ms_per_token": 1.015, "calls_per_token": 40.0, "us_per_call": 25.4}
+{"event": "kernel", "name": "attn.core attn_scores", "ms_per_token": 0.756, "calls_per_token": 40.0, "us_per_call": 18.9}
+{"event": "kernel", "name": "engram qmv_fast_mxfp8_bf16", "ms_per_token": 0.618, "calls_per_token": 2.0, "us_per_call": 309.2}
+{"event": "kernel", "name": "head qmv_affine8_bf16", "ms_per_token": 0.364, "calls_per_token": 0.1, "us_per_call": 2910.3}
+{"event": "kernel", "name": "moe.shared nax_qmm_mxfp8_bf16", "ms_per_token": 0.320, "calls_per_token": 0.1, "us_per_call": 2731.4}
+{"event": "kernel", "name": "moe.router matvec_bf16_bf16_f32", "ms_per_token": 0.261, "calls_per_token": 1.7, "us_per_call": 157.8}
+{"event": "kernel", "name": "attn.out grouped_qmv_fast_mxfp8_bf16", "ms_per_token": 0.243, "calls_per_token": 5.0, "us_per_call": 48.6}
+{"event": "kernel", "name": "attn.proj nax_qmm_mxfp8_bf16", "ms_per_token": 0.202, "calls_per_token": 0.1, "us_per_call": 1973.5}
+{"event": "kernel", "name": "hc hc_mix_partial", "ms_per_token": 0.161, "calls_per_token": 5.9, "us_per_call": 27.3}
+{"event": "kernel", "name": "prefill.copy copy_bf16", "ms_per_token": 0.157, "calls_per_token": 44.2, "us_per_call": 3.5}

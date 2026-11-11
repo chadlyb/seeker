@@ -28,7 +28,7 @@ enum {
     P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
     P_ROUTER, P_SWIGLU, P_MOESUM, P_ROPE, P_FP4Q, P_SCALE, P_ISCORE, P_ISEL, P_POOL2, P_ATTN, P_EDQ, P_EGATE,
     P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_G4F2, P_QMV2F, P_FILL, P_QROWS2, P_QROWS3, P_QROWS4, P_QROWS5, P_QROWS6,
-    P_QROWS7, P_QROWS8, P_HCMEAN, P_GA2F, P_GA3F, P_GA2, P_GA3, P_GROWS4F, P_GROWS4, P_QMM8, P_GQMM4, P_NAXQMM8, P_NAXGQMM4, P_ATTSC, P_ATTSM, P_ATTOUT, P_COUNT  // from P_NAXQMM8 on optional (nax.metal)
+    P_QROWS7, P_QROWS8, P_HCMEAN, P_GA2F, P_GA3F, P_GA2, P_GA3, P_GROWS4F, P_GROWS4, P_QMM8, P_GQMM4, P_ISCOREK, P_NAXQMM8, P_NAXGQMM4, P_ATTSC, P_ATTSM, P_ATTOUT, P_ISCOREM, P_COUNT  // from P_NAXQMM8 on optional (nax.metal)
 };
 static const char *const pso_names[P_COUNT] = {
     "qmv_fast_mxfp8_bf16", "qmv_mxfp8_bf16", "gather_qmv_fast_mxfp4_bf16", "gather_qmv_mxfp4_bf16", "qmv_affine8_bf16",
@@ -39,7 +39,8 @@ static const char *const pso_names[P_COUNT] = {
     "qmv_rows3_fast_mxfp8_bf16", "qmv_rows4_fast_mxfp8_bf16", "qmv_rows5_fast_mxfp8_bf16", "qmv_rows6_fast_mxfp8_bf16",
     "qmv_rows7_fast_mxfp8_bf16", "qmv_rows8_fast_mxfp8_bf16", "hc_mean_bf16", "gather_qmv_fast_affine2_bf16",
     "gather_qmv_fast_affine3_bf16", "gather_qmv_affine2_bf16", "gather_qmv_affine3_bf16", "gather_rows4_fast_mxfp4_bf16", "gather_rows4_mxfp4_bf16", "qmm_mxfp8_bf16",
-    "gather_qmm_mxfp4_bf16", "nax_qmm_mxfp8_bf16", "nax_gather_qmm_mxfp4_bf16", "attn_scores", "attn_softmax", "attn_output",
+    "gather_qmm_mxfp4_bf16", "index_score_keys", "nax_qmm_mxfp8_bf16", "nax_gather_qmm_mxfp4_bf16", "attn_scores", "attn_softmax", "attn_output",
+    "index_score_mma",
 };
 
 typedef struct {
@@ -119,6 +120,12 @@ struct dsn_engine {
     int pend_t[DSN_MAX_LAYERS], n_pend;
     int probe, probe_rows, probe_xq, probe_at, probe_moe, probe_x, probe_s2, probe_mix, probe_logits, probe_ids, probe_w;
     double nowait_mass;
+    int index_mode;                      // DSN_INDEX: 1 old (index_score), 2 keys (index_score_keys), 3 mma (index_score_mma); 0: by attn_mma
+    int pf_rows;                         // rows of one prefill chunk: 2048, or DSN_PF_ROWS up to PF_CAP
+    int pf_votes;                        // rows that must guess an expert before prefill reads it ahead: 3, or DSN_PF_VOTES
+    int pf_cold;                         // prefill leaves the records it read at the cold end of the cache; DSN_PF_COLD=0 turns it off
+    int pf_new[1024], n_pf_new;          // the slots this prefill layer read into
+    uint16_t pf_vote[1024];              // the next layer's guesses so far, by expert
     int fill_sink;
 
     uint16_t *keep;
@@ -434,16 +441,19 @@ static int slot_ready(dsn_engine *e, int s) { return !dsn_readq_busy(e->rq, s); 
 // a guess made while routing one layer is for the next: it is protected until that layer has routed
 static int guess_fresh(const dsn_engine *e, int s) { return e->slot_guess[s] && e->slot_guess[s] + 1 >= e->tick; }
 
-// a slot for key: the least recently used one not pinned (used this layer), not being read, and
-// not a fresh guess
+// a slot for key: an empty one, else the least recently used one, not pinned (used this layer),
+// not being read, and not a fresh guess
 static int claim_slot(dsn_engine *e, int key) {
     int s = -1;
     uint64_t best = UINT64_MAX;
-    for (int i = 0; i < e->n_slots; i++)
-        if (e->slot_used[i] < best && e->slot_used[i] < e->pin_tick && !guess_fresh(e, i) && slot_ready(e, i)) {
-            best = e->slot_used[i];
+    for (int i = 0; i < e->n_slots; i++) {
+        // an empty slot goes before any record, however cold
+        const uint64_t age = e->slot_key[i] < 0 ? 0 : e->slot_used[i] + 1;
+        if (age < best && e->slot_used[i] < e->pin_tick && !guess_fresh(e, i) && slot_ready(e, i)) {
+            best = age;
             s = i;
         }
+    }
     if (s < 0) {
         fail(e, "no free expert slot: the cache is too small");
         return -1;
@@ -716,7 +726,14 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L, int dry) {
                 dsn_arg ws[] = {BUF(e->wts), BUF(e->wts), VAL(wscale), VAL(IH)};
                 run(e, b, P_SCALE, ws, 4, 1, 1, 1, 32, 1);
                 dsn_arg is[] = {BUF(e->qi), BUF(e->comp[*ck].index_k), BUF(e->wts), BUF(e->score), VAL(IH), VAL(IHD), VAL(T), VAL(visible)};
-                run(e, b, P_ISCORE, is, 8, T, 1, 1, IH * 32, 1);
+                // with attn_mma, on the matrix units (equal to rounding); else each key read once
+                // (index_score_keys: bit-identical to index_score). DSN_INDEX=old|keys|mma picks one, to compare.
+                const int imode = e->index_mode ? e->index_mode : e->attn_mma ? 3 : 2;
+                if (imode == 3 && e->pso[P_ISCOREM] >= 0 && IH == 32 && IHD == 128) {
+                    dsn_arg im[] = {BUF(e->qi), BUF(e->comp[*ck].index_k), BUF(e->wts), BUF(e->score), VAL(T), VAL(visible)};
+                    run(e, b, P_ISCOREM, im, 6, (T + 31) / 32, 1, 1, 64, 1);
+                } else if (imode == 1 || IHD > 256) run(e, b, P_ISCORE, is, 8, T, 1, 1, IH * 32, 1);
+                else run(e, b, P_ISCOREK, is, 8, (T + 7) / 8, 1, 1, 256, 1);
                 uint32_t mode = layer == A->candidate_source_layer ? 1 : layer > A->candidate_source_layer ? 2 : 0;
                 uint32_t cblk = (uint32_t)A->candidate_block_size, ctopk = (uint32_t)A->candidate_topk_blocks;
                 dsn_arg sel[] = {BUF(e->score), AT(topkb, (uint64_t)r * TOPK * 4), AT(candb, (uint64_t)r * COMP_CAP), VAL(T), VAL(visible),
@@ -1183,7 +1200,8 @@ static int routed_nowait(dsn_engine *e, dsn_batch *b, int layer, int L) {
     return 0;
 }
 
-static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
+static int routed(
+dsn_engine *e, dsn_batch *b, int layer, int L) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, k = (uint32_t)A->n_activated_experts, np = (uint32_t)L * k;
     const uint32_t *ids = C(e->ids);
@@ -1491,13 +1509,16 @@ int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t e
 
 // ---- prefill: n tokens, layer by layer (docs/prefill.md, phase A)
 
-#define PF_CAP 1024  // rows of one prefill call
+#define PF_CAP 4096  // the most rows of one prefill call (dsn_engine.pf_rows: the rows in use)
+// A chunk scans every layer, and one chunk's layers read more records than the cache holds, so each
+// chunk reads nearly every expert it uses again: fewer, larger chunks read less. A row's working
+// buffers take about 0.56 MB.
 #define PF_BLOCK 8   // rows that go through a layer's attention together, as one forward's would
 
 static int pf_alloc(dsn_engine *e) {
     if (e->pf_cap) return 0;
     const dsn_args *A = &e->bd.args;
-    const size_t F = PF_CAP, D = (size_t)A->dim, I = (size_t)A->moe_inter_dim, P = F * (size_t)A->n_activated_experts;
+    const size_t F = (size_t)e->pf_rows, D = (size_t)A->dim, I = (size_t)A->moe_inter_dim, P = F * (size_t)A->n_activated_experts;
     e->px = alloc(e, F * 4 * D * 2), e->ps2 = alloc(e, F * 4 * D * 2), e->pmixf = alloc(e, F * A->n_layers * 24 * 4);
     e->ptopk = alloc(e, F * A->index_topk * 4), e->pcand = alloc(e, F * COMP_CAP);
     e->pffn = alloc(e, F * D * 2), e->pxq = alloc(e, F * D * 2), e->pids = alloc(e, F * MAX_K * 4), e->prw = alloc(e, F * MAX_K * 4);
@@ -1518,7 +1539,7 @@ static int pf_alloc(dsn_engine *e) {
     }
     if (e->bad) return -1;
     for (uint32_t i = 0; i < P; i++) ((uint32_t *)C(e->pat))[i] = i;  // row r's j-th expert is pair r * k + j
-    e->pf_cap = PF_CAP;
+    e->pf_cap = e->pf_rows;
     return 0;
 }
 
@@ -1569,6 +1590,10 @@ static int pf_fetch(dsn_engine *e, int layer, int mr, int L) {
             int s = e->slot_of[key];
             if (s >= 0) {
                 if (e->slot_used[s] != e->tick) e->st.expert_hits++;
+                if (e->slot_guess[s]) {  // read ahead for this layer, and used
+                    e->st.spec_used++;
+                    if (e->n_pf_new < 1024) e->pf_new[e->n_pf_new++] = s;
+                }
                 e->slot_used[s] = e->tick;
                 e->slot_guess[s] = 0;
                 continue;
@@ -1576,6 +1601,7 @@ static int pf_fetch(dsn_engine *e, int layer, int mr, int L) {
             if ((s = claim_slot(e, key)) < 0) return -1;
             start_read(e, layer, x, s, READQ_DEMAND);
             e->st.expert_misses++;
+            if (e->n_pf_new < 1024) e->pf_new[e->n_pf_new++] = s;
         }
     return 0;
 }
@@ -1631,7 +1657,13 @@ static void pf_guess(dsn_engine *e, int layer, int mr, int L) {
     const int k = e->bd.args.n_activated_experts;
     if (!e->pf_ahead || layer + 1 >= e->bd.args.n_layers) return;
     const uint32_t *ids = (const uint32_t *)C(e->pnids) + (size_t)mr * MAX_K;
-    for (int r = 0; r < L && !e->bad; r++) speculate(e, layer + 1, 1, ids + (size_t)r * MAX_K, k);
+    // an expert is read once pf_votes rows have guessed it: over many rows the wrong guesses name
+    // nearly every expert, each by few rows
+    for (int r = 0; r < L && !e->bad; r++)
+        for (int j = 0; j < k; j++) {
+            const uint32_t x = ids[(size_t)r * MAX_K + j];
+            if (x < 1024 && ++e->pf_vote[x] == e->pf_votes) speculate(e, layer + 1, 1, &x, 1);
+        }
 }
 
 #define PF_ROUTE 16  // rows routed together, so their experts' reads start while the rest compute
@@ -1785,8 +1817,8 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
     double t0 = now_s();
     e->bad = 0;
     e->n_pend = 0;
-    if (n < 1 || n > PF_CAP) {
-        snprintf(err, errlen, "%d tokens in one prefill; at most %d", n, PF_CAP);
+    if (n < 1 || n > e->pf_rows) {
+        snprintf(err, errlen, "%d tokens in one prefill; at most %d", n, e->pf_rows);
         return -1;
     }
     for (int r = 0; r < n; r++)
@@ -1833,6 +1865,7 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
         if (rb == n) break;
         e->win_floor = rb ? pos0 + rb : 0;
         e->tick++;  // the layer's experts are pinned from here (pf_fetch)
+        memset(e->pf_vote, 0, sizeof e->pf_vote);
         e->pin_tick = e->tick;
         // Attention's input over all rows, one dispatch per op; at the Engram layers and DSpark's
         // three, whose ops go row by row, in the blocks below instead
@@ -1908,6 +1941,11 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
         if (e->pf_ahead) judge_guesses(e, layer);  // the layer has routed: drop what was guessed for it and not used
         e->half = 0;
         if (e->bad || pf_moe(e, layer, m)) break;
+        // pf_cold: the records this layer read go to the cold end, so the next layers' reads replace
+        // them and not what decoding last used. One layer of a prompt needs about half its experts.
+        if (e->pf_cold)
+            for (int i = 0; i < e->n_pf_new; i++) e->slot_used[e->pf_new[i]] = 0;
+        e->n_pf_new = 0;
         // after the experts, over all rows
         LABEL("hc");
         hc_post_rows(e, b, e->pmo, 0, D * 2, e->ps2, (uint64_t)rb * XS, XS, e->pmixf, (uint64_t)rb * MS + mo, MS, e->px, (uint64_t)rb * XS, m);
@@ -1939,13 +1977,13 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
 }
 
 int dsn_engine_prefill(dsn_engine *e, const int *tokens, int n, int keep, float *logits, int all_rows, char *err, size_t errlen) {
-    // a long prompt in chunks of PF_CAP, in order, as consecutive forwards would feed it; with
+    // a long prompt in chunks of pf_rows, in order, as consecutive forwards would feed it; with
     // bounded replay only the last chunk replays, and it carries at least keep tokens (the
     // reference's engine.py _prefill)
     const int V = e->bd.args.vocab_size, kk = keep > 0 ? keep : 0;
     for (int c0 = 0, m; c0 < n; c0 += m) {
         m = n - c0;
-        if (m > PF_CAP) m = m - kk < PF_CAP ? m - kk : PF_CAP;
+        if (m > e->pf_rows) m = m - kk < e->pf_rows ? m - kk : e->pf_rows;
         const int last = c0 + m == n;
         float *lg = !logits ? NULL : all_rows ? logits + (size_t)c0 * V : last ? logits : NULL;
         if (pf_chunk(e, tokens + c0, m, keep >= 0 && !last ? 0 : keep, lg, all_rows, err, errlen)) return -1;
@@ -2445,7 +2483,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
         if (dsn_resident_load(e->g, &e->bd.dense[i], &e->w[i], err, errlen)) goto fail;
     if (dsn_resident_load(e->g, &e->bd.globals, &e->gw, err, errlen)) goto fail;
 
-    const uint32_t D = (uint32_t)A->dim, HD = (uint32_t)A->head_dim, H = (uint32_t)A->n_heads, I = (uint32_t)A->moe_inter_dim;
+    const uint32_t D =(uint32_t)A->dim, HD = (uint32_t)A->head_dim, H = (uint32_t)A->n_heads, I = (uint32_t)A->moe_inter_dim;
     const uint32_t WIN = (uint32_t)A->window_size;
     if (WIN > WIN_MAX || (uint32_t)A->n_activated_experts > MAX_K || HD > 512 || A->index_n_heads > 32) {
         snprintf(err, errlen, "window %u, %d experts per token, head dim %u or %d indexer heads is more than this engine holds", WIN,
@@ -2547,6 +2585,19 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->spec_k = o->spec_k < 0 ? 0 : o->spec_k > MAX_K ? MAX_K : o->spec_k;
     e->fill_iters = o->fill_iters > 0 ? (uint32_t)o->fill_iters : 0;
     e->nowait = o->nowait, e->nowait_max = o->nowait_max, e->nowait_mass = o->nowait_mass;
+    {
+        const char *pr = getenv("DSN_PF_ROWS");
+        // prefill's settings, with the environment to compare others against (logs/prefill-reads-20261111.txt)
+        e->pf_rows = pr ? atoi(pr) : 2048;
+        if (e->pf_rows < 64 || e->pf_rows > PF_CAP) e->pf_rows = 2048;
+        const char *pv = getenv("DSN_PF_VOTES"), *pc = getenv("DSN_PF_COLD");
+        e->pf_votes = pv && atoi(pv) > 0 ? atoi(pv) : 3;
+        e->pf_cold = pc ? atoi(pc) : 1;
+    }
+    {
+        const char *im = getenv("DSN_INDEX");
+        e->index_mode = !im ? 0 : !strcmp(im, "old") ? 1 : !strcmp(im, "keys") ? 2 : !strcmp(im, "mma") ? 3 : 0;
+    }
     e->probe = o->probe, e->probe_depth = o->probe_depth > 0 ? o->probe_depth : 2;
     e->probe_always = o->probe_always, e->probe_full = o->probe_full;
     e->prefill_fast = o->prefill_fast;
@@ -2601,7 +2652,11 @@ const dsn_args *dsn_engine_args(const dsn_engine *e) { return &e->bd.args; }
 dsn_gpu *dsn_engine_gpu(dsn_engine *e) { return e->g; }
 void dsn_engine_keep_layer_outputs(dsn_engine *e, uint16_t *keep) { e->keep = keep; }
 void dsn_engine_keep_routes(dsn_engine *e, uint16_t *ids) { e->keep_routes = ids; }
-dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e) { return e->st; }
+dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e) {
+    dsn_engine_stats st = e->st;
+    dsn_readq_counters(e->rq, &st.read_bytes, &st.drive_busy_s);
+    return st;
+}
 void dsn_engine_stats_reset(dsn_engine *e) { memset(&e->st, 0, sizeof e->st); }
 
 // ---- state from a reference dump

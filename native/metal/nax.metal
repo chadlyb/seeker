@@ -305,3 +305,63 @@ inline float att_sum(float v, threadgroup float *scratch, uint lid, uint nt) {
             for (short u = 0; u < 4; u++) o[h * ATT_D + d0 + 16 * t + c.x + u] = bfloat16_t(f[i * 4 + u] / dn);
         }
 }
+
+// ---- the indexer's score on the matrix units: the same products as ops.metal's index_score
+//
+// One query: q [32 heads, 128] bf16; keys [T, 128] bf16; w [32] bf16. The 32 heads share each key,
+// so the head-by-key dot products are a matrix product, Q · Kᵀ, over blocks of 32 keys. Then, as
+// index_score: score[t] = f32(bf16(Σ_h bf16(relu(bf16(q_h · k_t)) · w_h))), the head sum in head
+// order, or -inf for t >= visible. Only the order of each dot product's sum differs. The cost
+// grows with the context: every earlier compressed position is scored.
+
+#define IDX_H 32
+#define IDX_D 128
+#define IDX_KB 32  // keys per threadgroup
+
+// Grid (⌈T / 32⌉), threadgroups of 64: 2 simdgroups of 16 heads × 32 keys
+[[kernel]] void index_score_mma(const device bfloat16_t *q [[buffer(0)]], const device bfloat16_t *keys [[buffer(1)]],
+                                const device bfloat16_t *w [[buffer(2)]], device float *score [[buffer(3)]],
+                                const constant uint &T [[buffer(4)]], const constant uint &visible [[buffer(5)]],
+                                uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                                uint lane [[thread_index_in_simdgroup]], uint lid [[thread_index_in_threadgroup]]) {
+    threadgroup bfloat Qs[IDX_H * 32], Kt[32 * IDX_KB];  // a 32-dim step of q, and of the keys transposed ([dim][key])
+    threadgroup float S[IDX_KB * IDX_H];                 // [key][head]
+    const uint j0 = tg * IDX_KB;
+    // loading: q as 32 heads × 32 dims, the keys as 32 keys × 32 dims, 16 values per thread each
+    const uint row = lid / 2, col = (lid % 2) * 16;
+    const bool have = j0 + row < T && j0 + row < visible;
+    const device bfloat16_t *kr = keys + (ulong)(have ? j0 + row : 0) * IDX_D;
+    const short2 c = frag_coord((ushort)lane);
+    frag_f acc0 = 0, acc1 = 0;
+    for (int d0 = 0; d0 < IDX_D; d0 += 32) {
+        for (int i = 0; i < 16; i++) Qs[row * 32 + col + i] = q[row * IDX_D + d0 + col + i];
+        for (int i = 0; i < 16; i++) Kt[(col + i) * IDX_KB + row] = have ? kr[d0 + col + i] : bfloat(0.0f);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (int dd = 0; dd < 32; dd += 16) {
+            frag_b a, b0, b1;
+            frag_load(a, Qs + sg * 16 * 32 + dd, 32, c);
+            frag_load(b0, Kt + dd * IDX_KB, IDX_KB, c);
+            frag_load(b1, Kt + dd * IDX_KB + 16, IDX_KB, c);
+            mma_16x32x16(acc0, acc1, a, b0, b1);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    for (short hf = 0; hf < 2; hf++) {
+        const thread frag_f &f = hf ? acc1 : acc0;
+        for (short i = 0; i < 2; i++) {
+            const uint h = sg * 16 + c.y + 8 * i;
+            for (short t = 0; t < 4; t++) S[(16 * hf + c.x + t) * IDX_H + h] = f[i * 4 + t];
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    // thread lid < 32 finishes key j0 + lid
+    const uint t = j0 + lid;
+    if (lid >= IDX_KB || t >= T) return;
+    if (t >= visible) {
+        score[t] = -INFINITY;
+        return;
+    }
+    float acc = 0.0f;
+    for (uint h = 0; h < IDX_H; h++) acc += float(bfloat16_t(max(float(bfloat16_t(S[lid * IDX_H + h])), 0.0f) * float(w[h])));
+    score[t] = float(bfloat16_t(acc));
+}

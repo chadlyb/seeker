@@ -74,11 +74,18 @@ static double logsumexp(const float *x, int n, int *top) {
     return m + log(s);
 }
 
-// --session's report of one turn: its time, and how much of it was waiting for reads and GPU busy
-static void print_turn(dsn_engine *e, int prompt, int tokens, double seconds, double read0, double busy0) {
-    printf("{\"event\": \"turn\", \"kind\": \"%s\", \"tokens\": %d, \"seconds\": %.2f, \"tok_s\": %.1f, \"read_wait_s\": %.2f, \"gpu_busy_s\": %.2f}\n",
-           prompt ? "prompt" : "reply", tokens, seconds, tokens / seconds, dsn_engine_stats_get(e).read_s - read0,
-           dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy0);
+// --session's report of one turn: its time, how much of it was waiting for reads and GPU busy;
+// its expert reads: demand misses, guesses started, used and dropped; and what the drive did:
+// GB read and the time it had a read in flight. st0: the engine's counters at the turn's start.
+static void print_turn(dsn_engine *e, int prompt, int tokens, double seconds, double read0, double busy0, const dsn_engine_stats *st0) {
+    const dsn_engine_stats st = dsn_engine_stats_get(e);
+    printf("{\"event\": \"turn\", \"kind\": \"%s\", \"tokens\": %d, \"seconds\": %.2f, \"tok_s\": %.1f, \"read_wait_s\": %.2f, \"gpu_busy_s\": %.2f, "
+           "\"misses\": %llu, \"guesses\": %llu, \"guesses_used\": %llu, \"guesses_dropped\": %llu, \"gb_read\": %.1f, \"drive_busy_s\": %.2f}\n",
+           prompt ? "prompt" : "reply", tokens, seconds, tokens / seconds, st.read_s - read0, dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy0,
+           (unsigned long long)(st.expert_misses - st0->expert_misses),
+           (unsigned long long)(st.spec_reads - st0->spec_reads), (unsigned long long)(st.spec_used - st0->spec_used),
+           (unsigned long long)(st.spec_dropped - st0->spec_dropped), (double)(st.read_bytes - st0->read_bytes) / 1e9,
+           st.drive_busy_s - st0->drive_busy_s);
 }
 
 // --profile's table, per token over `tokens`: GPU time by kernel (label and kernel name), then
@@ -123,6 +130,7 @@ int main(int argc, char **argv) {
     int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, prefill = 0, prefill_keep = -1, from_scratch = 0, session = 0, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
+    int max_tokens = 0;
     int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, prefill_fast = 0, prefill_ahead = 0, attn_mma = 1, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
     uint64_t trim_rng = 1;
     const char *save_path = NULL, *cmp_path = NULL, *routes_path = NULL;
@@ -151,6 +159,7 @@ int main(int argc, char **argv) {
             }
         } else if (i + 1 < argc && !strcmp(argv[i], "--nowait-max")) nowait_max = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--nowait-mass")) nowait_mass = atof(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--max-tokens")) max_tokens = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--probe-route")) probe = PROBE_MEASURE;
         else if (!strcmp(argv[i], "--probe-prefetch")) probe = PROBE_PREFETCH;
         else if (!strcmp(argv[i], "--probe-prefetch-late")) probe = PROBE_PREFETCH_LATE;
@@ -191,7 +200,7 @@ int main(int argc, char **argv) {
     const json_value *tokens = json_get(&meta, "tokens"), *dsteps = json_get(&meta, "dump_steps");
     int64_t P;
     json_get_int(&meta, "prefill", &P);
-    const int n_tok = (int)tokens->len;
+    int n_tok = (int)tokens->len;
     double first_prefill_s = 0;  // --from-scratch: the dump's prompt's prefill
     if (from_scratch) {
         // --from-scratch: an empty sequence, then the dump's prompt through dsn_engine_prefill, in
@@ -246,7 +255,9 @@ int main(int argc, char **argv) {
             return 1;
         }
     }
-    double turn_t0 = now_s(), sess_s[2] = {0, 0}, turn_read0 = 0, turn_busy0 = 0;  // seconds in prompt turns (prefill) and reply turns (decode)
+    if (max_tokens > 0 && max_tokens < n_tok) n_tok = max_tokens;  // --max-tokens: stop the run at this token of the dump
+    double turn_t0 = now_s(), sess_s[2] = {0, 0}, turn_read0 = 0, turn_busy0 = 0;
+    dsn_engine_stats turn_st0 = dsn_engine_stats_get(e);
     int turn_tokens = 0, sess_tokens[2] = {0, 0}, turn_prompt = -1;
     uint16_t *keep = malloc((size_t)L * 4 * D * 2);
     int agree = 0, compared = 0, steps = 0, saved_agree = 0;
@@ -287,10 +298,11 @@ int main(int argc, char **argv) {
             // a new turn: the last one's time and tokens
             if (turn_prompt >= 0) {
                 sess_s[turn_prompt] += now_s() - turn_t0, sess_tokens[turn_prompt] += turn_tokens;
-                print_turn(e, turn_prompt, turn_tokens, now_s() - turn_t0, turn_read0, turn_busy0);
+                print_turn(e, turn_prompt, turn_tokens, now_s() - turn_t0, turn_read0, turn_busy0, &turn_st0);
             }
             turn_prompt = is_prompt[s], turn_t0 = now_s(), turn_tokens = 0;
             turn_read0 = dsn_engine_stats_get(e).read_s, turn_busy0 = dsn_gpu_busy_s(dsn_engine_gpu(e));
+            turn_st0 = dsn_engine_stats_get(e);
         }
         turn_tokens += n;
         if (s < replay_from && s + n > replay_from) n = replay_from - s;
@@ -411,7 +423,7 @@ int main(int argc, char **argv) {
         // the last turn, then the session: prompt turns' prefill and reply turns' decoding, with the
         // first prompt's prefill when --from-scratch did it
         sess_s[turn_prompt] += now_s() - turn_t0, sess_tokens[turn_prompt] += turn_tokens;
-        print_turn(e, turn_prompt, turn_tokens, now_s() - turn_t0, turn_read0, turn_busy0);
+        print_turn(e, turn_prompt, turn_tokens, now_s() - turn_t0, turn_read0, turn_busy0, &turn_st0);
         const int pt = sess_tokens[1] + (from_scratch ? (int)P : 0);
         const double ps = sess_s[1] + first_prefill_s;
         printf("{\"event\": \"session\", \"prompt_tokens\": %d, \"prefill_s\": %.1f, \"prefill_tok_s\": %.1f, \"reply_tokens\": %d, "

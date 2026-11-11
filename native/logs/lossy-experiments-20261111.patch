@@ -1,0 +1,308 @@
+--- src/engine.c	2026-11-11 13:58:24.597007500 -0800
++++ src/engine.c	2026-11-11 13:58:24.538696500 -0800
+@@ -28,7 +28,7 @@
+     P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
+     P_ROUTER, P_SWIGLU, P_MOESUM, P_ROPE, P_FP4Q, P_SCALE, P_ISCORE, P_ISEL, P_POOL2, P_ATTN, P_EDQ, P_EGATE,
+     P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_G4F2, P_QMV2F, P_FILL, P_QROWS2, P_QROWS3, P_QROWS4, P_QROWS5, P_QROWS6,
+-    P_QROWS7, P_QROWS8, P_HCMEAN, P_GA2F, P_GA3F, P_GA2, P_GA3, P_GROWS4F, P_GROWS4, P_QMM8, P_GQMM4, P_ISCOREK, P_NAXQMM8, P_NAXGQMM4, P_ATTSC, P_ATTSM, P_ATTOUT, P_ISCOREM, P_COUNT  // from P_NAXQMM8 on optional (nax.metal)
++    P_QROWS7, P_QROWS8, P_HCMEAN, P_GA2F, P_GA3F, P_GA2, P_GA3, P_GROWS4F, P_GROWS4, P_QMM8, P_GQMM4, P_MOESUMS, P_ISCOREK, P_NAXQMM8, P_NAXGQMM4, P_ATTSC, P_ATTSM, P_ATTOUT, P_ISCOREM, P_COUNT  // from P_NAXQMM8 on optional (nax.metal)
+ };
+ static const char *const pso_names[P_COUNT] = {
+     "qmv_fast_mxfp8_bf16", "qmv_mxfp8_bf16", "gather_qmv_fast_mxfp4_bf16", "gather_qmv_mxfp4_bf16", "qmv_affine8_bf16",
+@@ -39,7 +39,7 @@
+     "qmv_rows3_fast_mxfp8_bf16", "qmv_rows4_fast_mxfp8_bf16", "qmv_rows5_fast_mxfp8_bf16", "qmv_rows6_fast_mxfp8_bf16",
+     "qmv_rows7_fast_mxfp8_bf16", "qmv_rows8_fast_mxfp8_bf16", "hc_mean_bf16", "gather_qmv_fast_affine2_bf16",
+     "gather_qmv_fast_affine3_bf16", "gather_qmv_affine2_bf16", "gather_qmv_affine3_bf16", "gather_rows4_fast_mxfp4_bf16", "gather_rows4_mxfp4_bf16", "qmm_mxfp8_bf16",
+-    "gather_qmm_mxfp4_bf16", "index_score_keys", "nax_qmm_mxfp8_bf16", "nax_gather_qmm_mxfp4_bf16", "attn_scores", "attn_softmax", "attn_output",
++    "gather_qmm_mxfp4_bf16", "moe_sum_scaled", "index_score_keys", "nax_qmm_mxfp8_bf16", "nax_gather_qmm_mxfp4_bf16", "attn_scores", "attn_softmax", "attn_output",
+     "index_score_mma",
+ };
+ 
+@@ -120,6 +120,7 @@
+     int pend_t[DSN_MAX_LAYERS], n_pend;
+     int probe, probe_rows, probe_xq, probe_at, probe_moe, probe_x, probe_s2, probe_mix, probe_logits, probe_ids, probe_w;
+     double nowait_mass;
++    int nowait_grace_us;                 // the no-wait mode: how long a layer waits for its left-out experts' reads before going on without them
+     int index_mode;                      // DSN_INDEX: 1 old (index_score), 2 keys (index_score_keys), 3 mma (index_score_mma); 0: by attn_mma
+     int fill_sink;
+ 
+@@ -1053,6 +1054,9 @@
+     const float *w = C(e->rw), *lg = C(e->logits);
+     const float *bias = (const float *)((const char *)C(wbuf(e, layer)) + woff(e, layer, "ffn.gate.bias"));
+     const float route_scale = (float)A->route_scale;
++    // with a grace period, left-out experts whose reads land in time join the waited group, so each
++    // row's renormalizing scale is known only then: the sum applies it, not the weights
++    const int grace = e->nowait_grace_us > 0 && e->nowait != NOWAIT_SUBSTITUTE;
+     probe_score(e, layer, L);
+     e->tick++;
+     e->pin_tick = e->tick;
+@@ -1154,7 +1158,7 @@
+             const uint32_t r = p / k, j = p % k;
+             pb1[2 * q] = r, pb1[2 * q + 1] = (uint32_t)slot[p];
+             pb2[2 * q] = pass ? q : q - h, pb2[2 * q + 1] = (uint32_t)slot[p];
+-            w2[q] = e->nowait == NOWAIT_SUBSTITUTE ? sc[p] / (ssum[r] + 1e-20f) * route_scale : w[r * MAX_K + j] * scale[r];
++            w2[q] = e->nowait == NOWAIT_SUBSTITUTE ? sc[p] / (ssum[r] + 1e-20f) * route_scale : w[r * MAX_K + j] * (grace ? 1.0f : scale[r]);
+             at[p] = q++;
+         }
+     }
+@@ -1183,11 +1187,48 @@
+         for (int i = 0; i < n_probed; i++) probe_prefetch(e, layer + 1 + i, i + 1);
+     }
+     if (e->spec_k && layer + 1 < A->n_layers) speculate(e, layer + 1, 1, C(e->pred), e->spec_k);
++    if (grace) {
++        // wait up to the grace period for the left-out experts' reads, the filler keeping the GPU's
++        // clock; those that landed run with the waited group
++        uint32_t left = 0;
++        for (uint32_t p = 0; p < np; p++) left += state[p] < 0;
++        if (left) {
++            const double t = now_s(), until = t + e->nowait_grace_us * 1e-6;
++            int filling = 0;
++            for (;;) {
++                uint32_t waiting = 0;
++                for (uint32_t p = 0; p < np; p++) waiting += state[p] < 0 && !slot_ready(e, slot[p]);
++                if (!waiting || now_s() >= until) break;
++                if (!filling && e->fill_iters) dsn_gpu_fill_start(e->g, e->pso[P_FILL], e->fill_sink, e->fill_iters), filling = 1;
++            }
++            if (filling) dsn_gpu_fill_stop(e->g);
++            e->st.read_s += now_s() - t;
++            for (uint32_t p = 0; p < np; p++) {
++                if (state[p] >= 0 || !slot_ready(e, slot[p])) continue;
++                const uint32_t r = p / k, j = p % k;
++                pb1[2 * q] = r, pb1[2 * q + 1] = (uint32_t)slot[p];
++                pb2[2 * q] = q - h, pb2[2 * q + 1] = (uint32_t)slot[p];
++                w2[q] = w[r * MAX_K + j];
++                at[p] = q++;
++                state[p] = 0;
++                e->st.expert_skipped--, e->st.expert_joined++;
++            }
++        }
++        for (int r = 0; r < L; r++) {
++            float total = 0, kept = 0;
++            for (uint32_t j = 0; j < k; j++) {
++                total += w[r * MAX_K + j];
++                if (state[(uint32_t)r * k + j] >= 0) kept += w[r * MAX_K + j];
++            }
++            scale[r] = e->nowait == NOWAIT_RENORM && kept > 0 ? total / kept : 1.0f;
++        }
++    }
+     if (q > h) expert_group(e, b, layer, h, q - h);
+     for (int r = 0; r < L; r++) {
+         dsn_arg s[] = {AT(e->shared_bf, (uint64_t)r * D * 2), BUF(e->oe), AT(e->moe_out, (uint64_t)r * D * 2), VAL(D), VAL(k),
+-                       AT(e->moe_at, ((uint64_t)layer * MAXP + (uint64_t)r * k) * 4)};
+-        run(e, b, P_MOESUM, s, 6, (D + 255) / 256, 1, 1, 256, 1);
++                       AT(e->moe_at, ((uint64_t)layer * MAXP + (uint64_t)r * k) * 4), VAL(scale[r])};
++        if (grace) run(e, b, P_MOESUMS, s, 7, (D + 255) / 256, 1, 1, 256, 1);
++        else run(e, b, P_MOESUM, s, 6, (D + 255) / 256, 1, 1, 256, 1);
+     }
+     return 0;
+ }
+@@ -2400,6 +2441,106 @@
+ }
+ 
+ // rope_table in ops.py, in float32 as numpy computes it
++// ---- an experiment: what dense weights at 4 bits would cost in quality (DSN_DENSE_FP4)
++//
++// DSN_DENSE_FP4 names dense projections by substrings of their tensor names, separated by commas
++// ("wq_b,wo_b"; "all" for every mxfp8 projection), and DSN_DENSE_FP4_LAYERS optionally a range of
++// layers "a-b". At load, each named tensor's values are rounded to what mxfp4 can hold: per group
++// of 32, one power-of-two scale and the magnitudes {0, 0.5, 1, 1.5, 2, 3, 4, 6}, the scale chosen
++// for the least squared error. The result is stored back as mxfp8 codes, which hold those values
++// exactly, so the mxfp8 kernels compute what mxfp4 kernels would. It measures quality only: the
++// bytes read per token don't change.
++
++static float e4m3_value(uint8_t c) {
++    const int ex = (c >> 3) & 15, m = c & 7;
++    const float v = ex ? ldexpf(1.0f + (float)m / 8, ex - 7) : ldexpf((float)m / 8, -6);
++    return c & 128 ? -v : v;
++}
++
++// one group of 32 mxfp8 codes with scale *s, rounded to the mxfp4 grid; returns its squared error
++// in the group's units before the change (values at scale 2^0)
++static double fp4_round_group(uint8_t *c, uint8_t *s) {
++    static const float grid[8] = {0, 0.5f, 1, 1.5f, 2, 3, 4, 6};
++    static const uint8_t code[8] = {0x00, 0x30, 0x38, 0x3C, 0x40, 0x44, 0x48, 0x4C};  // the grid in e4m3
++    float v[32], mx = 0;
++    for (int i = 0; i < 32; i++) {
++        v[i] = e4m3_value(c[i]);
++        if (fabsf(v[i]) > mx) mx = fabsf(v[i]);
++    }
++    if (mx == 0) return 0;
++    int t0;
++    frexpf(mx / 6, &t0);  // mx / 6 = f * 2^t0, f in [0.5, 1): at 2^t0 the grid covers mx
++    double best = INFINITY;
++    int bt = t0;
++    uint8_t bq[32], q[32];
++    for (int t = t0 - 2; t <= t0; t++) {
++        double err = 0;
++        for (int i = 0; i < 32; i++) {
++            const float a = ldexpf(fabsf(v[i]), -t);
++            int g = 0;
++            for (int j = 1; j < 8; j++)
++                if (fabsf(a - grid[j]) < fabsf(a - grid[g])) g = j;
++            const double d = (double)ldexpf(grid[g], t) - fabsf(v[i]);
++            err += d * d;
++            q[i] = (uint8_t)(code[g] | (g && v[i] < 0 ? 128 : 0));
++        }
++        if (err < best) best = err, bt = t, memcpy(bq, q, 32);
++    }
++    const int ns = (int)*s + bt;
++    if (ns < 1 || ns > 255) return 0;  // out of the scale's range: leave the group as it is
++    memcpy(c, bq, 32);
++    *s = (uint8_t)ns;
++    return best;
++}
++
++static void dense_fp4_emulate(dsn_engine *e) {
++    const char *want = getenv("DSN_DENSE_FP4"), *lr = getenv("DSN_DENSE_FP4_LAYERS");
++    if (!want || !*want) return;
++    int l0 = 0, l1 = e->bd.args.n_layers - 1;
++    if (lr && sscanf(lr, "%d-%d", &l0, &l1) < 2) l1 = l0;
++    const int all = !strcmp(want, "all");
++    __block uint64_t groups = 0;
++    __block double err = 0, power = 0;
++    dispatch_queue_t sum = dispatch_queue_create("fp4.sum", NULL);
++    for (int layer = l0; layer <= l1 && layer < e->bd.args.n_layers; layer++) {
++        const st_file *f = &e->bd.dense[layer];
++        uint8_t *base = C(e->w[layer].buf);
++        for (int i = 0; i < f->count; i++) {
++            const st_tensor *t = &f->tensors[i];
++            const size_t nl = strlen(t->name);
++            if (t->dtype != DT_U32 || nl < 8 || strcmp(t->name + nl - 7, ".weight")) continue;
++            int hit = all;
++            char names[256];
++            snprintf(names, sizeof names, "%s", want);
++            for (char *tok = strtok(names, ","); tok && !hit; tok = strtok(NULL, ",")) hit = strstr(t->name, tok) != NULL;
++            if (!hit) continue;
++            char sn[160];
++            snprintf(sn, sizeof sn, "%.*s.scales", (int)(nl - 7), t->name);
++            int64_t so = dsn_resident_offset(&e->w[layer], f, sn);
++            if (so < 0) continue;
++            const size_t N = (size_t)t->shape[0], K = (size_t)t->shape[1] * 4, G = K / 32;
++            uint8_t *w = base + e->w[layer].off[i], *sc = base + so;
++            dispatch_apply(N, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t r) {
++                double re = 0, rp = 0;
++                for (size_t g = 0; g < G; g++) {
++                    uint8_t *c = w + r * K + g * 32;
++                    const double unit = ldexp(1.0, 2 * ((int)sc[r * G + g] - 127));  // the group's scale, squared
++                    for (int x = 0; x < 32; x++) {
++                        const double v = e4m3_value(c[x]);
++                        rp += v * v * unit;
++                    }
++                    re += fp4_round_group(c, sc + r * G + g) * unit;
++                }
++                dispatch_sync(sum, ^{
++                    err += re, power += rp, groups += G;
++                });
++            });
++        }
++    }
++    fprintf(stderr, "DSN_DENSE_FP4=%s layers %d-%d: %llu groups rounded to the mxfp4 grid, relative squared error %.4f\n", want, l0, l1,
++            (unsigned long long)groups, power > 0 ? err / power : 0);
++}
++
+ static void rope_inv(float *inv, int dim, int original_seq_len, double base, double factor, int beta_fast, int beta_slow) {
+     for (int i = 0; i < dim / 2; i++) inv[i] = 1.0f / powf((float)base, (float)(2 * i) / (float)dim);
+     if (original_seq_len <= 0) return;
+@@ -2454,6 +2595,7 @@
+     for (int i = 0; i < A->n_layers; i++)
+         if (dsn_resident_load(e->g, &e->bd.dense[i], &e->w[i], err, errlen)) goto fail;
+     if (dsn_resident_load(e->g, &e->bd.globals, &e->gw, err, errlen)) goto fail;
++    dense_fp4_emulate(e);
+ 
+     const uint32_t D =(uint32_t)A->dim, HD = (uint32_t)A->head_dim, H = (uint32_t)A->n_heads, I = (uint32_t)A->moe_inter_dim;
+     const uint32_t WIN = (uint32_t)A->window_size;
+@@ -2557,6 +2699,7 @@
+     e->spec_k = o->spec_k < 0 ? 0 : o->spec_k > MAX_K ? MAX_K : o->spec_k;
+     e->fill_iters = o->fill_iters > 0 ? (uint32_t)o->fill_iters : 0;
+     e->nowait = o->nowait, e->nowait_max = o->nowait_max, e->nowait_mass = o->nowait_mass;
++    e->nowait_grace_us = o->nowait_grace_us;
+     {
+         const char *im = getenv("DSN_INDEX");
+         e->index_mode = !im ? 0 : !strcmp(im, "old") ? 1 : !strcmp(im, "keys") ? 2 : !strcmp(im, "mma") ? 3 : 0;
+--- src/engine.h	2026-11-11 13:58:24.597007500 -0800
++++ src/engine.h	2026-11-11 13:58:24.538696500 -0800
+@@ -45,6 +45,10 @@
+     int attn_mma;            // attention's core on the matrix units (nax.metal) when there, else attn_core: equal to rounding.
+                              // dsn_run, dsn_gen and dsnative.h turn it on
+     int prefill_ahead;       // prefill reads layer l + 1's experts while layer l computes, guessed by l + 1's router on l's rows
++    // The no-wait mode: a layer waits up to nowait_grace_us for the reads of the experts it left out,
++    // and those that land in time run after all (not with NOWAIT_SUBSTITUTE). The renormalizing scale
++    // then multiplies the summed experts instead of each weight. 0: none.
++    int nowait_grace_us;
+ } dsn_engine_opts;
+ 
+ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);
+@@ -132,6 +136,7 @@
+     uint64_t miss_inflight, miss_probe_wrong, miss_unprobed;
+     double wait_inflight_s, wait_fresh_s;
+     uint64_t expert_skipped, expert_substituted;  // the no-wait mode: experts left out, and those replaced
++    uint64_t expert_joined;  // the no-wait mode: experts first left out whose reads landed within the grace period
+     // the provisional-routing probe: layers it guessed; of their routed experts, those it named, the
+     // missing ones, and the missing ones it named
+     uint64_t probe_layers, probe_overlap, probe_misses, probe_caught, probe_reads;  // probe_reads: reads it started (PROBE_PREFETCH)
+--- src/dsn_run.c	2026-11-11 13:58:24.597007500 -0800
++++ src/dsn_run.c	2026-11-11 13:58:24.538696500 -0800
+@@ -126,7 +126,7 @@
+     int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, prefill = 0, prefill_keep = -1, from_scratch = 0, session = 0, nowait = NOWAIT_OFF;
+     int nowait_max = 6;
+     double nowait_mass = 0;
+-    int max_tokens = 0;
++    int nowait_grace_us = 0, max_tokens = 0;
+     int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, prefill_fast = 0, prefill_ahead = 0, attn_mma = 1, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
+     uint64_t trim_rng = 1;
+     const char *save_path = NULL, *cmp_path = NULL, *routes_path = NULL;
+@@ -155,6 +155,7 @@
+             }
+         } else if (i + 1 < argc && !strcmp(argv[i], "--nowait-max")) nowait_max = atoi(argv[++i]);
+         else if (i + 1 < argc && !strcmp(argv[i], "--nowait-mass")) nowait_mass = atof(argv[++i]);
++        else if (i + 1 < argc && !strcmp(argv[i], "--nowait-grace-us")) nowait_grace_us = atoi(argv[++i]);
+         else if (i + 1 < argc && !strcmp(argv[i], "--max-tokens")) max_tokens = atoi(argv[++i]);
+         else if (!strcmp(argv[i], "--probe-route")) probe = PROBE_MEASURE;
+         else if (!strcmp(argv[i], "--probe-prefetch")) probe = PROBE_PREFETCH;
+@@ -175,7 +176,8 @@
+         return 2;
+     }
+     char err[512] = {0};
+-    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth, probe_always, probe_full, prefill_fast, attn_mma, prefill_ahead};
++    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth, probe_always, probe_full, prefill_fast, attn_mma, prefill_ahead, 0};
++    o.nowait_grace_us = nowait_grace_us;
+     double t0 = now_s();
+     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
+     if (!e) {
+@@ -431,10 +433,11 @@
+     printf("{\"event\": \"run\", \"steps\": %d, \"compared\": %d, \"top_agree\": %d, \"max_lse_diff\": %.4g, \"seconds\": %.2f, "
+            "\"ms_per_token\": %.1f, \"tok_s\": %.2f, \"misses_per_token\": %.1f, \"read_wait_ms_per_token\": %.1f, "
+            "\"gpu_wait_ms_per_token\": %.1f, \"spec_reads_per_token\": %.1f, \"spec_used_per_token\": %.1f, \"syncs_per_token\": %.1f, "
+-           "\"skipped_per_token\": %.2f, \"substituted_per_token\": %.2f, \"spec_dropped_per_token\": %.2f}\n",
++           "\"skipped_per_token\": %.2f, \"substituted_per_token\": %.2f, \"spec_dropped_per_token\": %.2f, \"joined_per_token\": %.2f}\n",
+            steps, compared, agree, max_lse, run_s, run_s / steps * 1e3, steps / run_s, (double)st.expert_misses / steps, st.read_s / steps * 1e3,
+            st.gpu_wait_s / steps * 1e3, (double)st.spec_reads / steps, (double)st.spec_used / steps, (double)st.gpu_syncs / steps,
+-           (double)st.expert_skipped / steps, (double)st.expert_substituted / steps, (double)st.spec_dropped / steps);
++           (double)st.expert_skipped / steps, (double)st.expert_substituted / steps, (double)st.spec_dropped / steps,
++           (double)st.expert_joined / steps);
+     printf("{\"event\": \"quality\", \"nll_steps\": %ld, \"nll_mean\": %.5f", nll_n, nll_n ? nll_sum / nll_n : 0);
+     if (kl_n) printf(", \"kl_steps\": %ld, \"kl_mean\": %.6g, \"kl_max\": %.6g, \"top_agree_with_saved\": %d", kl_n, kl_sum / kl_n, kl_max, saved_agree);
+     printf("}\n");
+--- metal/ops.metal	2026-11-11 13:58:24.597007500 -0800
++++ metal/ops.metal	2026-11-11 13:58:24.561946800 -0800
+@@ -331,6 +331,20 @@
+     y[d] = bfloat16_t(float(shared[d]) + acc);
+ }
+ 
++// moe_sum with the routed experts' sum times `scale`: the no-wait mode's renormalizing, when the
++// experts kept are known only after their weights were applied (engine.c, routed_nowait).
++
++[[kernel]] void moe_sum_scaled(const device bfloat16_t *shared [[buffer(0)]], const device bfloat16_t *o [[buffer(1)]],
++                               device bfloat16_t *y [[buffer(2)]], const constant uint &n [[buffer(3)]],
++                               const constant uint &count [[buffer(4)]], const device uint *at [[buffer(5)]],
++                               const constant float &scale [[buffer(6)]], uint3 p [[thread_position_in_grid]]) {
++    const uint d = p.x;
++    if (d >= n) return;
++    float acc = float(o[at[0] * n + d]);
++    for (uint i = 1; i < count; i++) acc += float(o[at[i] * n + d]);
++    y[d] = bfloat16_t(float(shared[d]) + scale * acc);
++}
++
+ // ---- RoPE on the last 64 dims of each row: ops.rope_tail with Rope.cos_sin. Adjacent pairs
+ // (x[2i], x[2i+1]) rotate by pos * inv[i]. x [rows, dim] bf16, rotated in place. pos[row / per]
+ // gives each row's position, so heads sharing a token can share one entry.

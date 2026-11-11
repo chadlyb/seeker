@@ -31,5 +31,7 @@ void dsn_readq_promote(dsn_readq *q, int id);
 int dsn_readq_cancel(dsn_readq *q, int id);
 // Whether any read has failed.
 int dsn_readq_failed(dsn_readq *q);
+// Since open: bytes read, and seconds with at least one chunk in flight (the drive busy).
+void dsn_readq_counters(dsn_readq *q, uint64_t *bytes, double *busy_s);
 
 #endif

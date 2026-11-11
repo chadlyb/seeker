@@ -410,6 +410,42 @@ inline float round_e2m1(float x) {
     }
 }
 
+// The same score with each key read once: one simdgroup per key, looping over the heads, where
+// index_score gives each head its own simdgroup and so reads every key `heads` times. Each
+// (head, key) dot product keeps index_score's order (a lane's strided terms, then simd_sum), and
+// the head sum runs in head order, so the scores are bit-identical. The cost grows with the
+// context, and at 20K tokens the keys' traffic was what index_score spent its time on.
+// INDEX_KEYS_PER_TG simdgroups per threadgroup; hd <= 32 * INDEX_LANE_MAX.
+
+#define INDEX_KEYS_PER_TG 8
+#define INDEX_LANE_MAX 8
+
+[[kernel]] void index_score_keys(const device bfloat16_t *q [[buffer(0)]], const device bfloat16_t *keys [[buffer(1)]],
+                                 const device bfloat16_t *w [[buffer(2)]], device float *score [[buffer(3)]],
+                                 const constant uint &heads [[buffer(4)]], const constant uint &hd [[buffer(5)]],
+                                 const constant uint &T [[buffer(6)]], const constant uint &visible [[buffer(7)]],
+                                 uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                                 uint lane [[thread_index_in_simdgroup]]) {
+    const uint t = tg * INDEX_KEYS_PER_TG + sg;
+    if (t >= T) return;
+    if (t >= visible) {
+        if (lane == 0) score[t] = -INFINITY;
+        return;
+    }
+    float kv[INDEX_LANE_MAX];
+    uint n = 0;
+    for (uint i = lane; i < hd; i += 32) kv[n++] = float(keys[(ulong)t * hd + i]);
+    float acc = 0.0f;
+    for (uint h = 0; h < heads; h++) {
+        float d = 0.0f;
+        uint j = 0;
+        for (uint i = lane; i < hd; i += 32) d += float(q[h * hd + i]) * kv[j++];
+        d = simd_sum(d);
+        acc += float(bfloat16_t(max(float(bfloat16_t(d)), 0.0f) * float(w[h])));
+    }
+    if (lane == 0) score[t] = float(bfloat16_t(acc));
+}
+
 // ---- which compressed positions a query attends to: Attention._index_block from the score on.
 //   mode 0: plain; 1: this layer is the candidate source (writes cand); 2: apply cand.
 // Candidates (select_candidate_blocks): a block of `block` positions scores its best position,

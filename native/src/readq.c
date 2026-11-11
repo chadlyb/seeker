@@ -4,6 +4,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#include <time.h>
 #include <unistd.h>
 
 // One read per id. A queued read sits in its level's list until its last chunk is taken; busy
@@ -26,7 +27,17 @@ struct dsn_readq {
     _Atomic int failed;
     int head[2], tail[2];
     pthread_t *th;
+    // counters (dsn_readq_counters): bytes read, and the time with at least one chunk in flight
+    uint64_t bytes;
+    int flying;
+    double fly_t0, fly_s;
 };
+
+static double mono_s(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
+}
 
 static void unlink_rd(dsn_readq *q, int id) {
     rd *r = &q->r[id];
@@ -64,6 +75,7 @@ static void *worker(void *arg) {
         const int fd = r->fd;
         char *dst = r->dst + o;
         const uint64_t at = r->off + o;
+        if (q->flying++ == 0) q->fly_t0 = mono_s();
         pthread_mutex_unlock(&q->mu);
         uint64_t done = 0;
         while (done < n) {
@@ -76,6 +88,8 @@ static void *worker(void *arg) {
             done += (uint64_t)k;
         }
         pthread_mutex_lock(&q->mu);
+        q->bytes += done;
+        if (--q->flying == 0) q->fly_s += mono_s() - q->fly_t0;
         if (--r->inflight == 0 && !r->linked) atomic_store(&q->busy[id], 0);
     }
     pthread_mutex_unlock(&q->mu);
@@ -161,3 +175,10 @@ int dsn_readq_cancel(dsn_readq *q, int id) {
 }
 
 int dsn_readq_failed(dsn_readq *q) { return atomic_load(&q->failed); }
+
+void dsn_readq_counters(dsn_readq *q, uint64_t *bytes, double *busy_s) {
+    pthread_mutex_lock(&q->mu);
+    *bytes = q->bytes;
+    *busy_s = q->fly_s + (q->flying ? mono_s() - q->fly_t0 : 0);
+    pthread_mutex_unlock(&q->mu);
+}

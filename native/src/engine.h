@@ -144,6 +144,8 @@ typedef struct {
     uint64_t wait_hist[5], probe_dry_layers;  // probe_dry_layers: dry layers the probe ran
     double wait_hist_s[5];
     double read_s, gpu_wait_s, step_s;  // read_s: time waiting for reads (experts and Engram rows)
+    uint64_t read_bytes;   // expert bytes read from the drive, since the engine opened
+    double drive_busy_s;   // time with at least one expert read in flight, since the engine opened
 } dsn_engine_stats;
 dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e);
 void dsn_engine_stats_reset(dsn_engine *e);
