@@ -1,0 +1,14 @@
+Attention's core on the M5's matrix units (--attn-mma; metal/nax.metal attn_scores, attn_softmax, attn_output), 95 GiB, 2026-11-10.
+
+In-stream cost by duplication (DSN_DUP), decode700p600 cached replay, ms per token added over the base:
+  64-dim output blocks: base 32.6; attn_scores 0.7, attn_softmax 0.2, attn_output 1.6. Old attn_core: 3.4 (base 32.7).
+  32-dim output blocks: base 31.5 (32.9 with attn_core); attn_scores 0.6, attn_softmax 0.0, attn_output 0.8.
+
+Within dsnative, with attn_mma on in every mode (decode160): --batch 6 --trim, --prefill 32 and --probe-prefetch --probe-depth 3 against plain decoding: 0 of 152 hashes differ each. Plain decoding without it is unchanged (0 of 152 against /tmp/d-ex.jsonl).
+
+Against the exact run (attn_core), long1200: KL mean 0.0229, max 0.74; NLL 1.2386 (1.2397); top agreement with the reference 1,133 (1,141; the reference's noise run 1,138).
+Session (--probe-prefetch --spec-k 0 --attn-mma):
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 627.72, "ms_per_token": 51.0, "tok_s": 19.60, "misses_per_token": 7.8, "read_wait_ms_per_token": 17.1, "gpu_wait_ms_per_token": 30.7, "spec_reads_per_token"
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 49.5, "tok_s": 20.22, "misses_per_token": 7.6, "reads_per_token": 14.4, "read_wait_ms": 15.7, "nll": 0.10213}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 52.4, "tok_s": 19.09, "misses_per_token": 8.1, "reads_per_token": 18.1, "read_wait_ms": 18.5, "nll": 0.22581}
+  against the same without it: replies 18.6 tok/s, NLL 0.22568

@@ -28,7 +28,7 @@ enum {
     P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
     P_ROUTER, P_SWIGLU, P_MOESUM, P_ROPE, P_FP4Q, P_SCALE, P_ISCORE, P_ISEL, P_POOL2, P_ATTN, P_EDQ, P_EGATE,
     P_COPY, P_REP4, P_GQMV8F, P_HCFIN, P_G4F2, P_QMV2F, P_FILL, P_QROWS2, P_QROWS3, P_QROWS4, P_QROWS5, P_QROWS6,
-    P_QROWS7, P_QROWS8, P_HCMEAN, P_GA2F, P_GA3F, P_GA2, P_GA3, P_GROWS4F, P_GROWS4, P_QMM8, P_GQMM4, P_NAXQMM8, P_NAXGQMM4, P_COUNT  // the last two optional (nax.metal)
+    P_QROWS7, P_QROWS8, P_HCMEAN, P_GA2F, P_GA3F, P_GA2, P_GA3, P_GROWS4F, P_GROWS4, P_QMM8, P_GQMM4, P_NAXQMM8, P_NAXGQMM4, P_ATTSC, P_ATTSM, P_ATTOUT, P_COUNT  // from P_NAXQMM8 on optional (nax.metal)
 };
 static const char *const pso_names[P_COUNT] = {
     "qmv_fast_mxfp8_bf16", "qmv_mxfp8_bf16", "gather_qmv_fast_mxfp4_bf16", "gather_qmv_mxfp4_bf16", "qmv_affine8_bf16",
@@ -39,7 +39,7 @@ static const char *const pso_names[P_COUNT] = {
     "qmv_rows3_fast_mxfp8_bf16", "qmv_rows4_fast_mxfp8_bf16", "qmv_rows5_fast_mxfp8_bf16", "qmv_rows6_fast_mxfp8_bf16",
     "qmv_rows7_fast_mxfp8_bf16", "qmv_rows8_fast_mxfp8_bf16", "hc_mean_bf16", "gather_qmv_fast_affine2_bf16",
     "gather_qmv_fast_affine3_bf16", "gather_qmv_affine2_bf16", "gather_qmv_affine3_bf16", "gather_rows4_fast_mxfp4_bf16", "gather_rows4_mxfp4_bf16", "qmm_mxfp8_bf16",
-    "gather_qmm_mxfp4_bf16", "nax_qmm_mxfp8_bf16", "nax_gather_qmm_mxfp4_bf16",
+    "gather_qmm_mxfp4_bf16", "nax_qmm_mxfp8_bf16", "nax_gather_qmm_mxfp4_bf16", "attn_scores", "attn_softmax", "attn_output",
 };
 
 typedef struct {
@@ -132,6 +132,7 @@ struct dsn_engine {
     int win_floor;  // window positions below this are invisible to attention (a prefill's bounded replay)
     int pf_cap, px, ps2, pmixf, ptopk, pcand, pffn, pxq, pids, prw, pgs, pus, phs, phq, psh, pge, pue, phe, poe, pmo, prw2, pat, pgroups;
     int ptiles, pxr, pyr, prefill_fast;  // prefill_fast: the MoE through matmuls (dsn_engine_opts.prefill_fast)
+    int attn_mma, ascore, aprob, adenom;  // attention on the matrix units: scores, probabilities, denominators (one row)
     int pmixa, pai, pao, pt1, plog, phcpart;  // attention mixes, attention's input and output, scratch, router logits, hc partials
     dsn_engine_stats st;
     char err[512];
@@ -735,11 +736,23 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L, int dry) {
     LABEL(dry ? "probe.attn.core" : "attn.core");
     float scale = 1.0f / sqrtf((float)HD);
     uint32_t win = WIN;
+    // attn_mma: the same core on the matrix units, as three dispatches per row (nax.metal)
+    const int mma = e->attn_mma && e->pso[P_ATTSC] >= 0 && e->pso[P_ATTSM] >= 0 && e->pso[P_ATTOUT] >= 0 && H == 64 && HD == 512;
+    const uint32_t nk = win + nc;
     for (int r = 0; r < L; r++) {
         const uint64_t wko = (hl + (uint64_t)layer * FW_MAX + r) * WIN * 4, qo = (uint64_t)r * H * HD * 2;
-        dsn_arg a[] = {AT(e->q, qo), BUF(ring), AT(e->wkeys, wko), BUF(compbuf),
-                       ratio ? (dsn_arg)AT(topkb, (uint64_t)r * TOPK * 4) : (dsn_arg)AT(e->wkeys, wko),
-                       AT(wbuf(e, layer), woff(e, layer, "attn.attn_sink")), AT(e->o, qo), VAL(HD), VAL(win), VAL(nc), VAL(scale)};
+        const dsn_arg ck = ratio ? (dsn_arg)AT(topkb, (uint64_t)r * TOPK * 4) : (dsn_arg)AT(e->wkeys, wko);
+        const dsn_arg sink = AT(wbuf(e, layer), woff(e, layer, "attn.attn_sink"));
+        if (mma) {
+            dsn_arg s[] = {AT(e->q, qo), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ck, BUF(e->ascore), VAL(win), VAL(nc), VAL(scale)};
+            run(e, b, P_ATTSC, s, 9, (nk + 31) / 32, 1, 1, 128, 1);
+            dsn_arg m[] = {BUF(e->ascore), sink, BUF(e->aprob), BUF(e->adenom), VAL(nk)};
+            run(e, b, P_ATTSM, m, 5, H, 1, 1, 256, 1);
+            dsn_arg o[] = {BUF(e->aprob), BUF(e->adenom), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ck, AT(e->o, qo), VAL(win), VAL(nc)};
+            run(e, b, P_ATTOUT, o, 9, HD / 32, 1, 1, 128, 1);
+            continue;
+        }
+        dsn_arg a[] = {AT(e->q, qo), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ck, sink, AT(e->o, qo), VAL(HD), VAL(win), VAL(nc), VAL(scale)};
         run(e, b, P_ATTN, a, 11, H / ATTN_HEADS, 1, 1, 1024, 1);
     }
     LABEL(dry ? "probe.attn.out" : "attn.out");
@@ -2309,13 +2322,13 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
         if ((e->pso[p] = dsn_gpu_pipeline(e->g, pso_names[p], err, errlen)) < 0) goto fail;
     // the kernels on the matrix units (nax.metal) need Metal 4, macOS 26.2; without them prefill_fast
     // takes quantized.metal's matmuls
-    e->pso[P_NAXQMM8] = e->pso[P_NAXGQMM4] = -1;
+    for (int p = P_NAXQMM8; p < P_COUNT; p++) e->pso[p] = -1;
     {
         char path[4096], e2[512];
         snprintf(path, sizeof path, "%s/nax.metal", o->metal_dir);
         if (!dsn_gpu_library(e->g, path, e2, sizeof e2)) {
             e->pso[P_NAXQMM8] = dsn_gpu_pipeline(e->g, pso_names[P_NAXQMM8], e2, sizeof e2);
-            e->pso[P_NAXGQMM4] = dsn_gpu_pipeline(e->g, pso_names[P_NAXGQMM4], e2, sizeof e2);
+            for (int p = P_NAXGQMM4; p < P_COUNT; p++) e->pso[p] = dsn_gpu_pipeline(e->g, pso_names[p], e2, sizeof e2);
         }
     }
     if (load_engram_hash(e, err, errlen)) goto fail;
@@ -2366,6 +2379,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->t1 = alloc(e, F * 32768 * 2), e->attn_in = alloc(e, F * D * 2), e->ffn_in = alloc(e, F * D * 2), e->xq = alloc(e, F * 32768 * 2);
     e->qr = alloc(e, F * A->q_lora_rank * 2), e->qrq = alloc(e, F * A->q_lora_rank * 2), e->q = alloc(e, F * H * HD * 2);
     e->o = alloc(e, F * H * HD * 2);
+    e->ascore = alloc(e, (size_t)H * 1024 * 4), e->aprob = alloc(e, (size_t)H * 1024 * 2), e->adenom = alloc(e, (size_t)H * 4);
     e->oa = alloc(e, F * 8192 * 2), e->oaq = alloc(e, F * 8192 * 2), e->attn_out = alloc(e, F * D * 2), e->latent = alloc(e, HD * 2);
     e->qi = alloc(e, (size_t)A->index_n_heads * A->index_head_dim * 2), e->wts = alloc(e, (size_t)A->index_n_heads * 2);
     e->score = alloc(e, COMP_CAP * 4), e->topk = alloc(e, F * A->index_topk * 4), e->cand = alloc(e, F * COMP_CAP);
@@ -2433,6 +2447,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->probe = o->probe, e->probe_depth = o->probe_depth > 0 ? o->probe_depth : 2;
     e->probe_always = o->probe_always, e->probe_full = o->probe_full;
     e->prefill_fast = o->prefill_fast;
+    e->attn_mma = o->attn_mma;
     e->probe_rows = alloc(e, 4 * HD * 4), e->probe_xq = alloc(e, D * 2), e->probe_at = alloc(e, MAX_K * 4), e->probe_moe = alloc(e, D * 2);
     e->probe_x = alloc(e, 4 * D * 2), e->probe_s2 = alloc(e, 4 * D * 2), e->probe_mix = alloc(e, 2 * 24 * 4);
     e->probe_logits = alloc(e, (size_t)A->n_routed_experts * 4), e->probe_ids = alloc(e, (size_t)A->n_layers * MAX_K * 4), e->probe_w = alloc(e, MAX_K * 4);

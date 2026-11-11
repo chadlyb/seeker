@@ -7,7 +7,7 @@
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
 //             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late [--probe-depth 2] [--probe-always] [--probe-lite | --probe-full N]]
 //             [--read-workers 8] [--read-chunk-kib 1024 (-1: whole records)] [--read-fifo]
-//             [--save-logits FILE] [--compare-logits FILE] [--dump-routes FILE] [--prefill N [--prefill-keep 140] [--prefill-fast]] [--from-scratch] [--profile]
+//             [--save-logits FILE] [--compare-logits FILE] [--dump-routes FILE] [--prefill N [--prefill-keep 140] [--prefill-fast]] [--from-scratch] [--attn-mma] [--profile]
 //
 // Each step also prints the NLL of the text's next token. --save-logits writes every step's logits to
 // FILE (f32); a later run with --compare-logits FILE prints each step's KL from them, for a lossy
@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
     int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, prefill = 0, prefill_keep = -1, from_scratch = 0, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
-    int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, prefill_fast = 0, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
+    int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, prefill_fast = 0, attn_mma = 0, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
     uint64_t trim_rng = 1;
     const char *save_path = NULL, *cmp_path = NULL, *routes_path = NULL;
     for (int i = 4; i < argc; i++) {
@@ -130,6 +130,7 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--prefill")) prefill = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--prefill-keep")) prefill_keep = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--prefill-fast")) prefill_fast = 1;
+        else if (!strcmp(argv[i], "--attn-mma")) attn_mma = 1;
         else if (!strcmp(argv[i], "--from-scratch")) from_scratch = 1;
         else if (!strcmp(argv[i], "--trim")) trim = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--nowait")) {
@@ -160,7 +161,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth, probe_always, probe_full, prefill_fast};
+    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth, probe_always, probe_full, prefill_fast, attn_mma};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {

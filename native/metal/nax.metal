@@ -167,3 +167,141 @@ template [[host_name("nax_qmm_mxfp8_bf16")]] [[kernel]] void nax_qmm<8>(const de
 template [[host_name("nax_gather_qmm_mxfp4_bf16")]] [[kernel]] void nax_gather_qmm<4>(
     const device uint8_t *, const device bfloat16_t *, device bfloat16_t *, const device nax_tile_t *, const constant nax_gather_args &,
     const device uint8_t *, device bfloat16_t *, const device uint *, const device uint *, uint3, uint, uint, uint);
+
+// ---- attention's core on the matrix units: the same products as ops.metal's attn_core
+//
+// One query row: q [64 heads, 512] bf16. Its keys (which are also its values) are listed as in
+// attn_core: wkeys [nw] index rows of wsrc (the window and the forward's new rows), ckeys [nc] rows
+// of comp (compressed rows), -1 for none. With 64 heads sharing one key and value per position,
+// the scores and the output are matrix products:
+//   attn_scores:  S = q · Kᵀ · scale over blocks of 32 keys, -inf for a missing key;
+//   attn_softmax: per head, m = max S, p = bf16(exp(S - m)), denom = Σ exp(S - m) + exp(sink - m);
+//   attn_output:  o = (P · V) / denom, over blocks of 32 output dims.
+// Each step's arithmetic is attn_core's but for the order of the sums.
+
+#define ATT_H 64
+#define ATT_D 512
+#define ATT_KB 32  // keys per scores threadgroup, and per step of the output's loop
+
+inline const device bfloat16_t *att_key(int j, uint nw, const device bfloat16_t *wsrc, const device int *wkeys, const device bfloat16_t *comp,
+                                        const device int *ckeys) {
+    const int k = (uint)j < nw ? wkeys[j] : ckeys[j - nw];
+    return k < 0 ? nullptr : (uint)j < nw ? wsrc + (ulong)k * ATT_D : comp + (ulong)k * ATT_D;
+}
+
+// Grid (⌈n / 32⌉), threadgroups of 128: 4 simdgroups of 16 heads × 32 keys
+[[kernel]] void attn_scores(const device bfloat16_t *q [[buffer(0)]], const device bfloat16_t *wsrc [[buffer(1)]],
+                            const device int *wkeys [[buffer(2)]], const device bfloat16_t *comp [[buffer(3)]],
+                            const device int *ckeys [[buffer(4)]], device float *s [[buffer(5)]], const constant uint &nw [[buffer(6)]],
+                            const constant uint &nc [[buffer(7)]], const constant float &scale [[buffer(8)]],
+                            uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                            uint lane [[thread_index_in_simdgroup]], uint lid [[thread_index_in_threadgroup]]) {
+    threadgroup bfloat Qs[ATT_H * 32], Kt[32 * ATT_KB];  // a 32-dim step of q, and of the keys transposed ([dim][key])
+    const uint n = nw + nc, j0 = tg * ATT_KB;
+    // loading: q as 64 heads × 32 dims (16 per thread); the keys as 32 keys × 32 dims (8 per thread)
+    const uint qh = lid / 2, qc = (lid % 2) * 16, kj = lid / 4, kc = (lid % 4) * 8;
+    const device bfloat16_t *kr = j0 + kj < n ? att_key((int)(j0 + kj), nw, wsrc, wkeys, comp, ckeys) : nullptr;
+    const short2 c = frag_coord((ushort)lane);
+    frag_f acc0 = 0, acc1 = 0;
+    for (int d0 = 0; d0 < ATT_D; d0 += 32) {
+        for (int i = 0; i < 16; i++) Qs[qh * 32 + qc + i] = q[qh * ATT_D + d0 + qc + i];
+        for (int i = 0; i < 8; i++) Kt[(kc + i) * ATT_KB + kj] = kr ? kr[d0 + kc + i] : bfloat(0.0f);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (int dd = 0; dd < 32; dd += 16) {
+            frag_b a, b0, b1;
+            frag_load(a, Qs + sg * 16 * 32 + dd, 32, c);
+            frag_load(b0, Kt + dd * ATT_KB, ATT_KB, c);
+            frag_load(b1, Kt + dd * ATT_KB + 16, ATT_KB, c);
+            mma_16x32x16(acc0, acc1, a, b0, b1);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    for (short hf = 0; hf < 2; hf++) {
+        const thread frag_f &f = hf ? acc1 : acc0;
+        for (short i = 0; i < 2; i++) {
+            const uint h = sg * 16 + c.y + 8 * i;
+            for (short t = 0; t < 4; t++) {
+                const uint j = j0 + 16 * hf + c.x + t;
+                if (j >= n) continue;
+                const bool have = att_key((int)j, nw, wsrc, wkeys, comp, ckeys) != nullptr;
+                s[h * 1024 + j] = have ? f[i * 4 + t] * scale : -INFINITY;
+            }
+        }
+    }
+}
+
+// ops.metal's tg_sum
+inline float att_sum(float v, threadgroup float *scratch, uint lid, uint nt) {
+    v = simd_sum(v);
+    uint lane = lid % 32, sgi = lid / 32;
+    if (lane == 0) scratch[sgi] = v;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    uint n_sg = (nt + 31) / 32;
+    float t = lid < n_sg ? scratch[lid] : 0.0f;
+    if (sgi == 0) t = simd_sum(t);
+    if (lid == 0) scratch[0] = t;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float r = scratch[0];
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    return r;
+}
+
+// Grid (64): a threadgroup of 256 per head. p gets the probabilities as bf16, row stride 1024, zeros past n.
+[[kernel]] void attn_softmax(const device float *s [[buffer(0)]], const device float *sink [[buffer(1)]], device bfloat *p [[buffer(2)]],
+                             device float *denom [[buffer(3)]], const constant uint &n [[buffer(4)]], uint h [[threadgroup_position_in_grid]],
+                             uint lid [[thread_position_in_threadgroup]], uint nt [[threads_per_threadgroup]]) {
+    threadgroup float scratch[32];
+    const device float *sh = s + h * 1024;
+    float m = -INFINITY;
+    for (uint j = lid; j < n; j += nt) m = max(m, sh[j]);
+    m = simd_max(m);
+    if (lid % 32 == 0) scratch[lid / 32] = m;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float mm = -INFINITY;
+    for (uint i = 0; i < (nt + 31) / 32; i++) mm = max(mm, scratch[i]);
+    mm = max(mm, -1e30f);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float local = 0.0f;
+    for (uint j = lid; j < 1024; j += nt) {
+        const float e = j < n ? exp(sh[j] - mm) : 0.0f;
+        local += e;
+        p[h * 1024 + j] = bfloat(e);  // probabilities go through bf16 before the PV product
+    }
+    const float d = att_sum(local, scratch, lid, nt);
+    if (lid == 0) denom[h] = d + exp(sink[h] - mm);
+}
+
+// Grid (512 / 32), threadgroups of 128: 4 simdgroups of 16 heads × 32 dims
+[[kernel]] void attn_output(const device bfloat *p [[buffer(0)]], const device float *denom [[buffer(1)]],
+                            const device bfloat16_t *wsrc [[buffer(2)]], const device int *wkeys [[buffer(3)]],
+                            const device bfloat16_t *comp [[buffer(4)]], const device int *ckeys [[buffer(5)]], device bfloat16_t *o [[buffer(6)]],
+                            const constant uint &nw [[buffer(7)]], const constant uint &nc [[buffer(8)]],
+                            uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                            uint lane [[thread_index_in_simdgroup]], uint lid [[thread_index_in_threadgroup]]) {
+    threadgroup bfloat Ps[ATT_H * ATT_KB], Vs[ATT_KB * 32];  // probabilities [head][key], values [key][dim]
+    const uint n = nw + nc, d0 = tg * 32;
+    const uint ph = lid / 2, pc = (lid % 2) * 16, vj = lid / 4, vc = (lid % 4) * 8;
+    const short2 c = frag_coord((ushort)lane);
+    frag_f acc0 = 0, acc1 = 0;
+    for (uint j0 = 0; j0 < n; j0 += ATT_KB) {
+        for (int i = 0; i < 16; i++) Ps[ph * ATT_KB + pc + i] = p[ph * 1024 + j0 + pc + i];
+        const device bfloat16_t *vr = j0 + vj < n ? att_key((int)(j0 + vj), nw, wsrc, wkeys, comp, ckeys) : nullptr;
+        for (int i = 0; i < 8; i++) Vs[vj * 32 + vc + i] = vr ? vr[d0 + vc + i] : bfloat(0.0f);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (int jj = 0; jj < ATT_KB; jj += 16) {
+            frag_b a, b0, b1;
+            frag_load(a, Ps + sg * 16 * ATT_KB + jj, ATT_KB, c);
+            frag_load(b0, Vs + jj * 32, 32, c);
+            frag_load(b1, Vs + jj * 32 + 16, 32, c);
+            mma_16x32x16(acc0, acc1, a, b0, b1);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    for (short t = 0; t < 2; t++)
+        for (short i = 0; i < 2; i++) {
+            const uint h = sg * 16 + c.y + 8 * i;
+            const float dn = denom[h];
+            const thread frag_f &f = t ? acc1 : acc0;
+            for (short u = 0; u < 4; u++) o[h * ATT_D + d0 + 16 * t + c.x + u] = bfloat16_t(f[i * 4 + u] / dn);
+        }
+}
