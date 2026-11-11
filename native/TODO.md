@@ -50,7 +50,7 @@ Not worth more time: eviction policy (at most 6% fewer misses in simulation), wi
 
 ### Lossy, optional
 
-- **The no-wait mode** (below): measured on the current tree. Keeping 85% of the weight gives 20.7 tok/s at +0.2% reply NLL; 70% gives 24.3 at +2.2%. Next: the scoring sets.
+- **The no-wait mode** (below): keeping 85% of the weight gives 22.3 tok/s at +0.4% reply NLL, 80% 23.7 at +1.3%, 70% 24.2 at +1.9% (with attention on the matrix units). Next: the scoring sets.
 - **Better lossy policies to try:** wait for reads about to land (a deadline instead of a skip); replace a skipped expert with its mean output over a trace (about 160 MB for all); let only insensitive layers skip, from a per-layer sensitivity measurement; a low-rank sketch of every expert (rank 8 is about 3.8 GB for all, kept in memory) or a low-bit copy on the SSD (needs a converter step; the draft experts' affine kernels would serve).
 
 ### Other
@@ -105,6 +105,15 @@ Not worth more time: eviction policy (at most 6% fewer misses in simulation), wi
     - **Every policy got faster with the read queue:** 70% went from 22.3 to 24.3 tok/s. Keeping 85% now reaches the target range at +0.0005 NLL, about the size of the gap between two exact runs' figures measured differently (0.2254 against 0.2257).
     - **The probe now works in no-wait mode** (a layer that waits probes the next layers, as in exact mode), but **doesn't stack:** +0.5% speed, within noise. No-wait already cuts read wait to 7–13 ms; GPU wait, about 32 ms per token, is the rest. So for lossy decoding the lever is GPU time (item 6), not lead time.
     - **Suggested policies:** keep ≥ 85% when quality comes first, 70% for speed. Still off by default. Confirm on the scoring sets once prompts can be prefilled.
+  - **Again with attention on the matrix units** (same log, end). Exact: 19.09 tok/s, reply NLL 0.22581.
+
+    | Policy | Reply tok/s | Reply NLL | vs exact | Before (attn_core) |
+    |---|---:|---:|---:|---:|
+    | keep ≥ 85% | **22.3** | 0.22672 | +0.4% | 20.7, +0.2% |
+    | keep ≥ 80% | 23.7 | 0.22882 | +1.3% | 22.0, +1.1% |
+    | keep ≥ 70% | 24.2 | 0.23008 | +1.9% | 24.3, +2.2% |
+
+    - The milder policies gained 8%: they still wait for some reads, and the GPU time saved shows. At 70% the reads left are the limit, so it didn't move.
 ### Milestones
 
 7. **DSpark** ([ARCHITECTURE.md](ARCHITECTURE.md#speculative-decoding), [reference notes](docs/dspark-reference.md)), in steps, each with its check:

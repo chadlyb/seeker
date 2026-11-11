@@ -51,3 +51,17 @@ nowait renorm mass 0.8, spec-k 3
 {"kind": "prompt", "tokens": 6458, "ms_per_token": 42.0, "tok_s": 23.82, "misses_per_token": 10.4, "reads_per_token": 19.0, "read_wait_ms": 7.2}
 {"kind": "reply", "tokens": 5846, "ms_per_token": 45.6, "tok_s": 21.95, "misses_per_token": 11.9, "reads_per_token": 21.0, "read_wait_ms": 10.7}
 /tmp/nws-m0.8.jsonl 5846 0.22823879404721176
+
+Re-measured with attention on the matrix units (the default since e2e4187), 2026-11-10 late; exact baseline sess-mma.jsonl: replies 19.09 tok/s, NLL 0.22581.
+== nowait renorm mass 0.85 (spec-k 3, attention on the matrix units)
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 540.12, "ms_per_token": 43.9, "tok_s": 22.78, "misses_per_token": 11.1, "read_wait_ms_per_token": 11.1, "gpu_wait_ms_per_token": 29.9, "spec_reads_per_token": 8.8, "spec_used_per_token": 3.4, "syncs_per_token": 41.0, "skipped_per_token"
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 42.7, "tok_s": 23.4, "misses_per_token": 10.4, "reads_per_token": 19.0, "read_wait_ms": 10.0, "nll": 0.10173}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 44.8, "tok_s": 22.34, "misses_per_token": 11.8, "reads_per_token": 20.9, "read_wait_ms": 12.3, "nll": 0.22672}
+== nowait renorm mass 0.8 (spec-k 3, attention on the matrix units)
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 505.25, "ms_per_token": 41.1, "tok_s": 24.35, "misses_per_token": 11.1, "read_wait_ms_per_token": 7.8, "gpu_wait_ms_per_token": 30.4, "spec_reads_per_token": 8.8, "spec_used_per_token": 3.4, "syncs_per_token": 41.0, "skipped_per_token":
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 39.7, "tok_s": 25.22, "misses_per_token": 10.4, "reads_per_token": 19.0, "read_wait_ms": 6.5, "nll": 0.10291}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 42.2, "tok_s": 23.7, "misses_per_token": 11.9, "reads_per_token": 21.0, "read_wait_ms": 9.2, "nll": 0.22882}
+== nowait renorm mass 0.7 (spec-k 3, attention on the matrix units)
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 491.28, "ms_per_token": 39.9, "tok_s": 25.05, "misses_per_token": 11.2, "read_wait_ms_per_token": 6.6, "gpu_wait_ms_per_token": 30.6, "spec_reads_per_token": 8.8, "spec_used_per_token": 3.4, "syncs_per_token": 41.0, "skipped_per_token":
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 38.4, "tok_s": 26.07, "misses_per_token": 10.4, "reads_per_token": 19.0, "read_wait_ms": 5.1, "nll": 0.09483}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 41.3, "tok_s": 24.2, "misses_per_token": 12.0, "reads_per_token": 21.1, "read_wait_ms": 8.2, "nll": 0.23008}
