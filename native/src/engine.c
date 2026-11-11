@@ -132,6 +132,7 @@ struct dsn_engine {
     int win_floor;  // window positions below this are invisible to attention (a prefill's bounded replay)
     int pf_cap, px, ps2, pmixf, ptopk, pcand, pffn, pxq, pids, prw, pgs, pus, phs, phq, psh, pge, pue, phe, poe, pmo, prw2, pat, pgroups;
     int ptiles, pxr, pyr, prefill_fast;  // prefill_fast: the MoE through matmuls (dsn_engine_opts.prefill_fast)
+    int pmixa, pai, pao, pt1, plog, phcpart;  // attention mixes, attention's input and output, scratch, router logits, hc partials
     dsn_engine_stats st;
     char err[512];
     int bad;
@@ -172,7 +173,17 @@ static void run(dsn_engine *e, dsn_batch *b, int p, const dsn_arg *a, int n, uin
     if (e->bad || !gx || !gy || !gz) return;
     uint32_t grid[3] = {gx, gy, gz}, tg[3] = {tx, ty, 1};
     char m[256];
-    if (dsn_batch_dispatch(b, e->pso[p], a, n, grid, tg, m, sizeof m)) fail(e, "%s: %s", pso_names[p], m);
+    // after the arguments, a uint4 of zeros: the row strides of the kernels that take several rows
+    // (hc mixes, matvec, router, moe_sum) as one row; kernels without it ignore it
+    static const uint32_t one_row[4];
+    dsn_arg args[24];
+    if (n >= 24) {
+        fail(e, "%s: %d arguments", pso_names[p], n);
+        return;
+    }
+    memcpy(args, a, (size_t)n * sizeof *a);
+    args[n] = (dsn_arg){-1, 0, one_row, sizeof one_row};
+    if (dsn_batch_dispatch(b, e->pso[p], args, n + 1, grid, tg, m, sizeof m)) fail(e, "%s: %s", pso_names[p], m);
 }
 
 static int end_batch(dsn_engine *e, dsn_batch *b) {
@@ -348,6 +359,58 @@ static void hc_post(dsn_engine *e, dsn_batch *b, int h, uint64_t ho, int residua
     uint32_t n = (uint32_t)e->bd.args.dim;
     dsn_arg a[] = {AT(h, ho), AT(residual, ro), AT(mix, mo), AT(y, yo), VAL(n)};
     run(e, b, P_HCPOST, a, 5, (n + 255) / 256, 4, 1, 256, 1);
+}
+
+// ---- the same ops on `rows` rows in one dispatch each (prefill): row i of each operand starts its
+// stride (in bytes) after row i - 1's. Each row's arithmetic is the one-row op's.
+
+static void hc_mix_rows(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, uint64_t xs, int layer, const char *kind, int out, uint64_t oo,
+                        uint64_t os, int part, int rows) {
+    const dsn_args *A = &e->bd.args;
+    char fn[32], sc[32], bs[32];
+    snprintf(fn, sizeof fn, "hc_%s_fn", kind);
+    snprintf(sc, sizeof sc, "hc_%s_scale", kind);
+    snprintf(bs, sizeof bs, "hc_%s_base", kind);
+    uint32_t n = 4 * (uint32_t)A->dim, chunks = HC_CHUNKS, chunk = (n + chunks - 1) / chunks;
+    float norm_eps = (float)A->norm_eps, hc_eps = (float)A->hc_eps;
+    int wb = wbuf(e, layer);
+    const uint32_t rp[4] = {(uint32_t)(xs / 2), chunks * 25, 0, 0}, rf[4] = {chunks * 25, (uint32_t)(os / 4), 0, 0};
+    dsn_arg p[] = {AT(x, xo), AT(wb, woff(e, layer, fn)), BUF(part), VAL(n), VAL(chunk), VAL(rp)};
+    run(e, b, P_HCMIX, p, 6, chunks * (uint32_t)rows, 1, 1, 256, 1);
+    dsn_arg f[] = {BUF(part), AT(wb, woff(e, layer, sc)), AT(wb, woff(e, layer, bs)), AT(out, oo), VAL(n), VAL(chunks), VAL(norm_eps), VAL(hc_eps), VAL(rf)};
+    run(e, b, P_HCFIN, f, 9, (uint32_t)rows, 1, 1, 32, 1);
+}
+
+static void hc_pre_rows(dsn_engine *e, dsn_batch *b, int x, uint64_t xo, uint64_t xs, int pre, uint64_t po, uint64_t ps, int y, uint64_t yo,
+                        uint64_t ys, int rows) {
+    uint32_t n = (uint32_t)e->bd.args.dim;
+    const uint32_t rs[4] = {(uint32_t)(xs / 2), (uint32_t)(ps / 4), (uint32_t)(ys / 2), 0};
+    dsn_arg a[] = {AT(x, xo), AT(pre, po), AT(y, yo), VAL(n), VAL(rs)};
+    run(e, b, P_HCPRE, a, 5, (n + 255) / 256, 1, (uint32_t)rows, 256, 1);
+}
+
+// residual and y share their row stride rs
+static void hc_post_rows(dsn_engine *e, dsn_batch *b, int h, uint64_t ho, uint64_t hs, int residual, uint64_t ro, uint64_t rs_, int mix,
+                         uint64_t mo, uint64_t ms, int y, uint64_t yo, int rows) {
+    uint32_t n = (uint32_t)e->bd.args.dim;
+    const uint32_t rs[4] = {(uint32_t)(hs / 2), (uint32_t)(rs_ / 2), (uint32_t)(ms / 4), 0};
+    dsn_arg a[] = {AT(h, ho), AT(residual, ro), AT(mix, mo), AT(y, yo), VAL(n), VAL(rs)};
+    run(e, b, P_HCPOST, a, 6, (n + 255) / 256, 4, (uint32_t)rows, 256, 1);
+}
+
+// the router on `rows` rows of x (bf16 [rows, dim], row stride xs): logits (f32, n_exp each) into
+// lg, the picks into ids and rw (MAX_K each), from their row ro
+static void router_rows(dsn_engine *e, dsn_batch *b, int layer, int x, uint64_t xo, uint64_t xs, int lg, int ids, int rw, int ro, int rows) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, n_exp = (uint32_t)A->n_routed_experts, k = (uint32_t)A->n_activated_experts;
+    const float route_scale = (float)A->route_scale;
+    const int wb = wbuf(e, layer);
+    const uint32_t rm[4] = {(uint32_t)(xs / 2), n_exp, 0, 0}, rt[4] = {n_exp, MAX_K, 0, 0};
+    dsn_arg m[] = {AT(x, xo), AT(wb, woff(e, layer, "ffn.gate.weight")), AT(lg, (uint64_t)ro * n_exp * 4), VAL(D), VAL(n_exp), VAL(rm)};
+    run(e, b, P_MV_F32, m, 6, (n_exp + 7) / 8 * (uint32_t)rows, 1, 1, 256, 1);
+    dsn_arg r[] = {AT(lg, (uint64_t)ro * n_exp * 4), AT(wb, woff(e, layer, "ffn.gate.bias")), AT(ids, (uint64_t)ro * MAX_K * 4),
+                   AT(rw, (uint64_t)ro * MAX_K * 4), VAL(n_exp), VAL(k), VAL(route_scale), VAL(rt)};
+    run(e, b, P_ROUTER, r, 8, (uint32_t)rows, 1, 1, 512, 1);
 }
 
 // ---- the expert cache: slots in two slabs, least recently used first out. A slot whose record is
@@ -1195,14 +1258,12 @@ static int routed(dsn_engine *e, dsn_batch *b, int layer, int L) {
 
 // ---- a forward over L tokens
 
-// A layer up to its experts, for the L rows whose streams are in x: Engram, the attention hc mix,
-// attention, the ffn hc mix and norm into ffn_in, and the routers into ids and rw; with spec, also
-// the next layer's guesses. Decoding and prefill share it.
-static void layer_front(dsn_engine *e, dsn_batch *b, int layer, int L, int spec) {
+// A layer up to attention, for the L rows whose streams are in x: Engram, DSpark's hidden state,
+// the attention hc mix and norm into attn_in
+static void front_in(dsn_engine *e, dsn_batch *b, int layer, int L) {
     const dsn_args *A = &e->bd.args;
-    const uint32_t D = (uint32_t)A->dim, n_exp = (uint32_t)A->n_routed_experts, k = (uint32_t)A->n_activated_experts;
+    const uint32_t D = (uint32_t)A->dim;
     const uint64_t XS = (uint64_t)4 * D * 2, MS = (uint64_t)A->n_layers * 24 * 4, mo = (uint64_t)layer * 24 * 4;
-    const float route_scale = (float)A->route_scale;
     LABEL("engram");
     if (e->engram_of[layer] >= 0) {
         for (int r = 0; r < L; r++) engram(e, b, layer, e->engram_of[layer], r);
@@ -1224,8 +1285,15 @@ static void layer_front(dsn_engine *e, dsn_batch *b, int layer, int L, int spec)
         hc_pre(e, b, e->x, r * XS, layer ? e->mix_f : e->pre0, layer ? r * MS + mo - 24 * 4 : 0, e->t1, (uint64_t)r * D * 2);
     }
     rms_rows(e, b, e->t1, 0, layer, "attn_norm.weight", e->attn_in, 0, D, L);
-    attention(e, b, layer, L, 0);
-    if (e->bad) return;
+}
+
+// A layer from attention's output up to its experts: the ffn hc mix and norm into ffn_in, and the
+// routers into ids and rw; with spec, also the next layer's guesses
+static void front_out(dsn_engine *e, dsn_batch *b, int layer, int L, int spec) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, n_exp = (uint32_t)A->n_routed_experts, k = (uint32_t)A->n_activated_experts;
+    const uint64_t XS = (uint64_t)4 * D * 2, MS = (uint64_t)A->n_layers * 24 * 4, mo = (uint64_t)layer * 24 * 4;
+    const float route_scale = (float)A->route_scale;
     LABEL("hc");
     for (int r = 0; r < L; r++) {
         hc_post(e, b, e->attn_out, (uint64_t)r * D * 2, e->x, r * XS, e->mix_a, r * MS + mo, e->s2, r * XS);
@@ -1250,6 +1318,13 @@ static void layer_front(dsn_engine *e, dsn_batch *b, int layer, int L, int spec)
                        VAL(n_exp), VAL(sk), VAL(route_scale)};
         run(e, b, P_ROUTER, p, 7, 1, 1, 1, 512, 1);
     }
+}
+
+// A layer up to its experts, for the L rows whose streams are in x: front_in, attention, front_out
+static void layer_front(dsn_engine *e, dsn_batch *b, int layer, int L, int spec) {
+    front_in(e, b, layer, L);
+    attention(e, b, layer, L, 0);
+    if (!e->bad) front_out(e, b, layer, L, spec);
 }
 
 // The head on the L rows whose streams are in x, after the last layer, into head_out (bf16)
@@ -1409,6 +1484,8 @@ static int pf_alloc(dsn_engine *e) {
     e->pge = alloc(e, P * I * 2), e->pue = alloc(e, P * I * 2), e->phe = alloc(e, P * I * 2), e->poe = alloc(e, P * D * 2);
     e->prw2 = alloc(e, P * 4), e->pat = alloc(e, P * 4), e->pgroups = alloc(e, 2 * P * 18 * 4);
     e->ptiles = alloc(e, P * 4 * 4), e->pxr = alloc(e, P * 4), e->pyr = alloc(e, P * 4);
+    e->pmixa = alloc(e, F * A->n_layers * 24 * 4), e->pai = alloc(e, F * D * 2), e->pao = alloc(e, F * D * 2), e->pt1 = alloc(e, F * D * 2);
+    e->plog = alloc(e, F * A->n_routed_experts * 4), e->phcpart = alloc(e, F * HC_CHUNKS * 25 * 4);
     if (e->bad) return -1;
     for (uint32_t i = 0; i < P; i++) ((uint32_t *)C(e->pat))[i] = i;  // row r's j-th expert is pair r * k + j
     e->pf_cap = PF_CAP;
@@ -1462,6 +1539,26 @@ static int pf_fetch(dsn_engine *e, int layer, int mr, int L) {
             e->st.expert_misses++;
         }
     return 0;
+}
+
+#define PF_ROUTE 16  // rows routed together, so their experts' reads start while the rest compute
+
+// rows [lo, hi) from attention's output (pao) to the routers, each op over all of them: the ffn hc
+// mix and norm into pffn, and the picks into pids and prw; those three hold the layer's rows from
+// rb on, from row 0
+static void pf_route(dsn_engine *e, dsn_batch *b, int layer, int rb, int lo, int hi) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim;
+    const uint64_t XS = (uint64_t)4 * D * 2, MS = (uint64_t)A->n_layers * 24 * 4, mo = (uint64_t)layer * 24 * 4;
+    const int m = hi - lo;
+    LABEL("hc");
+    hc_post_rows(e, b, e->pao, (uint64_t)lo * D * 2, D * 2, e->px, (uint64_t)lo * XS, XS, e->pmixa, (uint64_t)lo * MS + mo, MS, e->ps2,
+                 (uint64_t)lo * XS, m);
+    hc_mix_rows(e, b, e->ps2, (uint64_t)lo * XS, XS, layer, "ffn", e->pmixf, (uint64_t)lo * MS + mo, MS, e->phcpart, m);
+    hc_pre_rows(e, b, e->ps2, (uint64_t)lo * XS, XS, e->pmixa, (uint64_t)lo * MS + mo, MS, e->pt1, (uint64_t)lo * D * 2, D * 2, m);
+    rms_rows(e, b, e->pt1, (uint64_t)lo * D * 2, layer, "ffn_norm.weight", e->pffn, (uint64_t)(lo - rb) * D * 2, D, m);
+    LABEL("moe.router");
+    router_rows(e, b, layer, e->pffn, (uint64_t)(lo - rb) * D * 2, D * 2, e->plog, e->pids, e->prw, lo - rb, m);
 }
 
 // The layer's MoE over all n rows: the shared expert in blocks of rows, and the routed experts
@@ -1573,9 +1670,11 @@ static int pf_moe(dsn_engine *e, int layer, int n) {
         dsn_arg a[] = {BUF(e->slab[0]), BUF(e->phe), BUF(e->poe), AT(e->pgroups, (uint64_t)np * 18 * 4), VAL(a2), BUF(e->slab[1]), BUF(e->poe)};
         run(e, b, fast2 ? P_GROWS4F : P_GROWS4, a, 7, 1, (uint32_t)p2->out / 8, ng, 32, 2);
     }
-    for (int r = 0; r < n; r++) {
-        dsn_arg s[] = {AT(e->psh, (uint64_t)r * D * 2), BUF(e->poe), AT(e->pmo, (uint64_t)r * D * 2), VAL(D), VAL(k), AT(e->pat, (uint64_t)r * k * 4)};
-        run(e, b, P_MOESUM, s, 6, (D + 255) / 256, 1, 1, 256, 1);
+    {
+        // every row's sum in one dispatch: row r adds pairs r * k .. in the router's order
+        const uint32_t rs[4] = {D, k, 0, 0};
+        dsn_arg s[] = {BUF(e->psh), BUF(e->poe), BUF(e->pmo), VAL(D), VAL(k), BUF(e->pat), VAL(rs)};
+        run(e, b, P_MOESUM, s, 7, (D + 255) / 256, 1, (uint32_t)n, 256, 1);
     }
     return end_batch(e, b) ? fail(e, "layer %d: prefill moe", layer) : 0;
 }
@@ -1635,55 +1734,68 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
         e->win_floor = rb ? pos0 + rb : 0;
         e->tick++;  // the layer's experts are pinned from here (pf_fetch)
         e->pin_tick = e->tick;
-        // up to the experts, a block of rows at a time, pipelined: blocks alternate halves of the
+        // Attention's input over all rows, one dispatch per op; at the Engram layers and DSpark's
+        // three, whose ops go row by row, in the blocks below instead
+        const uint64_t mo = (uint64_t)layer * 24 * 4;
+        const int m = n - rb, block_in = e->engram_of[layer] >= 0 || layer >= A->n_layers - 3;
+        if (!block_in) {
+            LABEL("hc");
+            hc_mix_rows(e, b, e->px, (uint64_t)rb * XS, XS, layer, "attn", e->pmixa, (uint64_t)rb * MS + mo, MS, e->phcpart, m);
+            if (layer) hc_pre_rows(e, b, e->px, (uint64_t)rb * XS, XS, e->pmixf, (uint64_t)rb * MS + mo - 24 * 4, MS, e->pt1, (uint64_t)rb * D * 2, D * 2, m);
+            else hc_pre_rows(e, b, e->px, (uint64_t)rb * XS, XS, e->pre0, 0, 0, e->pt1, (uint64_t)rb * D * 2, D * 2, m);
+            rms_rows(e, b, e->pt1, (uint64_t)rb * D * 2, layer, "attn_norm.weight", e->pai, (uint64_t)rb * D * 2, D, m);
+        }
+        // attention a block of rows at a time, in order, pipelined: blocks alternate halves of the
         // values the CPU writes while encoding (positions, window keys, Engram rows), so block i + 1
-        // is encoded and committed while the GPU runs block i; then block i's batch is waited for
-        // and its experts fetched. Two blocks back used the same half and has finished by then.
+        // is encoded and committed while the GPU runs block i. Two blocks back used the same half
+        // and has finished by then.
+        // Every PF_ROUTE rows, the stretch from attention's output to the routers runs over them,
+        // and once that batch has finished their experts start reading (pf_fetch), while the GPU
+        // goes on with the next blocks' attention.
         dsn_batch *prev = NULL;
-        int prev_mr = 0, prev_L = 0;
+        int lo = rb, prev_lo = -1, prev_hi = -1;
         for (int r0 = rb; r0 < n && !e->bad; r0 += PF_BLOCK) {
             const int L = n - r0 < PF_BLOCK ? n - r0 : PF_BLOCK;
             e->half = ((r0 - rb) / PF_BLOCK) & 1;
             e->pos = pos0 + r0;
             for (int r = 0; r < L; r++) ((int32_t *)C(e->posb))[e->half * FW_MAX + r] = e->pos + r;
-            if (e->engram_of[layer] >= 0 && read_engram_rows(e, cid0 + r0, L)) break;
-            pf_copy(e, b, e->px, (uint64_t)r0 * XS, e->x, 0, L * XS);
-            pf_copy(e, b, e->pmixf, (uint64_t)r0 * MS, e->mix_f, 0, L * MS);
+            if (block_in) {
+                if (e->engram_of[layer] >= 0 && read_engram_rows(e, cid0 + r0, L)) break;
+                pf_copy(e, b, e->px, (uint64_t)r0 * XS, e->x, 0, L * XS);
+                pf_copy(e, b, e->pmixf, (uint64_t)r0 * MS, e->mix_f, 0, L * MS);
+                front_in(e, b, layer, L);
+                pf_copy(e, b, e->x, 0, e->px, (uint64_t)r0 * XS, L * XS);  // Engram's gated streams are the layer's input
+                pf_copy(e, b, e->mix_a, 0, e->pmixa, (uint64_t)r0 * MS, L * MS);
+            } else {
+                pf_copy(e, b, e->pai, (uint64_t)r0 * D * 2, e->attn_in, 0, (uint64_t)L * D * 2);
+            }
             if (ratio) {
                 pf_copy(e, b, e->ptopk, (uint64_t)r0 * TK, e->topk, 0, L * TK);
                 pf_copy(e, b, e->pcand, (uint64_t)r0 * COMP_CAP, e->cand, 0, (uint64_t)L * COMP_CAP);
             }
-            layer_front(e, b, layer, L, 0);
+            attention(e, b, layer, L, 0);
             if (e->bad) break;
-            pf_copy(e, b, e->s2, 0, e->ps2, (uint64_t)r0 * XS, L * XS);
-            pf_copy(e, b, e->mix_f, 0, e->pmixf, (uint64_t)r0 * MS, L * MS);
+            pf_copy(e, b, e->attn_out, 0, e->pao, (uint64_t)r0 * D * 2, (uint64_t)L * D * 2);
             if (ratio) {
                 pf_copy(e, b, e->topk, 0, e->ptopk, (uint64_t)r0 * TK, L * TK);
                 pf_copy(e, b, e->cand, 0, e->pcand, (uint64_t)r0 * COMP_CAP, (uint64_t)L * COMP_CAP);
             }
-            const uint64_t mr = (uint64_t)(r0 - rb);  // the block's first row in the MoE's buffers
-            pf_copy(e, b, e->ffn_in, 0, e->pffn, mr * D * 2, (uint64_t)L * D * 2);
-            pf_copy(e, b, e->ids, 0, e->pids, mr * MAX_K * 4, (uint64_t)L * MAX_K * 4);
-            pf_copy(e, b, e->rw, 0, e->prw, mr * MAX_K * 4, (uint64_t)L * MAX_K * 4);
+            int hi = -1;
+            if (r0 + L == n || (r0 + L - rb) % PF_ROUTE == 0) pf_route(e, b, layer, rb, lo, r0 + L), hi = r0 + L;
             dsn_batch_commit(b);
             if (prev && end_batch(e, prev)) fail(e, "prefill layer %d", layer);
-            if (prev && !e->bad) pf_fetch(e, layer, prev_mr, prev_L);
-            prev = b, prev_mr = (int)mr, prev_L = L;
+            if (prev_hi >= 0 && !e->bad) pf_fetch(e, layer, prev_lo - rb, prev_hi - prev_lo);
+            prev = b, prev_lo = lo, prev_hi = hi;
+            if (hi >= 0) lo = hi;
             b = dsn_batch_begin(e->g);
         }
         if (prev && end_batch(e, prev)) fail(e, "prefill layer %d", layer);
-        if (prev && !e->bad) pf_fetch(e, layer, prev_mr, prev_L);
+        if (prev_hi >= 0 && !e->bad) pf_fetch(e, layer, prev_lo - rb, prev_hi - prev_lo);
         e->half = 0;
-        if (e->bad || pf_moe(e, layer, n - rb)) break;
-        // after the experts: the CPU writes nothing, so the blocks share one batch
-        for (int r0 = rb; r0 < n; r0 += PF_BLOCK) {
-            const int L = n - r0 < PF_BLOCK ? n - r0 : PF_BLOCK;
-            pf_copy(e, b, e->ps2, (uint64_t)r0 * XS, e->s2, 0, L * XS);
-            pf_copy(e, b, e->pmixf, (uint64_t)r0 * MS, e->mix_f, 0, L * MS);
-            pf_copy(e, b, e->pmo, (uint64_t)(r0 - rb) * D * 2, e->moe_out, 0, (uint64_t)L * D * 2);
-            layer_back(e, b, layer, L);
-            pf_copy(e, b, e->x, 0, e->px, (uint64_t)r0 * XS, L * XS);
-        }
+        if (e->bad || pf_moe(e, layer, m)) break;
+        // after the experts, over all rows
+        LABEL("hc");
+        hc_post_rows(e, b, e->pmo, 0, D * 2, e->ps2, (uint64_t)rb * XS, XS, e->pmixf, (uint64_t)rb * MS + mo, MS, e->px, (uint64_t)rb * XS, m);
         if (end_batch(e, b)) fail(e, "prefill layer %d", layer);
         b = dsn_batch_begin(e->g);
     }

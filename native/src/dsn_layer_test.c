@@ -160,7 +160,12 @@ static uint64_t woff(const weights *w, const char *name) {
 
 static void run(dsn_batch *b, int p, const dsn_arg *a, int n, uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx, uint32_t ty) {
     uint32_t grid[3] = {gx, gy, gz}, tg[3] = {tx, ty, 1};
-    if (dsn_batch_dispatch(b, p, a, n, grid, tg, err, sizeof err)) die("dispatch");
+    // after the arguments, zero row strides for the kernels that take several rows (see engine.c run)
+    static const uint32_t one_row[4];
+    dsn_arg args[24];
+    memcpy(args, a, (size_t)n * sizeof *a);
+    args[n] = (dsn_arg){-1, 0, one_row, sizeof one_row};
+    if (dsn_batch_dispatch(b, p, args, n + 1, grid, tg, err, sizeof err)) die("dispatch");
 }
 
 #define BUF(b) {(b), 0, NULL, 0}

@@ -48,3 +48,8 @@ Matmuls on the M5's matrix units (metal/nax.metal: MetalPerformancePrimitives ma
   nax_qmm_mxfp8_bf16, 512 rows: wq_b 1.86 ms (4.05; about 23 TFLOPS), wo_b 2.19 (4.00), wq_a 0.33 (0.67), shared w1 0.61 (1.18); max difference 1.2e-3 to 3.8e-3 of the largest value, 10-80 outputs per million more than one bf16 step apart, as qmm's
   nax_gather_qmm_mxfp4_bf16, 48 rows of one expert's w1: 0.128 ms (0.204; one row at a time 0.241)
 prefill_fast through them, long1200 --prefill 1024: 22.56 s (45 tok/s) against 24.86 exact (0 of 1,200 hashes differ); GPU busy 12.37 s against 15.14; KL against exact 0.0238 on the prefilled rows (983 of 1,024 same top), 0.0198 on the 176 decoded after (165 of 176).
+
+Prefill front over all rows (one dispatch per op for every row: hc mixes, hc_pre, hc_post, norms, routers, moe_sum, through row strides in the kernels; attention block by block; the ffn side and the routers every PF_ROUTE rows). Exact: decode160 --prefill 32 0 of 152, decode700p600 --prefill 100 0 of 100, long1200 --prefill 1024 0 of 1,200; decode unchanged (decode160 every mode, decode700p600, DSpark tokens). long1200 --prefill 1024 from a cold cache:
+  exact: GPU busy 12.8 s (15.1 before), read wait 7.9 s (5.8), 25.0 s (24.9); routing all rows at once instead: read wait 15.8 s, 33.8 s
+  prefill_fast: GPU busy 10.2 s (12.4), read wait 7.9 s, 22.6 s (22.6); KL 0.0198 on the steps after
+  PF_ROUTE 64: read wait 8.2 s; 16: 7.9 s. Cold, the 214 GB of reads (about 16 s) now set the pace: the faster front hides less of them.

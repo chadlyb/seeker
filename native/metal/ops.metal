@@ -122,11 +122,17 @@ inline float tg_sum(float v, threadgroup float *scratch, uint lid, uint n_thread
 // Two kernels: hc_mix_partial sums x^2 and the 24 dot products over chunks of x, one
 // threadgroup per chunk; hc_mix_finish adds the chunks in order and runs the Sinkhorn.
 
+// Several rows at once (prefill): rs holds the rows' strides in elements, and the row comes from
+// the grid (rs.x: x's; rs.y: the partials' or out's, by kernel). Each row's arithmetic is one row's.
 [[kernel]] void hc_mix_partial(const device bfloat16_t *x [[buffer(0)]], const device float *fn [[buffer(1)]],
                                device float *partial [[buffer(2)]], const constant uint &n [[buffer(3)]],
-                               const constant uint &chunk [[buffer(4)]], uint g [[threadgroup_position_in_grid]],
-                               uint lid [[thread_position_in_threadgroup]], uint nt [[threads_per_threadgroup]]) {
+                               const constant uint &chunk [[buffer(4)]], const constant uint4 &rs [[buffer(5)]],
+                               uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]],
+                               uint nt [[threads_per_threadgroup]]) {
     threadgroup float scratch[32];
+    const uint chunks = (n + chunk - 1) / chunk, g = tg % chunks, row = tg / chunks;  // the grid: chunks of row 0, then of row 1, ...
+    x += row * rs.x;
+    partial += row * rs.y;
     const uint start = g * chunk, end = min(n, start + chunk);
     float ss = 0.0f, dot[24] = {0};
     for (uint i = start + lid; i < end; i += nt) {
@@ -146,7 +152,10 @@ inline float tg_sum(float v, threadgroup float *scratch, uint lid, uint n_thread
                               const device float *base [[buffer(2)]], device float *out [[buffer(3)]],
                               const constant uint &n [[buffer(4)]], const constant uint &chunks [[buffer(5)]],
                               const constant float &norm_eps [[buffer(6)]], const constant float &hc_eps [[buffer(7)]],
+                              const constant uint4 &rows [[buffer(8)]], uint tg [[threadgroup_position_in_grid]],
                               uint lane [[thread_index_in_simdgroup]]) {
+    partial += tg * rows.x;  // the grid's x is the row; rows.x: the partials' row stride, rows.y: out's
+    out += tg * rows.y;
     // one simdgroup. Lane r < 25 sums column r of the partials (x^2 first, then the 24 dots);
     // lanes 8..23 then hold comb[j][k] at lane 8 + 4j + k. Row and column sums gather their four
     // values by shuffle, in the same order a single thread would add them.
@@ -178,10 +187,13 @@ inline float tg_sum(float v, threadgroup float *scratch, uint lid, uint n_thread
 
 // ---- hc_pre: Block._hc_pre_c. y[d] = bf16(sum_j pre[j] * x[j][d])
 
+// rows: grid z, strides rs.x (x), rs.y (pre), rs.z (y)
 [[kernel]] void hc_pre(const device bfloat16_t *x [[buffer(0)]], const device float *pre [[buffer(1)]],
-                       device bfloat16_t *y [[buffer(2)]], const constant uint &n [[buffer(3)]],
-                       uint d [[thread_position_in_grid]]) {
+                       device bfloat16_t *y [[buffer(2)]], const constant uint &n [[buffer(3)]], const constant uint4 &rs [[buffer(4)]],
+                       uint3 p [[thread_position_in_grid]]) {
+    const uint d = p.x;
     if (d >= n) return;
+    x += p.z * rs.x, pre += p.z * rs.y, y += p.z * rs.z;
     float acc = pre[0] * float(x[d]);
     for (int j = 1; j < 4; j++) acc += pre[j] * float(x[j * n + d]);
     y[d] = bfloat16_t(acc);
@@ -190,11 +202,13 @@ inline float tg_sum(float v, threadgroup float *scratch, uint lid, uint n_thread
 // ---- hc_post: Block._hc_post. y[k][d] = bf16(post[k] * h[d] + sum_j comb[j][k] * residual[j][d]),
 // the sum over j in order. mix holds pre[4], post[4], comb[16], as hc_mix writes them.
 
+// rows: grid z, strides rs.x (h), rs.y (residual and y), rs.z (mix)
 [[kernel]] void hc_post(const device bfloat16_t *h [[buffer(0)]], const device bfloat16_t *residual [[buffer(1)]],
                         const device float *mix [[buffer(2)]], device bfloat16_t *y [[buffer(3)]],
-                        const constant uint &n [[buffer(4)]], uint2 p [[thread_position_in_grid]]) {
+                        const constant uint &n [[buffer(4)]], const constant uint4 &rs [[buffer(5)]], uint3 p [[thread_position_in_grid]]) {
     uint d = p.x, k = p.y;
     if (d >= n || k >= 4) return;
+    h += p.z * rs.x, residual += p.z * rs.y, y += p.z * rs.y, mix += p.z * rs.z;
     const device float *post = mix + 4, *comb = mix + 8;
     float acc = comb[0 * 4 + k] * float(residual[d]);
     for (int j = 1; j < 4; j++) acc = acc + comb[j * 4 + k] * float(residual[j * n + d]);
@@ -208,10 +222,11 @@ inline float tg_sum(float v, threadgroup float *scratch, uint lid, uint n_thread
 
 template <typename TX, typename TW, typename TY>
 [[kernel]] void matvec(const device TX *x [[buffer(0)]], const device TW *w [[buffer(1)]], device TY *y [[buffer(2)]],
-                       const constant uint &K [[buffer(3)]], const constant uint &N [[buffer(4)]],
-                       uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                       const constant uint &K [[buffer(3)]], const constant uint &N [[buffer(4)]], const constant uint4 &rs [[buffer(5)]],
+                       uint tgp [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
                        uint lane [[thread_index_in_simdgroup]]) {
-    const uint row = tg * 8 + sg;
+    const uint blocks = (N + 7) / 8, row = (tgp % blocks) * 8 + sg, z = tgp / blocks;  // the grid: row 0's blocks, then row 1's, ...
+    x += z * rs.x, y += z * rs.y;  // strides rs.x (x), rs.y (y)
     if (row >= N) return;
     const device TW *wr = w + (ulong)row * K;
     float acc = 0.0f;
@@ -222,11 +237,11 @@ template <typename TX, typename TW, typename TY>
 }
 
 template [[host_name("matvec_bf16_bf16_f32")]] [[kernel]] void matvec<bfloat16_t, bfloat16_t, float>(
-    const device bfloat16_t *, const device bfloat16_t *, device float *, const constant uint &, const constant uint &, uint, uint, uint);
+    const device bfloat16_t *, const device bfloat16_t *, device float *, const constant uint &, const constant uint &, const constant uint4 &, uint, uint, uint);
 template [[host_name("matvec_bf16_bf16_bf16")]] [[kernel]] void matvec<bfloat16_t, bfloat16_t, bfloat16_t>(
-    const device bfloat16_t *, const device bfloat16_t *, device bfloat16_t *, const constant uint &, const constant uint &, uint, uint, uint);
+    const device bfloat16_t *, const device bfloat16_t *, device bfloat16_t *, const constant uint &, const constant uint &, const constant uint4 &, uint, uint, uint);
 template [[host_name("matvec_f32_f32_f32")]] [[kernel]] void matvec<float, float, float>(
-    const device float *, const device float *, device float *, const constant uint &, const constant uint &, uint, uint, uint);
+    const device float *, const device float *, device float *, const constant uint &, const constant uint &, const constant uint4 &, uint, uint, uint);
 
 // ---- router: MoE._route_shared's routing. logits [n_experts] f32 from the gate matvec.
 // scores = sqrt(logaddexp(logits, 0)); pick the top k of scores + bias; weights are the picked
@@ -237,9 +252,11 @@ template [[host_name("matvec_f32_f32_f32")]] [[kernel]] void matvec<float, float
 [[kernel]] void router_topk(const device float *logits [[buffer(0)]], const device float *bias [[buffer(1)]],
                             device uint *ids [[buffer(2)]], device float *weights [[buffer(3)]],
                             const constant uint &n_experts [[buffer(4)]], const constant uint &k [[buffer(5)]],
-                            const constant float &route_scale [[buffer(6)]], uint lid [[thread_position_in_threadgroup]],
+                            const constant float &route_scale [[buffer(6)]], const constant uint4 &rs [[buffer(7)]],
+                            uint tgp [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]],
                             uint nt [[threads_per_threadgroup]], uint sg [[simdgroup_index_in_threadgroup]],
                             uint lane [[thread_index_in_simdgroup]]) {
+    logits += tgp * rs.x, ids += tgp * rs.y, weights += tgp * rs.y;  // the grid's x is the row; strides rs.x, rs.y
     threadgroup float score[512], key[512], red_v[16];
     threadgroup uint picked[16], red_i[16];
     for (uint e = lid; e < n_experts; e += nt) {
@@ -305,8 +322,10 @@ template [[host_name("matvec_f32_f32_f32")]] [[kernel]] void matvec<float, float
 [[kernel]] void moe_sum(const device bfloat16_t *shared [[buffer(0)]], const device bfloat16_t *o [[buffer(1)]],
                         device bfloat16_t *y [[buffer(2)]], const constant uint &n [[buffer(3)]],
                         const constant uint &count [[buffer(4)]], const device uint *at [[buffer(5)]],
-                        uint d [[thread_position_in_grid]]) {
+                        const constant uint4 &rs [[buffer(6)]], uint3 p [[thread_position_in_grid]]) {
+    const uint d = p.x;
     if (d >= n) return;
+    shared += p.z * rs.x, y += p.z * rs.x, at += p.z * rs.y;  // rows: grid z, strides rs.x (shared, y), rs.y (at)
     float acc = float(o[at[0] * n + d]);
     for (uint i = 1; i < count; i++) acc += float(o[at[i] * n + d]);
     y[d] = bfloat16_t(float(shared[d]) + acc);
