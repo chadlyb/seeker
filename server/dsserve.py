@@ -21,7 +21,7 @@ HOST = "127.0.0.1"
 MODEL_ID = "deepseek-v4.1-flash-1017"
 MAX_BODY = 64 << 20
 KEEP_ALIVE_S = 10  # some clients give up after minutes without bytes, and prefill can take that long
-DEFAULT_MAX_TOKENS = 4096
+DEFAULT_MAX_TOKENS = 32768  # when a request sets none; thinking counts toward it
 ROLES = {"system", "developer", "user", "assistant", "tool", "latest_reminder"}
 THINK_END = "</think>"
 
@@ -380,6 +380,10 @@ class Handler(BaseHTTPRequestHandler):
         ids = llm.tokenizer.encode(prompt, add_special_tokens=False).ids
         if len(ids) > self.server.max_prompt_tokens:
             raise BadRequest(f"prompt has {len(ids)} tokens; this server's limit is {self.server.max_prompt_tokens}")
+        # an engine that holds a bounded sequence (dsnative) needs room for at least one reply token
+        context = getattr(llm, "max_context", None)
+        if context and len(ids) >= context:
+            raise BadRequest(f"prompt has {len(ids)} tokens; this engine holds {context} tokens, prompt and reply together")
         if so_args and "trigger_token_ids" in so_args:
             so_args["trigger_token_ids"] = llm.tokenizer.encode(THINK_END, add_special_tokens=False).ids
         sampling = {"max_tokens": 0, "temperature": 1.0, "top_p": 1.0}
@@ -395,6 +399,8 @@ class Handler(BaseHTTPRequestHandler):
             raise BadRequest(f"bad sampling value: {e}") from e
         if sampling["max_tokens"] < 1:
             raise BadRequest("max_tokens must be at least 1")
+        if context:  # the reply stops at the engine's limit, with finish_reason "length"
+            sampling["max_tokens"] = min(sampling["max_tokens"], context - len(ids))
         if so_args:
             sampling["so_args"] = so_args
         return Job(ids, sampling), OutputParser(enc, mode, stop_strings(body), tools)

@@ -52,6 +52,7 @@ void dsn_engine_close(dsn_engine *e);
 
 const dsn_args *dsn_engine_args(const dsn_engine *e);
 int dsn_engine_position(const dsn_engine *e);  // tokens in the sequence so far
+int dsn_engine_context_limit(const dsn_engine *e);  // tokens the sequence can hold (COMP_CAP compressed rows per layer)
 dsn_gpu *dsn_engine_gpu(dsn_engine *e);
 
 // The sequence state from a reference dump's saved state (smoke/dump_reference.py): window rings,

@@ -2588,6 +2588,16 @@ void dsn_engine_close(dsn_engine *e) {
 
 int dsn_engine_position(const dsn_engine *e) { return e->pos; }
 
+int dsn_engine_context_limit(const dsn_engine *e) {
+    const dsn_args *A = &e->bd.args;
+    int ratio = 0;  // the smallest compression ratio: those layers hold the most compressed rows
+    for (int l = 0; l < A->n_layers; l++)
+        if (A->compress_ratios[l] > 0 && (!ratio || A->compress_ratios[l] < ratio)) ratio = A->compress_ratios[l];
+    int rows = COMP_CAP, blocks = A->candidate_topk_blocks * A->candidate_block_size;  // the candidate blocks must fit their top-k
+    if (blocks > 0 && blocks < rows) rows = blocks;
+    return rows * (ratio ? ratio : 1);
+}
+
 const dsn_args *dsn_engine_args(const dsn_engine *e) { return &e->bd.args; }
 dsn_gpu *dsn_engine_gpu(dsn_engine *e) { return e->g; }
 void dsn_engine_keep_layer_outputs(dsn_engine *e, uint16_t *keep) { e->keep = keep; }

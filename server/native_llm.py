@@ -30,6 +30,7 @@ class NativeLLM:
         lib.dsn_open.restype, lib.dsn_open.argtypes = p, [s, s, d, s, ctypes.c_size_t]
         lib.dsn_vocab_size.restype, lib.dsn_vocab_size.argtypes = i, [p]
         lib.dsn_position.restype, lib.dsn_position.argtypes = i, [p]
+        lib.dsn_context_limit.restype, lib.dsn_context_limit.argtypes = i, [p]
         lib.dsn_reset.restype, lib.dsn_reset.argtypes = None, [p]
         lib.dsn_prefill.restype, lib.dsn_prefill.argtypes = i, [p, ctypes.POINTER(i), i, f, s, ctypes.c_size_t]
         lib.dsn_step.restype, lib.dsn_step.argtypes = i, [p, i, f, s, ctypes.c_size_t]
@@ -42,6 +43,7 @@ class NativeLLM:
         if not self.h:
             raise RuntimeError("dsnative: " + self._err.value.decode())
         self.vocab_size = lib.dsn_vocab_size(self.h)
+        self.max_context = lib.dsn_context_limit(self.h)  # prompt and reply together; dsserve keeps requests inside it
         self._logits = np.empty(self.vocab_size, dtype=np.float32)
         self._lp = self._logits.ctypes.data_as(f)
         self.tokenizer = Tokenizer.from_file(str(self.root / "tokenizer.json"))

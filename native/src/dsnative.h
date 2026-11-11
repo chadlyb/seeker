@@ -20,6 +20,7 @@ void dsn_close(dsn_engine *e);
 
 int dsn_vocab_size(const dsn_engine *e);
 int dsn_position(const dsn_engine *e);  // tokens in the sequence
+int dsn_context_limit(const dsn_engine *e);  // tokens the sequence can hold: prompt and reply together
 
 // An empty sequence
 void dsn_reset(dsn_engine *e);

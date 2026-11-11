@@ -27,6 +27,8 @@ int dsn_vocab_size(const dsn_engine *e) { return dsn_engine_args(e)->vocab_size;
 
 int dsn_position(const dsn_engine *e) { return dsn_engine_position(e); }
 
+int dsn_context_limit(const dsn_engine *e) { return dsn_engine_context_limit(e); }
+
 void dsn_reset(dsn_engine *e) { dsn_engine_reset(e); }
 
 int dsn_prefill(dsn_engine *e, const int *tokens, int n, float *logits, char *err, size_t errlen) {
