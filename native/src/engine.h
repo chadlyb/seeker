@@ -88,9 +88,23 @@ int dsn_engine_load_draft_inputs(dsn_engine *e, const char *draft_dir, int row);
 // Feeds one token at the current position: the forward with L = 1.
 int dsn_engine_step(dsn_engine *e, int token, float *logits, char *err, size_t errlen);
 
+// Feeds n tokens (1 to 1,024) at the current position, layer by layer: each layer runs on every
+// token before the next, so each expert is read once for all its tokens ([docs/prefill.md]). Each
+// row's logits, and the state it leaves, are bit-identical to feeding the tokens one at a time.
+// logits, if given, gets every row's (all_rows) or the last row's. dsn_engine_trim can't follow it.
+// keep: bounded replay, as DeepSeek's serving does. The layers after the last KV source run only
+// on the last keep rows (the reference keeps 140), and see none of the window before them; 0 skips
+// them, as for every chunk of a long prompt but the last. Negative: every row, exact. Only the
+// rows those layers ran on get logits.
+int dsn_engine_prefill(dsn_engine *e, const int *tokens, int n, int keep, float *logits, int all_rows, char *err, size_t errlen);
+
 // After each layer of the next steps, copy the streams [4, dim] bf16 into keep[layer]
 // (n_layers * 4 * dim uint16 values), or NULL to stop.
 void dsn_engine_keep_layer_outputs(dsn_engine *e, uint16_t *keep);
+
+// After each layer of the next one-row forwards, its routed experts, in the router's order, go to
+// ids[layer * n_activated_experts ..], or NULL to stop.
+void dsn_engine_keep_routes(dsn_engine *e, uint16_t *ids);
 
 // A copy of the sequence state, to rerun the same tokens.
 typedef struct dsn_snapshot dsn_snapshot;

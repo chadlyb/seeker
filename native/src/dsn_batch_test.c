@@ -106,6 +106,93 @@ static void dense_rows(const st_file *f, const dsn_resident *r, int layer, const
     dsn_gpu_free(g, ym);
 }
 
+// Expert projections for prefill: gather_rows runs up to M rows that route to one expert per
+// weight read. Against gather_qmv on each row alone (one (row, slot) pair each), for w1 (the fast
+// path) and w2 (the guarded one), with groups full and partial and rows scattered.
+static void expert_rows(const dsn_expert_file *ef, int layer) {
+    enum { R = 24 };
+    int slab = dsn_gpu_alloc(g, ef->stride, g_err, sizeof g_err);
+    if (slab < 0) die("alloc");
+    if (dsn_expert_read(ef, 7, dsn_gpu_contents(g, slab))) {
+        snprintf(g_err, sizeof g_err, "expert 7 of layer %d", layer);
+        die("read");
+    }
+    for (int pj = 0; pj < 3; pj += 2) {
+        const dsn_proj *pr = &ef->proj[pj];
+        int K = (int)pr->in, N = (int)pr->out;
+        const int fast = N % 8 == 0 && K % 512 == 0;
+        int x = dsn_gpu_alloc(g, (size_t)R * K * 2, g_err, sizeof g_err), yr = dsn_gpu_alloc(g, (size_t)R * N * 2, g_err, sizeof g_err);
+        int ym = dsn_gpu_alloc(g, (size_t)R * N * 2, g_err, sizeof g_err), pairs = dsn_gpu_alloc(g, R * 8, g_err, sizeof g_err);
+        int groups = dsn_gpu_alloc(g, R * 72, g_err, sizeof g_err);
+        if (x < 0 || yr < 0 || ym < 0 || pairs < 0 || groups < 0) die("alloc");
+        uint16_t *xp = dsn_gpu_contents(g, x);
+        for (size_t i = 0; i < (size_t)R * K; i++) xp[i] = to_bf16(randn());
+        uint32_t *pp = dsn_gpu_contents(g, pairs);
+        for (int i = 0; i < R; i++) pp[2 * i] = (uint32_t)i, pp[2 * i + 1] = 0;
+        // each row alone: pair i is row i through slot 0, into row i
+        struct {
+            uint64_t slot_stride, q_off, s_off;
+            int32_t K, N;
+            uint32_t slots0;
+        } ga = {ef->stride, pr->q_off, pr->s_off, K, N, 1};
+        const int p1 = dsn_gpu_pipeline(g, fast ? "gather_qmv_fast_mxfp4_bf16" : "gather_qmv_mxfp4_bf16", g_err, sizeof g_err);
+        if (p1 < 0) die("pipeline");
+        const uint32_t tg[3] = {32, 2, 1}, g1[3] = {1, (uint32_t)(N + 7) / 8, R};
+        dsn_arg a1[] = {{slab, 0, 0, 0}, {x, 0, 0, 0}, {yr, 0, 0, 0}, {pairs, 0, 0, 0}, {-1, 0, &ga, sizeof ga}, {slab, 0, 0, 0}};
+        double ms1 = 0;
+        if (dsn_gpu_run(g, p1, a1, 6, g1, tg, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, p1, a1, 6, g1, tg, REPEATS, &ms1, g_err, sizeof g_err))
+            die("gather");
+        for (int M = 4; M <= 4; M++) {
+            // groups of M rows, the last one partial; row order scattered: group row i is row (5 i) mod R
+            uint32_t *gp = dsn_gpu_contents(g, groups);
+            int n = 0;
+            for (int i0 = 0; i0 < R; i0 += M, n++) {
+                uint32_t *gr = gp + n * 18;
+                const int c = i0 + M > R - 2 ? R - 2 - i0 : M;  // leave out 2 rows, so the last group is partial
+                if (c <= 0) break;
+                gr[0] = 0, gr[1] = (uint32_t)c;
+                for (int m = 0; m < c; m++) gr[2 + m] = gr[10 + m] = (uint32_t)((5 * (i0 + m)) % R);
+            }
+            struct {
+                uint64_t slot_stride, q_off[2], s_off[2];
+                int32_t K, N;
+                uint32_t slots0, n;
+            } g2 = {ef->stride, {pr->q_off, pr->q_off}, {pr->s_off, pr->s_off}, K, N, 1, (uint32_t)n};
+            char kn[64];
+            snprintf(kn, sizeof kn, "gather_rows%d%s_mxfp4_bf16", M, fast ? "_fast" : "");
+            const int pm = dsn_gpu_pipeline(g, kn, g_err, sizeof g_err);
+            if (pm < 0) die("pipeline");
+            memset(dsn_gpu_contents(g, ym), 0xFF, (size_t)R * N * 2);
+            const uint32_t gm[3] = {1, (uint32_t)(N + 7) / 8, (uint32_t)n};
+            dsn_arg am[] = {{slab, 0, 0, 0}, {x, 0, 0, 0}, {ym, 0, 0, 0}, {groups, 0, 0, 0}, {-1, 0, &g2, sizeof g2}, {slab, 0, 0, 0}, {ym, 0, 0, 0}};
+            double msm = 0;
+            if (dsn_gpu_run(g, pm, am, 7, gm, tg, 1, NULL, g_err, sizeof g_err))
+                die(kn);
+            // rows the groups covered must match; the 2 left out must be untouched
+            const uint16_t *r1 = dsn_gpu_contents(g, yr), *rm = dsn_gpu_contents(g, ym);
+            int differ = 0, touched = 0;
+            for (int i = 0; i < R; i++) {
+                int covered = 0;
+                for (int j = 0; j < R - 2; j++) covered |= (5 * j) % R == i;
+                for (int o = 0; o < N; o++) {
+                    if (covered) differ += r1[(size_t)i * N + o] != rm[(size_t)i * N + o];
+                    else touched += rm[(size_t)i * N + o] != 0xFFFF;
+                }
+            }
+            if (dsn_gpu_run(g, pm, am, 7, gm, tg, REPEATS, &msm, g_err, sizeof g_err)) die(kn);
+            printf("{\"layer\": %d, \"proj\": %d, \"kernel\": \"%s\", \"N\": %d, \"K\": %d, \"rows\": %d, \"differ\": %d, \"touched\": %d, "
+                   "\"one_row_each_ms\": %.4f, \"rows_ms\": %.4f}\n",
+                   layer, pj, kn, N, K, R - 2, differ, touched, ms1 * (R - 2) / R, msm);
+        }
+        dsn_gpu_free(g, x);
+        dsn_gpu_free(g, yr);
+        dsn_gpu_free(g, ym);
+        dsn_gpu_free(g, pairs);
+        dsn_gpu_free(g, groups);
+    }
+    dsn_gpu_free(g, slab);
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) {
         fprintf(stderr, "usage: dsn_batch_test MODEL_DIR METAL_DIR [LAYER]\n");
@@ -133,6 +220,7 @@ int main(int argc, char **argv) {
         snprintf(tensor, sizeof tensor, "%.*s", (int)(len - 7), n);
         dense_rows(f, &lr, layer, tensor);
     }
+    expert_rows(&b.experts[layer], layer);
     dsn_resident_free(&lr);
     dsn_gpu_close(g);
     dsn_build_close(&b);

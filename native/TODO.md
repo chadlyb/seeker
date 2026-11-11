@@ -159,7 +159,7 @@ Not worth more time: eviction policy (at most 6% fewer misses in simulation), wi
       - **It cuts compute per token,** from 33.7 ms to 20–25 ms per row of 3–6. Per accepted token, a round costs (9 + 169) / 2.96 ≈ 60 ms against 63 alone: the compute saved per row is mostly spent on rejected rows (29% of checked drafts) and the 9 ms draft. Even with every draft accepted, about 32 ms per token of reads would remain.
       - So on this machine DSpark is worth a few percent on agent text and a lot on easy text; the reads are the lever for both. Its adaptive switch to plain decoding and sampling (step 6) remain to do.
    6. **Sampling:** rejection sampling for temperature > 0.
-8. **Prefill** with the same batched forward in chunks, then bounded replay. Needs matmul kernels for large L.
+8. **Prefill: phase A built, exact** ([docs/prefill.md](docs/prefill.md), [log](logs/prefill-phaseA-20261110.txt)). `dsn_engine_prefill` runs up to 1,024 tokens layer by layer from today's kernels plus `gather_rows4` (4 rows per expert weight read), bit-identical to decoding them one at a time (`long1200` with 1,024 prefilled: 0 of 1,200 hashes differ). 41 tok/s from a cold cache, against about 15 token by token: GPU 15.1 s, reads 5.7 s, per-block syncs about 4.5 s. Bounded replay (`keep`) is built but lossy (KL 0.023 on the steps after; 165 of 176 same top token), so it is off by default. A session's turns need 15–63 GB of expert reads each ([log](logs/prefill-union-20261110.txt)). Next: fewer syncs, reads ahead of the next layer, then serving (milestone 9).
 9. **Serving.** Put the engine behind dsserve's API, or a C server modeled on ds4's. Decide when we get there.
 
 ## Done

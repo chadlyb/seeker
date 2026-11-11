@@ -94,7 +94,7 @@ DSpark drafts up to 5 tokens with three small draft layers (`M0`–`M2`), then t
 **Batch rows are bit-identical to single tokens.** The reference's batch kernels (`qmv_wide`, and other summation orders) make a verify row differ slightly from the same token decoded alone, so its "lossless" output drifted from plain decoding. dsnative's batched forward instead runs every row through exactly the single-token arithmetic: each kernel reads its weights once for all rows, but adds each row's terms in the single-token order. So:
 - DSpark's output equals dsnative's plain decoding exactly, at temperature 0;
 - each batch piece is checked against the single-token path, with no reference batch dumps;
-- prefill uses the same forward, so a prompt's state matches decoding it token by token.
+- prefill runs the same per-row arithmetic layer by layer (each layer over every token before the next), so a prompt's state matches decoding it token by token ([docs/prefill.md](docs/prefill.md)).
 
 Within a batch, row i attends to the window, the compressed rows, and rows 0..i of the batch, as decoding them in turn would. The draft layers take their own route (no compressor or indexer, a 128-slot window seeded from the full model's hidden states, and the batch attending to itself in both directions) and are checked against the reference.
 

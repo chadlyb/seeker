@@ -1,0 +1,113 @@
+# Prefill: design
+
+How dsnative will process a prompt before decoding, so that it can serve real requests. TODO milestone 8; serving is milestone 9. Terms are in [GLOSSARY.md](../../GLOSSARY.md).
+
+## Why it matters
+
+dsnative can't take a prompt yet. It starts from a reference dump's saved state, and the session benchmark decodes tool results one token at a time, at about 19 tok/s. A real agent turn brings 500–5,000 new prompt tokens, so prefill speed decides how long each turn waits before the first reply token. For scale, the reference runtime (dsserve today) takes about 2 minutes for 30K tokens, about 250 tok/s ([server/README.md](../../server/README.md)).
+
+Prefill also unblocks two other things: the quality scoring sets, which need each case's prompt prefilled (TODO, "Other"), and dsnative behind dsserve.
+
+## What the model asks for
+
+### Bounded replay
+
+The reference prefills as DeepSeek's own serving stack does ([engine.py](../../reference/src/DeepInfer-Mac-a4df33c552591f4562e9d584f4faff641697b58a/deepinfer_mac/engine.py) `_prefill`, [model.py](../../reference/src/DeepInfer-Mac-a4df33c552591f4562e9d584f4faff641697b58a/deepinfer_mac/model/model.py) `forward`):
+
+- **The "encoder", layers 0–20, sees every prompt token.** Layer 20 is the last KV source. Layers 2, 8, 14 and 20 write the compressed KV, and 2, 8, 14 and 20 also own the indexer keys.
+- **The "decoder", layers 21–39, sees only the last 140 tokens** (`keep_tokens`). These layers read the prompt only through the shared compressed KV and indexer keys, plus their own 128-token window. Layers 24, 28, 32 and 36 compute indexer queries only, against layer 20's keys. Window keys before the replay start are invisible to the replayed queries (`floor`).
+
+So the decoder needs nothing from earlier prompt positions, and prefill runs 21 layers over the prompt, not 40.
+
+It is an approximation. The first replayed tokens see a truncated window, and errors flow into deeper layers. PAPER.md lists its quality cost on long prompts as unmeasured. We will follow the reference, keep a switch to replay everything, and measure the difference.
+
+### Expert reads decide the speed
+
+A token picks 6 of 384 experts per layer. Spread evenly, 300 tokens touch about 380 of them, nearly all. So any prompt beyond a few hundred tokens needs nearly every expert of every encoder layer:
+
+- 21 layers × 384 experts × 18.8 MB = **about 152 GB**;
+- at the drive's 12–14 GB/s, **about 12 seconds**, minus whatever the 95 GiB cache already holds.
+
+Two consequences:
+
+1. **Prefill must run layer by layer** (the reference's "expert-major" MoE). Each layer processes the whole chunk, and reads each expert once for all its tokens. The current forward runs all 40 layers for each group of up to 8 tokens, so it would read the same expert again for every group.
+2. **Short prefills are read-bound.** Their cost is mostly reads, not compute, so cache hits and the second drive (TODO item 7) matter as much as kernels.
+
+**Measured on the session's real routes** ([log](../logs/prefill-union-20261110.txt), [tests/prefill_union.py](../tests/prefill_union.py)). Routing is skewed, so the union is well below the uniform estimate: per encoder layer, 121 experts for 100 tokens, 172 for 300, 239 for 1,000, 280 for 3,000. Layers 21–39 over the last 140 tokens touch about 120 each. Against a 95 GiB cache as decoding leaves it (LRU):
+
+| Turn | Records needed | Already cached | To read | At 13 GB/s |
+|---:|---:|---:|---:|---:|
+| 1,731 tokens | 7,505 (141 GB) | 58% | 60 GB | about 4.6 s |
+| 874 | 7,176 | 53% | 63 GB | about 4.9 s |
+| 321 | 6,340 | 58% | 50 GB | about 3.8 s |
+| 48 | about 3,150 | 63–75% | 15–22 GB | about 1.4 s |
+
+So a typical tool result costs 3–5 s of reads. The reference took 14 s for the 1,731-token turn ([trace](../../smoke/trace_routes.py) log on the Mac, `logs/trace-tagrle-codec.log`). Even a 48-token turn reads faster than decoding it one token at a time (about 2.5 s), so prefill should take every prompt of more than a few tokens.
+
+## Status
+
+**Phase A works and is exact** ([log](../logs/prefill-phaseA-20261110.txt)). `dsn_engine_prefill` feeds up to 1,024 tokens layer by layer. Each row's logits and the state it leaves are bit-identical to decoding the tokens one at a time: `decode160` with 32 tokens prefilled (0 of 152 logits hashes differ), `decode700p600` with 100 (0 of 100), `long1200` with 1,024 (0 of 1,200). `dsn_run --prefill N` tests it.
+
+- **How:** the forward's layer is split into `layer_front` (up to the routers) and `layer_back` (after the experts), which decoding calls in the same order as before. Prefill keeps every row's streams, ffn mixes, top-k and candidate mask in its own buffers. It copies each block of 8 rows in and out around `layer_front`, then runs the layer's MoE once over all rows (`pf_moe`). The experts run through `gather_rows4`, 4 rows per weight read, checked bit for bit in `dsn_batch_test`.
+- **Speed:** 1,024 tokens of `long1200` from a cold cache take 25.3 s, about 41 tok/s, against about 66 s token by token. The GPU is busy 15.1 s (about 0.37 ms per token and layer), reads wait 5.7 s after starting as each block routes (`pf_fetch`; 15.9 s when started after all blocks), and about 4.5 s goes to syncing after every block, since the CPU writes each block's window keys and positions while encoding.
+- **Bounded replay** (`keep`, `--prefill-keep 140`) is built and **measurably lossy**: on the 176 steps decoded after a 1,024-token prefill, KL 0.023 against the exact prefill (max 1.06), the same top token at 165 of 176, NLL 1.212 against 1.151; on the 140 replayed rows, KL 0.056. That is about the cost of the no-wait mode keeping 85% of the routing weight, for 20% less time (20.3 s): the decoder layers need fewer reads and less GPU, but reads and syncs dominate. So prefill stays exact by default.
+
+Next: Phase C's read work and the sync overhead are now worth more than Phase B's kernels. A cold 1,024-token prefill reads about 214 GB; the session's turns, with a warm cache, need 15–63 GB.
+
+## The plan, in phases
+
+### Phase A: a layer-major prefill from today's kernels (exact)
+
+A new driver, `dsn_engine_prefill(e, tokens, n)`:
+
+- **For each encoder layer, all n tokens:**
+  - Engram, hc and norms over all rows.
+  - Attention row by row, in groups of up to 8, exactly as the batched forward does: the compressor, indexer and window update stay in token order.
+  - The router for all rows, then the MoE **expert by expert**: each expert's record is read once, and its tokens run through it in groups of 8.
+- **Then layers 21–39 for the last 140 tokens only**, as a batched forward over those rows.
+
+Kernels: the dense matvecs already have bit-identical 8-row versions. The experts need one new kernel, a gather that runs up to 8 rows of the same expert per weight read, bit-identical per row as `qmv_rows` is for dense.
+
+Check: with bounded replay off, the state and logits must be **bit-identical to decoding the prompt token by token**. That's the same rule the batched forward meets. With it on, compare against the reference's prefill of the same prompt: `sess-tagrle` holds the reference's state after prefilling its first turn (1,794 tokens).
+
+Expected speed, per token and encoder layer: `attn_core` about 84 µs and the small kernels about 75 µs, since both run once per row (measured, [gpu-trims log](../logs/gpu-trims-20261110.txt)); the dense weights about 40 µs and the experts about 30 µs, read once per 8 rows. That's about 230 µs, or about 5 ms per token over 21 layers: about 200 tok/s before reads. Not fast, but correct. It builds the whole driver, and it is the baseline Phase B is checked against.
+
+### Phase B: matmul kernels (fast, not bit-identical)
+
+- **Dense mxfp8 and expert mxfp4 matmuls** with simdgroup matrix tiles of 32–64 rows, as MLX's `qmm` does ([mlx-kernels.md](mlx-kernels.md)). Weights are read once per tile, and compute becomes the limit: about 16 GFLOP per token over the 21 encoder layers (about 7 dense and 9 for the experts), so about 1 ms per token at 15–25 TFLOPS.
+- **Attention for many queries at once:** the window and compressed keys loaded once per block of queries.
+- **The indexer's scores as a matmul** over a block of queries, as the reference does (`_index_block`).
+
+These change summation order. So Phase B is checked against Phase A by KL and top-token agreement against the noise floor, the same way the reference was checked against itself.
+
+Expected: compute about 1 ms per token, so prefill becomes read-bound: up to about 12 s per prompt for the experts no cache holds, plus about 1 s per 1,000 tokens.
+
+### Phase C: reads for prefill
+
+- **Cache policy across chunks.** A long prompt scans layers 0–20 in order, chunk after chunk. LRU then evicts everything before it's used again. Keeping a fixed share of each layer, or the most-used experts, does better.
+- **Reads ahead:** layer l + 1's experts are read while layer l computes; its routing isn't known yet, but nearly all its experts are needed anyway.
+- **Chunk size:** bigger chunks read each expert once for more tokens. Activations cost about 40 KB per token per layer, so 16K-token chunks fit easily.
+- **The second drive:** prefill is where striping helps most.
+
+### Phase D: serving
+
+Two routes:
+
+- **dsnative as a library** (`libdsnative.dylib`) called from dsserve through `ctypes`. This keeps dsserve's encoding, tools, grammar, sampling and sandbox as they are. The engine needs a small API: open, prefill, step (with logits), snapshot and restore for prefix reuse, close.
+- **A C server** modeled on ds4's. That's more work, and it duplicates dsserve's features.
+
+The library route looks better. Decide when Phase A works.
+
+## First steps
+
+1. **Measure the real expert union** per layer for prompt chunks of 100–5,000 tokens, from the session's routing, together with the 95 GiB cache's hit rate. That gives the read cost a prefill actually pays, which sets the targets for B and C.
+2. **The 8-row expert gather kernel,** checked bit for bit against one row at a time, as `dsn_batch_test` checks the dense ones.
+3. **The layer-major driver,** first with bounded replay off: prefill `decode160`'s 8 prompt tokens, or a few hundred tokens of `long1200`, and compare with decoding them token by token.
+4. **Bounded replay,** checked against the reference's prefilled state of `sess-tagrle`'s first turn.
+
+## Open questions
+
+- How much of the 152 GB does a typical tool result really need, given skewed routing and the cache?
+- What does bounded replay cost in quality on long prompts? It can be measured with Phase A by comparing replay on and off.
+- Does Engram need the whole prompt's n-gram hashes before the first chunk? It hashes from tokens only, so yes, and that is cheap.
+- How should DSpark's draft windows be seeded after a prefill? The reference seeds them from the replayed rows' hidden states (`want_hidden`).

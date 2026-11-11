@@ -1,0 +1,20 @@
+Prefill read cost from the session's real routes, 2026-11-10. Routes: dsn_run sess-tagrle --cache-gib 95 --replay 0 --probe-prefetch --spec-k 0 --dump-routes (hashes equal to the earlier run: 0 of 12,305 differ; replies 18.6 tok/s). tests/prefill_union.py: per prompt turn, the experts of layers 0-20 over the whole turn and of layers 21-39 over its last 140 tokens (bounded replay), and how many an LRU of 5,425 slots (95 GiB) filled by decoding holds at the turn's start. 18.8 MB per record.
+{"turn_from": 1904, "tokens": 103, "enc_experts_per_layer": 113.1, "dec_experts_per_layer": 116.8, "records": 4596, "cached": 2698, "read_gb": 35.7, "all_gb": 86.4}
+{"turn_from": 3513, "tokens": 1731, "enc_experts_per_layer": 245.8, "dec_experts_per_layer": 123.3, "records": 7505, "cached": 4332, "read_gb": 59.7, "all_gb": 141.1}
+{"turn_from": 5480, "tokens": 321, "enc_experts_per_layer": 191.2, "dec_experts_per_layer": 122.3, "records": 6340, "cached": 3683, "read_gb": 50.0, "all_gb": 119.2}
+{"turn_from": 7605, "tokens": 1538, "enc_experts_per_layer": 242.8, "dec_experts_per_layer": 125.2, "records": 7476, "cached": 4637, "read_gb": 53.4, "all_gb": 140.5}
+{"turn_from": 9316, "tokens": 299, "enc_experts_per_layer": 181.6, "dec_experts_per_layer": 110.8, "records": 5918, "cached": 3424, "read_gb": 46.9, "all_gb": 111.3}
+{"turn_from": 9678, "tokens": 48, "enc_experts_per_layer": 78.3, "dec_experts_per_layer": 78.1, "records": 3128, "cached": 2338, "read_gb": 14.9, "all_gb": 58.8}
+{"turn_from": 11014, "tokens": 1345, "enc_experts_per_layer": 245.6, "dec_experts_per_layer": 126.6, "records": 7563, "cached": 4313, "read_gb": 61.1, "all_gb": 142.2}
+{"turn_from": 12578, "tokens": 48, "enc_experts_per_layer": 78.7, "dec_experts_per_layer": 79.3, "records": 3158, "cached": 1996, "read_gb": 21.8, "all_gb": 59.4}
+{"turn_from": 12848, "tokens": 874, "enc_experts_per_layer": 235.5, "dec_experts_per_layer": 117.4, "records": 7176, "cached": 3808, "read_gb": 63.3, "all_gb": 134.9}
+{"turn_from": 13857, "tokens": 70, "enc_experts_per_layer": 90.3, "dec_experts_per_layer": 89.2, "records": 3590, "cached": 2549, "read_gb": 19.6, "all_gb": 67.5}
+{"turn_from": 13974, "tokens": 67, "enc_experts_per_layer": 106.3, "dec_experts_per_layer": 106.9, "records": 4265, "cached": 2961, "read_gb": 24.5, "all_gb": 80.2}
+{"turn_from": 14085, "tokens": 14, "enc_experts_per_layer": 37.1, "dec_experts_per_layer": 38.1, "records": 1503, "cached": 1289, "read_gb": 4.0, "all_gb": 28.3}
+{"chunk": 8, "enc_experts_per_layer": 28.0}
+{"chunk": 32, "enc_experts_per_layer": 68.7}
+{"chunk": 100, "enc_experts_per_layer": 120.6}
+{"chunk": 300, "enc_experts_per_layer": 172.4}
+{"chunk": 1000, "enc_experts_per_layer": 239.1}
+{"chunk": 3000, "enc_experts_per_layer": 280.3}
+{"summary": {"tokens": 6458, "enc": 38774, "dec": 23444, "hit": 38028}}

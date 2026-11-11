@@ -7,7 +7,7 @@
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
 //             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late [--probe-depth 2] [--probe-always] [--probe-lite | --probe-full N]]
 //             [--read-workers 8] [--read-chunk-kib 1024 (-1: whole records)] [--read-fifo]
-//             [--save-logits FILE] [--compare-logits FILE] [--profile]
+//             [--save-logits FILE] [--compare-logits FILE] [--dump-routes FILE] [--prefill N [--prefill-keep 140]] [--profile]
 //
 // Each step also prints the NLL of the text's next token. --save-logits writes every step's logits to
 // FILE (f32); a later run with --compare-logits FILE prints each step's KL from them, for a lossy
@@ -81,12 +81,12 @@ int main(int argc, char **argv) {
     }
     const char *dump = argv[3];
     double cache_gib = 48;
-    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, nowait = NOWAIT_OFF;
+    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, prefill = 0, prefill_keep = -1, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
     int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
     uint64_t trim_rng = 1;
-    const char *save_path = NULL, *cmp_path = NULL;
+    const char *save_path = NULL, *cmp_path = NULL, *routes_path = NULL;
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--profile")) profile = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--cache-gib")) cache_gib = atof(argv[++i]);
@@ -95,6 +95,8 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--spec-k")) spec_k = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--fill")) fill = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--batch")) batch = atoi(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--prefill")) prefill = atoi(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--prefill-keep")) prefill_keep = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--trim")) trim = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--nowait")) {
             const char *m = argv[++i];
@@ -116,6 +118,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--probe-lite")) probe_full = 0;
         else if (i + 1 < argc && !strcmp(argv[i], "--probe-full")) probe_full = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--save-logits")) save_path = argv[++i];
+        else if (i + 1 < argc && !strcmp(argv[i], "--dump-routes")) routes_path = argv[++i];
         else if (i + 1 < argc && !strcmp(argv[i], "--compare-logits")) cmp_path = argv[++i];
     }
     if (batch < 1 || batch > 8) {
@@ -165,7 +168,9 @@ int main(int argc, char **argv) {
     }
     if (sf) fclose(sf);
 
-    float *all_logits = malloc((size_t)batch * V * sizeof *all_logits);
+    const int rows_max = prefill > batch ? prefill : batch;
+    float *all_logits = malloc((size_t)rows_max * V * sizeof *all_logits);
+    int *toks = malloc((size_t)rows_max * sizeof *toks);
     uint16_t *keep = malloc((size_t)L * 4 * D * 2);
     int agree = 0, compared = 0, steps = 0, saved_agree = 0;
     double nll_sum = 0, kl_sum = 0, kl_max = 0;
@@ -173,6 +178,15 @@ int main(int argc, char **argv) {
     // --save-logits writes every step's logits (f32, vocab_size each); --compare-logits reads such a file
     FILE *save_f = save_path ? fopen(save_path, "wb") : NULL, *cmp_f = cmp_path ? fopen(cmp_path, "rb") : NULL;
     float *saved = malloc((size_t)V * sizeof *saved);
+    // --dump-routes writes each one-row step's routed experts: n_layers * n_activated_experts uint16, router order
+    const size_t n_route = (size_t)dsn_engine_args(e)->n_layers * (size_t)dsn_engine_args(e)->n_activated_experts;
+    uint16_t *routes = calloc(n_route, sizeof *routes);
+    FILE *routes_f = routes_path ? fopen(routes_path, "wb") : NULL;
+    if (routes_path && !routes_f) {
+        fprintf(stderr, "can't open %s\n", routes_path);
+        return 1;
+    }
+    dsn_engine_keep_routes(e, routes_f ? routes : NULL);
     if ((save_path && !save_f) || (cmp_path && !cmp_f)) {
         fprintf(stderr, "can't open %s\n", save_path && !save_f ? save_path : cmp_path);
         return 1;
@@ -185,18 +199,20 @@ int main(int argc, char **argv) {
     for (int s = (int)P, n = 1; s < n_tok; s += n) {
         // up to batch tokens per forward, stopping at the replay's start
         n = batch < n_tok - s ? batch : n_tok - s;
+        if (s == (int)P && prefill) n = prefill < n_tok - s ? prefill : n_tok - s;  // --prefill: the first tokens in one prefill
         if (s < replay_from && s + n > replay_from) n = replay_from - s;
         if (s == replay_from) snap = dsn_engine_snapshot(e);
         int dumped = 0;
         for (size_t i = 0; i < dsteps->len; i++) dumped |= n == 1 && (int)dsteps->items[i].number == s;
         dsn_engine_keep_layer_outputs(e, dumped ? keep : NULL);
-        int toks[8];
         for (int r = 0; r < n; r++) toks[r] = (int)tokens->items[s + r].number;
-        if (dsn_engine_forward(e, toks, n, all_logits, err, sizeof err)) {
+        if (s == (int)P && prefill ? dsn_engine_prefill(e, toks, n, prefill_keep, all_logits, 1, err, sizeof err)
+                                     : dsn_engine_forward(e, toks, n, all_logits, err, sizeof err)) {
             fprintf(stderr, "step %d: %s\n", s, err);
             return 1;
         }
-        if (trim && n > 1) {
+        if (routes_f && n == 1) fwrite(routes, sizeof *routes, n_route, routes_f);
+        if (trim && n > 1 && !(s == (int)P && prefill)) {
             // keep a pseudo-random 1..n rows, as a partial accept would; the rest are fed again next
             trim_rng = trim_rng * 6364136223846793005ull + 1442695040888963407ull;
             const int kept = 1 + (int)((trim_rng >> 33) % (uint64_t)n);
@@ -343,6 +359,8 @@ int main(int argc, char **argv) {
     for (int b = 0; b < 5; b++) printf("%s%.2f", b ? ", " : "", st.wait_hist_s[b] / steps * 1e3);
     printf("]}\n");
     if (save_f) fclose(save_f);
+    if (routes_f) fclose(routes_f);
+    dsn_engine_keep_routes(e, NULL);
     if (cmp_f) fclose(cmp_f);
 
     // replay: the same tokens twice from the snapshot; the second pass has every expert cached.

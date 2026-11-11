@@ -1,0 +1,17 @@
+Phase A prefill (dsn_engine_prefill: layer-major, the existing per-row kernels, gather_rows4 for the experts), 95 GiB, 2026-11-10. dsn_run --replay 0 --spec-k 0 --prefill N [--prefill-keep K]; hashes against token-by-token runs (/tmp/d-ex.jsonl, /tmp/d700-ref.jsonl, /tmp/l12-exact.jsonl); KL against /tmp/exact-long1200.f32.
+
+Exactness: decode160 --prefill 32: 0 of 152 hashes differ. decode700p600 --prefill 100: 0 of 100. long1200 --prefill 1024: 0 of 1,200.
+dsn_batch_test (layers 20 and 3): gather_rows4 fast (w1) and guarded (w2) against gather_qmv one row at a time: 0 values differ, rows outside the groups untouched. gather_rows8 was 8x slower on w1 (0.96 ms against 0.09).
+
+long1200, 1,024 tokens prefilled from a cold cache (11,387 misses, about 214 GB):
+  reads after all blocks of a layer: 36.09 s (28 tok/s), read wait 15.87 s, GPU busy 15.09 s
+  reads started as each block routes (pf_fetch): 25.25 s (41 tok/s), read wait 5.72 s, GPU busy 15.14 s
+  token by token, for scale: long1200 decodes at about 15.4 tok/s, so about 66 s
+
+Bounded replay on long1200 (prefill 1024, then 176 decoded):
+keep -1: prefill 25.29 s (40 tok/s), read wait 5.72 s, gpu busy 15.12 s
+  replayed rows 884-1023: 140 steps, KL mean 0.00000 max 0.000, top as exact 140, top as reference 138, NLL 0.8664
+  decoded after, 1024-1199: 176 steps, KL mean 0.00000 max 0.000, top as exact 176, top as reference 165, NLL 1.1513
+keep 140: prefill 20.30 s (50 tok/s), read wait 6.84 s, gpu busy 9.32 s
+  replayed rows 884-1023: 140 steps, KL mean 0.05557 max 1.958, top as exact 132, top as reference 134, NLL 0.9644
+  decoded after, 1024-1199: 176 steps, KL mean 0.02280 max 1.059, top as exact 165, top as reference 162, NLL 1.2115

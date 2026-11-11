@@ -756,6 +756,117 @@ template [[host_name("gather2_qmv_fast_mxfp4_bf16")]] [[kernel]] void gather2_qm
     const device uint8_t *, const device bfloat16_t *, device bfloat16_t *, const device uint2 *, const constant gather2_args &,
     const device uint8_t *, device bfloat16_t *, uint3, uint, uint);
 
+// Ours, for prefill: a cached expert's projection on up to M rows that route to it, rows xr[m] of
+// x into rows yr[m] of y, for m < count. Row m's arithmetic is the one-row kernel's, in the same
+// order: fp_qmv_fast_impl when fast, else fp_qmv_impl's path for N a multiple of 8 (whole blocks,
+// then a guarded last block). So each row is bit-identical to gather_qmv_fp on that row alone,
+// and the weights come from memory once. Rows past count repeat row 0 and aren't stored.
+template <typename T, int group_size, int bits, int M, bool fast>
+METAL_FUNC void fp_qmv_rows_gather_impl(const device uint32_t *w, const device uint8_t *scales, const device T *x,
+                                        const device uint *xr, device T *y, const device uint *yr, uint count,
+                                        const int in_vec_size, const int out_vec_size, uint ty, uint simd_gid, uint simd_lid) {
+    constexpr int num_simdgroups = 2;
+    constexpr int results_per_simdgroup = 4;
+    constexpr int packs_per_thread = fast ? 2 : 1;
+    constexpr int pack_factor = get_pack_factor<32, bits>();
+    constexpr int bytes_per_pack = get_bytes_per_pack<32>();
+    constexpr int values_per_thread = pack_factor * packs_per_thread;
+    constexpr int block_size = values_per_thread * SIMD_SIZE;
+    constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+    const device uint8_t *ws = (const device uint8_t *)w;
+
+    typedef float U;
+    thread U x_thread[M][values_per_thread];
+    thread U result[M][results_per_simdgroup];
+#pragma unroll
+    for (int m = 0; m < M; m++)
+#pragma unroll
+        for (int r = 0; r < results_per_simdgroup; r++) result[m][r] = 0;
+
+    const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+    const int in_vec_size_g = in_vec_size / group_size;
+    const int out_row = ty * (num_simdgroups * results_per_simdgroup) + simd_gid * results_per_simdgroup;
+    if (out_row >= out_vec_size) return;
+
+    ws += out_row * in_vec_size_w + simd_lid * packs_per_thread * bytes_per_pack;
+    scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+    const device T *xm[M];
+#pragma unroll
+    for (int m = 0; m < M; m++) xm[m] = x + (ulong)xr[(uint)m < count ? m : 0] * in_vec_size + simd_lid * values_per_thread;
+
+    int k = 0;
+    for (; k < (fast ? in_vec_size : in_vec_size - block_size); k += block_size) {
+#pragma unroll
+        for (int m = 0; m < M; m++) load_vector<T, U, values_per_thread>(xm[m], x_thread[m]);
+        for (int row = 0; row < results_per_simdgroup; row++) {
+            auto wl = (const device uint8_t *)(ws + row * in_vec_size_w);
+            const device auto *sl = scales + row * in_vec_size_g;
+            U s = dequantize_scale<U, group_size>(sl[0]);
+#pragma unroll
+            for (int m = 0; m < M; m++) result[m][row] += qdot<U, values_per_thread, bits>(wl, x_thread[m], s);
+        }
+        ws += block_size * bytes_per_pack / pack_factor;
+        scales += block_size / group_size;
+#pragma unroll
+        for (int m = 0; m < M; m++) xm[m] += block_size;
+    }
+    if (!fast) {
+        const int remaining = clamp(static_cast<int>(in_vec_size - k - simd_lid * values_per_thread), 0, values_per_thread);
+        if (remaining > 0) {
+#pragma unroll
+            for (int m = 0; m < M; m++) load_vector_safe<T, U, values_per_thread>(xm[m], x_thread[m], remaining);
+            for (int row = 0; row < results_per_simdgroup; row++) {
+                auto wl = (const device uint8_t *)(ws + row * in_vec_size_w);
+                const device auto *sl = scales + row * in_vec_size_g;
+                U s = dequantize_scale<U, group_size>(sl[0]);
+#pragma unroll
+                for (int m = 0; m < M; m++) result[m][row] += qdot_safe<U, values_per_thread, bits>(wl, x_thread[m], s, remaining);
+            }
+        }
+    }
+
+#pragma unroll
+    for (int m = 0; m < M; m++)
+        if ((uint)m < count)
+            for (int row = 0; row < results_per_simdgroup; row++) {
+                U r = simd_sum(result[m][row]);
+                if (simd_lid == 0) y[(ulong)yr[m] * out_vec_size + out_row + row] = static_cast<T>(r);
+            }
+}
+
+// Expert projections for prefill, a group of up to 4 rows per expert (8 measured 8 times slower, probably
+// from the per-row arrays spilling): group g takes the record in slot
+// groups[g].slot and its rows. With two projections (w1 and w3) the grid's z runs over the groups
+// twice: z below n is projection 0 into y0, the rest projection 1 into y1. Grid (1, N/8, n * projections).
+struct row_group {
+    uint slot;
+    uint count;
+    uint x[8];
+    uint y[8];
+};
+
+template <typename T, int bits, int M, bool fast>
+[[kernel]] void gather_rows(const device uint8_t *slab0 [[buffer(0)]], const device T *x [[buffer(1)]],
+                            device T *y0 [[buffer(2)]], const device row_group *groups [[buffer(3)]],
+                            const constant gather2_args &a [[buffer(4)]], const device uint8_t *slab1 [[buffer(5)]],
+                            device T *y1 [[buffer(6)]], uint3 tid [[threadgroup_position_in_grid]],
+                            uint simd_gid [[simdgroup_index_in_threadgroup]], uint simd_lid [[thread_index_in_simdgroup]]) {
+    const uint j = tid.z >= a.n, gi = tid.z - j * a.n;
+    const device row_group &rg = groups[gi];
+    const device uint8_t *rec = rg.slot < a.slots0 ? slab0 + (ulong)rg.slot * a.slot_stride : slab1 + (ulong)(rg.slot - a.slots0) * a.slot_stride;
+    const device uint32_t *w = (const device uint32_t *)(rec + a.q_off[j]);
+    const device uint8_t *scales = rec + a.s_off[j];
+    fp_qmv_rows_gather_impl<T, 32, bits, M, fast>(w, scales, x, rg.x, j ? y1 : y0, rg.y, rg.count, a.K, a.N, tid.y, simd_gid, simd_lid);
+}
+
+#define GATHER_ROWS(name, m, fast)                                                                                          \
+    template [[host_name(name)]] [[kernel]] void gather_rows<bfloat16_t, 4, m, fast>(                                       \
+        const device uint8_t *, const device bfloat16_t *, device bfloat16_t *, const device row_group *,                   \
+        const constant gather2_args &, const device uint8_t *, device bfloat16_t *, uint3, uint, uint);
+GATHER_ROWS("gather_rows4_fast_mxfp4_bf16", 4, true)
+GATHER_ROWS("gather_rows4_mxfp4_bf16", 4, false)
+
 // A block-diagonal projection (attention's wo_a): group g multiplies x[g*K .. (g+1)*K) by rows
 // [g*N, (g+1)*N) of w, into y[g*N ..). One dispatch for all groups. Grid (1, N/8, groups).
 template <typename T, int bits>
