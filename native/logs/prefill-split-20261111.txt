@@ -1,0 +1,74 @@
+Prefill attention split, 2026-11-11 (prefill_fast only). attention()'s projections run once over every row of a layer (pf_attn_pre: act_quant, wq_a, wkv, q_norm, wq_b, rope, kv norm, rope, act_quant) and its output side per routed stretch of 64 rows (pf_attn_post: inverse rope, act_quant, wo_a as 8 group matmuls through the new row strides, act_quant, wo_b), on the matrix units; each block of 8 copies in its q, qrq and kv rows and runs only the window keys, compression, indexer and core. The Engram layers and DSpark's three keep the block path.
+
+Kernels: dsn_batch_test 20 unchanged (the dense kernels take ld = 0 for K and N).
+
+long1200 --prefill 1024 --prefill-fast, cold cache (dsn_run --cache-gib 95 --replay 0 --spec-k 0):
+  quality against exact (/tmp/exact-long1200.f32): KL mean 0.0210, max 0.47; NLL 1.2192 (exact 1.2397); 1,140 of 1,200 same top token as exact (the noise run 1,138)
+  at step 1024: split fast 22.90 s, read wait 11.01 s, GPU busy 8.00 s; exact 25.16 s, read wait 9.21 s, GPU busy 11.54 s
+  Cold, the reads set the pace: the GPU saving turns into read wait.
+
+Realistic session (dsn_run sess-tagrle --from-scratch --session --probe-prefetch --spec-k 0 --prefill-fast), against exact (logs/session-realistic-20261110.txt):
+  prefill 167.0 s (49.4 tok/s) against 183.2 (45.0); decode 310.3 s against 309.3; total 477.3 s against 492.5
+  reply NLL 0.22873 against 0.22849
+  1,731-token turn: 27.73 s (read wait 12.92, GPU 12.71) against 31.72 (read 9.7, GPU 19.8)
+  short prompts a little slower: 103 tokens 4.59 s (4.09), 48 tokens 3.12 (2.75), 3.00 (2.65)
+
+{"event": "from_scratch", "tokens": 1794, "seconds": 38.27}
+{"event": "turn", "kind": "reply", "tokens": 110, "seconds": 8.47, "tok_s": 13.0, "read_wait_s": 4.33, "gpu_busy_s": 5.84}
+{"event": "turn", "kind": "prompt", "tokens": 103, "seconds": 4.59, "tok_s": 22.4, "read_wait_s": 2.68, "gpu_busy_s": 1.80}
+{"event": "turn", "kind": "reply", "tokens": 1506, "seconds": 71.37, "tok_s": 21.1, "read_wait_s": 21.53, "gpu_busy_s": 58.88}
+{"event": "turn", "kind": "prompt", "tokens": 1731, "seconds": 27.73, "tok_s": 62.4, "read_wait_s": 12.92, "gpu_busy_s": 12.71}
+{"event": "turn", "kind": "reply", "tokens": 236, "seconds": 15.11, "tok_s": 15.6, "read_wait_s": 6.70, "gpu_busy_s": 11.12}
+{"event": "turn", "kind": "prompt", "tokens": 321, "seconds": 8.85, "tok_s": 36.3, "read_wait_s": 5.51, "gpu_busy_s": 3.05}
+{"event": "turn", "kind": "reply", "tokens": 1804, "seconds": 87.65, "tok_s": 20.6, "read_wait_s": 27.39, "gpu_busy_s": 71.53}
+{"event": "turn", "kind": "prompt", "tokens": 1538, "seconds": 26.92, "tok_s": 57.1, "read_wait_s": 12.70, "gpu_busy_s": 12.18}
+{"event": "turn", "kind": "reply", "tokens": 173, "seconds": 11.82, "tok_s": 14.6, "read_wait_s": 5.47, "gpu_busy_s": 8.55}
+{"event": "turn", "kind": "prompt", "tokens": 299, "seconds": 8.05, "tok_s": 37.1, "read_wait_s": 4.90, "gpu_busy_s": 2.89}
+{"event": "turn", "kind": "reply", "tokens": 63, "seconds": 5.09, "tok_s": 12.4, "read_wait_s": 2.80, "gpu_busy_s": 3.25}
+{"event": "turn", "kind": "prompt", "tokens": 48, "seconds": 3.12, "tok_s": 15.4, "read_wait_s": 1.84, "gpu_busy_s": 1.21}
+{"event": "turn", "kind": "reply", "tokens": 1288, "seconds": 68.11, "tok_s": 18.9, "read_wait_s": 23.67, "gpu_busy_s": 54.67}
+{"event": "turn", "kind": "prompt", "tokens": 1345, "seconds": 26.34, "tok_s": 51.1, "read_wait_s": 13.72, "gpu_busy_s": 10.80}
+{"event": "turn", "kind": "reply", "tokens": 219, "seconds": 13.47, "tok_s": 16.3, "read_wait_s": 5.78, "gpu_busy_s": 9.94}
+{"event": "turn", "kind": "prompt", "tokens": 48, "seconds": 3.00, "tok_s": 16.0, "read_wait_s": 1.80, "gpu_busy_s": 1.14}
+{"event": "turn", "kind": "reply", "tokens": 222, "seconds": 13.45, "tok_s": 16.5, "read_wait_s": 5.44, "gpu_busy_s": 10.37}
+{"event": "turn", "kind": "prompt", "tokens": 874, "seconds": 13.14, "tok_s": 66.5, "read_wait_s": 5.71, "gpu_busy_s": 6.74}
+{"event": "turn", "kind": "reply", "tokens": 135, "seconds": 9.78, "tok_s": 13.8, "read_wait_s": 4.72, "gpu_busy_s": 6.96}
+{"event": "turn", "kind": "prompt", "tokens": 70, "seconds": 2.59, "tok_s": 27.0, "read_wait_s": 1.44, "gpu_busy_s": 1.07}
+{"event": "turn", "kind": "reply", "tokens": 47, "seconds": 3.24, "tok_s": 14.5, "read_wait_s": 1.42, "gpu_busy_s": 2.46}
+{"event": "turn", "kind": "prompt", "tokens": 67, "seconds": 3.66, "tok_s": 18.3, "read_wait_s": 2.25, "gpu_busy_s": 1.33}
+{"event": "turn", "kind": "reply", "tokens": 44, "seconds": 2.75, "tok_s": 16.0, "read_wait_s": 1.12, "gpu_busy_s": 2.10}
+{"event": "turn", "kind": "prompt", "tokens": 14, "seconds": 0.69, "tok_s": 20.2, "read_wait_s": 0.29, "gpu_busy_s": 0.38}
+{"event": "session", "prompt_tokens": 8252, "prefill_s": 167.0, "prefill_tok_s": 49.4, "reply_tokens": 5847, "decode_s": 310.3, "decode_tok_s": 18.84, "total_s": 477.3}
+{"event": "quality", "nll_steps": 5858, "nll_mean": 0.22873}
+
+Then 16-row routing below 256 rows (PF_ROUTE_SPLIT only from 4 x 64 rows), same session:
+  prefill 163.6 s (50.5 tok/s); decode 310.7 s; total 474.3 s; reply NLL 0.22873
+  short prompts now at or under exact: 103 tokens 3.92 s (exact 4.09), 48 tokens 2.67 and 2.60 (2.75, 2.65), 70 tokens 2.16 (2.24)
+
+{"event": "from_scratch", "tokens": 1794, "seconds": 37.93}
+{"event": "turn", "kind": "reply", "tokens": 110, "seconds": 8.23, "tok_s": 13.4, "read_wait_s": 4.43, "gpu_busy_s": 5.33}
+{"event": "turn", "kind": "prompt", "tokens": 103, "seconds": 3.92, "tok_s": 26.3, "read_wait_s": 2.21, "gpu_busy_s": 1.61}
+{"event": "turn", "kind": "reply", "tokens": 1506, "seconds": 71.43, "tok_s": 21.1, "read_wait_s": 21.51, "gpu_busy_s": 58.95}
+{"event": "turn", "kind": "prompt", "tokens": 1731, "seconds": 26.99, "tok_s": 64.1, "read_wait_s": 12.93, "gpu_busy_s": 12.70}
+{"event": "turn", "kind": "reply", "tokens": 236, "seconds": 15.19, "tok_s": 15.5, "read_wait_s": 6.71, "gpu_busy_s": 11.20}
+{"event": "turn", "kind": "prompt", "tokens": 321, "seconds": 8.99, "tok_s": 35.7, "read_wait_s": 5.40, "gpu_busy_s": 3.31}
+{"event": "turn", "kind": "reply", "tokens": 1804, "seconds": 87.54, "tok_s": 20.6, "read_wait_s": 26.96, "gpu_busy_s": 72.04}
+{"event": "turn", "kind": "prompt", "tokens": 1538, "seconds": 27.40, "tok_s": 56.1, "read_wait_s": 12.69, "gpu_busy_s": 11.97}
+{"event": "turn", "kind": "reply", "tokens": 173, "seconds": 11.74, "tok_s": 14.7, "read_wait_s": 5.38, "gpu_busy_s": 8.52}
+{"event": "turn", "kind": "prompt", "tokens": 299, "seconds": 8.26, "tok_s": 36.2, "read_wait_s": 4.78, "gpu_busy_s": 3.21}
+{"event": "turn", "kind": "reply", "tokens": 63, "seconds": 5.25, "tok_s": 12.0, "read_wait_s": 2.71, "gpu_busy_s": 3.58}
+{"event": "turn", "kind": "prompt", "tokens": 48, "seconds": 2.67, "tok_s": 18.0, "read_wait_s": 1.52, "gpu_busy_s": 1.09}
+{"event": "turn", "kind": "reply", "tokens": 1288, "seconds": 67.74, "tok_s": 19.0, "read_wait_s": 23.28, "gpu_busy_s": 54.68}
+{"event": "turn", "kind": "prompt", "tokens": 1345, "seconds": 25.50, "tok_s": 52.7, "read_wait_s": 13.53, "gpu_busy_s": 10.88}
+{"event": "turn", "kind": "reply", "tokens": 219, "seconds": 13.45, "tok_s": 16.3, "read_wait_s": 5.76, "gpu_busy_s": 9.94}
+{"event": "turn", "kind": "prompt", "tokens": 48, "seconds": 2.60, "tok_s": 18.5, "read_wait_s": 1.47, "gpu_busy_s": 1.07}
+{"event": "turn", "kind": "reply", "tokens": 222, "seconds": 13.45, "tok_s": 16.5, "read_wait_s": 5.44, "gpu_busy_s": 10.35}
+{"event": "turn", "kind": "prompt", "tokens": 874, "seconds": 13.22, "tok_s": 66.1, "read_wait_s": 5.67, "gpu_busy_s": 6.86}
+{"event": "turn", "kind": "reply", "tokens": 135, "seconds": 9.81, "tok_s": 13.8, "read_wait_s": 4.75, "gpu_busy_s": 6.96}
+{"event": "turn", "kind": "prompt", "tokens": 70, "seconds": 2.16, "tok_s": 32.4, "read_wait_s": 1.05, "gpu_busy_s": 1.03}
+{"event": "turn", "kind": "reply", "tokens": 47, "seconds": 3.27, "tok_s": 14.4, "read_wait_s": 1.45, "gpu_busy_s": 2.47}
+{"event": "turn", "kind": "prompt", "tokens": 67, "seconds": 3.10, "tok_s": 21.6, "read_wait_s": 1.83, "gpu_busy_s": 1.19}
+{"event": "turn", "kind": "reply", "tokens": 44, "seconds": 3.63, "tok_s": 12.1, "read_wait_s": 1.85, "gpu_busy_s": 2.44}
+{"event": "turn", "kind": "prompt", "tokens": 14, "seconds": 0.81, "tok_s": 17.2, "read_wait_s": 0.48, "gpu_busy_s": 0.32}
+{"event": "session", "prompt_tokens": 8252, "prefill_s": 163.6, "prefill_tok_s": 50.5, "reply_tokens": 5847, "decode_s": 310.7, "decode_tok_s": 18.82, "total_s": 474.3}
+{"event": "quality", "nll_steps": 5858, "nll_mean": 0.22873}

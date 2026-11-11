@@ -74,6 +74,13 @@ static double logsumexp(const float *x, int n, int *top) {
     return m + log(s);
 }
 
+// --session's report of one turn: its time, and how much of it was waiting for reads and GPU busy
+static void print_turn(dsn_engine *e, int prompt, int tokens, double seconds, double read0, double busy0) {
+    printf("{\"event\": \"turn\", \"kind\": \"%s\", \"tokens\": %d, \"seconds\": %.2f, \"tok_s\": %.1f, \"read_wait_s\": %.2f, \"gpu_busy_s\": %.2f}\n",
+           prompt ? "prompt" : "reply", tokens, seconds, tokens / seconds, dsn_engine_stats_get(e).read_s - read0,
+           dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy0);
+}
+
 // --profile's table, per token over `tokens`: GPU time by kernel (label and kernel name), then
 // by phase (the label before the space); profiling off afterwards
 static void print_profile(dsn_gpu *g, int tokens) {
@@ -238,7 +245,7 @@ int main(int argc, char **argv) {
             return 1;
         }
     }
-    double turn_t0 = now_s(), sess_s[2] = {0, 0};  // seconds in prompt turns (prefill) and reply turns (decode)
+    double turn_t0 = now_s(), sess_s[2] = {0, 0}, turn_read0 = 0, turn_busy0 = 0;  // seconds in prompt turns (prefill) and reply turns (decode)
     int turn_tokens = 0, sess_tokens[2] = {0, 0}, turn_prompt = -1;
     uint16_t *keep = malloc((size_t)L * 4 * D * 2);
     int agree = 0, compared = 0, steps = 0, saved_agree = 0;
@@ -279,10 +286,10 @@ int main(int argc, char **argv) {
             // a new turn: the last one's time and tokens
             if (turn_prompt >= 0) {
                 sess_s[turn_prompt] += now_s() - turn_t0, sess_tokens[turn_prompt] += turn_tokens;
-                printf("{\"event\": \"turn\", \"kind\": \"%s\", \"tokens\": %d, \"seconds\": %.2f, \"tok_s\": %.1f}\n",
-                       turn_prompt ? "prompt" : "reply", turn_tokens, now_s() - turn_t0, turn_tokens / (now_s() - turn_t0));
+                print_turn(e, turn_prompt, turn_tokens, now_s() - turn_t0, turn_read0, turn_busy0);
             }
             turn_prompt = is_prompt[s], turn_t0 = now_s(), turn_tokens = 0;
+            turn_read0 = dsn_engine_stats_get(e).read_s, turn_busy0 = dsn_gpu_busy_s(dsn_engine_gpu(e));
         }
         turn_tokens += n;
         if (s < replay_from && s + n > replay_from) n = replay_from - s;
@@ -403,8 +410,7 @@ int main(int argc, char **argv) {
         // the last turn, then the session: prompt turns' prefill and reply turns' decoding, with the
         // first prompt's prefill when --from-scratch did it
         sess_s[turn_prompt] += now_s() - turn_t0, sess_tokens[turn_prompt] += turn_tokens;
-        printf("{\"event\": \"turn\", \"kind\": \"%s\", \"tokens\": %d, \"seconds\": %.2f, \"tok_s\": %.1f}\n", turn_prompt ? "prompt" : "reply",
-               turn_tokens, now_s() - turn_t0, turn_tokens / (now_s() - turn_t0));
+        print_turn(e, turn_prompt, turn_tokens, now_s() - turn_t0, turn_read0, turn_busy0);
         const int pt = sess_tokens[1] + (from_scratch ? (int)P : 0);
         const double ps = sess_s[1] + first_prefill_s;
         printf("{\"event\": \"session\", \"prompt_tokens\": %d, \"prefill_s\": %.1f, \"prefill_tok_s\": %.1f, \"reply_tokens\": %d, "

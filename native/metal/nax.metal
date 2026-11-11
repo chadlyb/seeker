@@ -64,16 +64,16 @@ inline void mma_16x32x16(thread frag_f &c0, thread frag_f &c1, const thread frag
     for (short i = 0; i < 8; i++) c0[i] = tc[i], c1[i] = tc[8 + i];
 }
 
-// one tile: x rows (through xr if given) into y rows (through yr), outputs n0 .. n0 + 63
+// one tile: x rows (through xr if given; row stride ldx) into y rows (through yr; row stride ldy), outputs n0 .. n0 + 63
 template <int bits>
 METAL_FUNC void nax_tile(const device uint8_t *w, const device uint8_t *scales, const device bfloat16_t *x, const device uint *xr,
-                         uint x0, device bfloat16_t *y, const device uint *yr, uint y0, uint count, int K, int N, uint n0,
+                         uint x0, device bfloat16_t *y, const device uint *yr, uint y0, uint count, int K, int N, uint ldx, uint ldy, uint n0,
                          threadgroup bfloat *Xs, threadgroup bfloat *Wt, uint sg, uint lane, uint lid) {
     // loading: x as 32 rows of 32 (8 per thread), W as 64 rows of 32 (16 per thread)
     const uint xr_ = lid / 4, xc = (lid % 4) * 8, wn = lid / 2, wc = (lid % 2) * 16;
     const ulong row_bytes = (ulong)K * bits / 8;
     const bool have_x = xr_ < count, have_w = n0 + wn < (uint)N;
-    const device bfloat16_t *xp = x + (ulong)(xr ? xr[x0 + (have_x ? xr_ : 0)] : x0 + (have_x ? xr_ : 0)) * K + xc;
+    const device bfloat16_t *xp = x + (ulong)(xr ? xr[x0 + (have_x ? xr_ : 0)] : x0 + (have_x ? xr_ : 0)) * ldx + xc;
     const device uint8_t *wp = w + (ulong)(have_w ? n0 + wn : n0) * row_bytes + wc * bits / 8;
     const device uint8_t *sp = scales + (ulong)(have_w ? n0 + wn : n0) * (K / 32);
     const uint sr = (sg / 2) * 16, sc = (sg % 2) * 32;
@@ -106,7 +106,7 @@ METAL_FUNC void nax_tile(const device uint8_t *w, const device uint8_t *scales, 
         for (short i = 0; i < 2; i++) {
             const uint r = sr + c.y + 8 * i;
             if (r >= count) continue;
-            device bfloat16_t *yp = y + (ulong)(yr ? yr[y0 + r] : y0 + r) * N;
+            device bfloat16_t *yp = y + (ulong)(yr ? yr[y0 + r] : y0 + r) * ldy;
             for (short j = 0; j < 4; j++) {
                 const uint n = n0 + sc + 16 * h + c.x + j;
                 if (n < (uint)N) yp[n] = bfloat16_t(f[i * 4 + j]);
@@ -115,16 +115,16 @@ METAL_FUNC void nax_tile(const device uint8_t *w, const device uint8_t *scales, 
     }
 }
 
-// Dense: x [M, K] into y [M, N]. Grid (⌈N/64⌉, ⌈M/32⌉), threadgroups of 128.
+// Dense: x [M, K] into y [M, N], row strides ld.x and ld.y (0 for K and N). Grid (⌈N/64⌉, ⌈M/32⌉), threadgroups of 128.
 template <int bits>
 [[kernel]] void nax_qmm(const device uint8_t *w [[buffer(0)]], const device uint8_t *scales [[buffer(1)]],
                         const device bfloat16_t *x [[buffer(2)]], device bfloat16_t *y [[buffer(3)]], const constant int &K [[buffer(4)]],
-                        const constant int &N [[buffer(5)]], const constant int &M [[buffer(6)]], uint3 tid [[threadgroup_position_in_grid]],
+                        const constant int &N [[buffer(5)]], const constant int &M [[buffer(6)]], const constant uint4 &ld [[buffer(7)]], uint3 tid [[threadgroup_position_in_grid]],
                         uint sg [[simdgroup_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]],
                         uint lid [[thread_index_in_threadgroup]]) {
     threadgroup bfloat Xs[NX_BM * NX_BK], Wt[NX_BK * NX_BN];
     const uint m0 = tid.y * NX_BM;
-    nax_tile<bits>(w, scales, x, nullptr, m0, y, nullptr, m0, min((uint)NX_BM, (uint)M - m0), K, N, tid.x * NX_BN, Xs, Wt, sg, lane, lid);
+    nax_tile<bits>(w, scales, x, nullptr, m0, y, nullptr, m0, min((uint)NX_BM, (uint)M - m0), K, N, ld.x ? ld.x : K, ld.y ? ld.y : N, tid.x * NX_BN, Xs, Wt, sg, lane, lid);
 }
 
 // Experts, as quantized.metal's gather_qmm_mx: tile t runs up to 32 rows through the expert in
@@ -157,13 +157,13 @@ template <int bits>
     const uint j = tid.z >= a.n, ti = tid.z - j * a.n;
     const nax_tile_t t = tiles[ti];
     const device uint8_t *rec = t.slot < a.slots0 ? slab0 + (ulong)t.slot * a.slot_stride : slab1 + (ulong)(t.slot - a.slots0) * a.slot_stride;
-    nax_tile<bits>(rec + a.q_off[j], rec + a.s_off[j], x, xr, t.first, j ? y1 : y0, yr, t.first, t.count, a.K, a.N, tid.x * NX_BN, Xs, Wt, sg,
+    nax_tile<bits>(rec + a.q_off[j], rec + a.s_off[j], x, xr, t.first, j ? y1 : y0, yr, t.first, t.count, a.K, a.N, a.K, a.N, tid.x * NX_BN, Xs, Wt, sg,
                    lane, lid);
 }
 
 template [[host_name("nax_qmm_mxfp8_bf16")]] [[kernel]] void nax_qmm<8>(const device uint8_t *, const device uint8_t *, const device bfloat16_t *,
                                                                       device bfloat16_t *, const constant int &, const constant int &,
-                                                                      const constant int &, uint3, uint, uint, uint);
+                                                                      const constant int &, const constant uint4 &, uint3, uint, uint, uint);
 template [[host_name("nax_gather_qmm_mxfp4_bf16")]] [[kernel]] void nax_gather_qmm<4>(
     const device uint8_t *, const device bfloat16_t *, device bfloat16_t *, const device nax_tile_t *, const constant nax_gather_args &,
     const device uint8_t *, device bfloat16_t *, const device uint *, const device uint *, uint3, uint, uint, uint);

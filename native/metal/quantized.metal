@@ -977,19 +977,19 @@ GATHER_AFFINE("gather_qmv_affine3_bf16", 3, false)
 #define QMM_BN 32
 #define QMM_BK 64
 
-// one tile: x rows xrow(m) for m < count (row stride K) into y rows yrow(m) (row stride N),
+// one tile: x rows xrow(m) for m < count (row stride ldx) into y rows yrow(m) (row stride ldy),
 // outputs n0 .. n0 + 31; rows past count are zeros and aren't stored. The tiles sit in
 // threadgroup memory as bf16, which holds x and every dequantized weight exactly (an e4m3 or e2m1
 // value times a power of two); the products accumulate in f32. K a multiple of 64.
 template <int bits>
 METAL_FUNC void qmm_mx_tile(const device uint8_t *w, const device uint8_t *scales, const device bfloat16_t *x,
                             const device uint *xr, uint x0, device bfloat16_t *y, const device uint *yr, uint y0, uint count,
-                            int K, int N, uint n0, threadgroup bfloat *Xs, threadgroup bfloat *Ws, threadgroup float *Cs, uint sg,
+                            int K, int N, uint ldx, uint ldy, uint n0, threadgroup bfloat *Xs, threadgroup bfloat *Ws, threadgroup float *Cs, uint sg,
                             uint lid) {
     const uint lr = lid / 4, lc = (lid % 4) * 16;  // this thread's row and first column in a 32 × 64 tile
     const ulong row_bytes = (ulong)K * bits / 8;
     const bool have_x = lr < count, have_w = n0 + lr < (uint)N;
-    const device bfloat16_t *xp = x + (ulong)(xr ? xr[x0 + (have_x ? lr : 0)] : x0 + (have_x ? lr : 0)) * K + lc;
+    const device bfloat16_t *xp = x + (ulong)(xr ? xr[x0 + (have_x ? lr : 0)] : x0 + (have_x ? lr : 0)) * ldx + lc;
     const device uint8_t *wp = w + (ulong)(have_w ? n0 + lr : n0) * row_bytes + lc * bits / 8;
     const device uint8_t *sp = scales + (ulong)(have_w ? n0 + lr : n0) * (K / 32) + lc / 32;
     simdgroup_float8x8 acc[2][2];
@@ -1024,22 +1024,22 @@ METAL_FUNC void qmm_mx_tile(const device uint8_t *w, const device uint8_t *scale
     threadgroup_barrier(mem_flags::mem_threadgroup);
     const uint cr = lid / 4, cc = (lid % 4) * 8;
     if (cr < count) {
-        device bfloat16_t *yp = y + (ulong)(yr ? yr[y0 + cr] : y0 + cr) * N + n0 + cc;
+        device bfloat16_t *yp = y + (ulong)(yr ? yr[y0 + cr] : y0 + cr) * ldy + n0 + cc;
         for (int i = 0; i < 8; i++)
             if (n0 + cc + i < (uint)N) yp[i] = bfloat16_t(Cs[cr * QMM_BN + cc + i]);
     }
 }
 
-// Dense: x [M, K] into y [M, N]. Grid (⌈N/32⌉, ⌈M/32⌉), threadgroups of 128.
+// Dense: x [M, K] into y [M, N], row strides ld.x and ld.y (0 for K and N). Grid (⌈N/32⌉, ⌈M/32⌉), threadgroups of 128.
 template <int bits>
 [[kernel]] void qmm_mx(const device uint32_t *w [[buffer(0)]], const device uint8_t *scales [[buffer(1)]],
                        const device bfloat16_t *x [[buffer(2)]], device bfloat16_t *y [[buffer(3)]], const constant int &K [[buffer(4)]],
-                       const constant int &N [[buffer(5)]], const constant int &M [[buffer(6)]], uint3 tid [[threadgroup_position_in_grid]],
+                       const constant int &N [[buffer(5)]], const constant int &M [[buffer(6)]], const constant uint4 &ld [[buffer(7)]], uint3 tid [[threadgroup_position_in_grid]],
                        uint sg [[simdgroup_index_in_threadgroup]], uint lid [[thread_index_in_threadgroup]]) {
     threadgroup bfloat Xs[QMM_BM * QMM_BK], Ws[QMM_BN * QMM_BK];
     threadgroup float Cs[QMM_BM * QMM_BN];
     const uint m0 = tid.y * QMM_BM;
-    qmm_mx_tile<bits>((const device uint8_t *)w, scales, x, nullptr, m0, y, nullptr, m0, min((uint)QMM_BM, (uint)M - m0), K, N,
+    qmm_mx_tile<bits>((const device uint8_t *)w, scales, x, nullptr, m0, y, nullptr, m0, min((uint)QMM_BM, (uint)M - m0), K, N, ld.x ? ld.x : K, ld.y ? ld.y : N,
                       tid.x * QMM_BN, Xs, Ws, Cs, sg, lid);
 }
 
@@ -1065,13 +1065,13 @@ template <int bits>
     const uint j = tid.z >= a.n, ti = tid.z - j * a.n;
     const qmm_tile_t t = tiles[ti];
     const device uint8_t *rec = t.slot < a.slots0 ? slab0 + (ulong)t.slot * a.slot_stride : slab1 + (ulong)(t.slot - a.slots0) * a.slot_stride;
-    qmm_mx_tile<bits>(rec + a.q_off[j], rec + a.s_off[j], x, xr, t.first, j ? y1 : y0, yr, t.first, t.count, a.K, a.N,
+    qmm_mx_tile<bits>(rec + a.q_off[j], rec + a.s_off[j], x, xr, t.first, j ? y1 : y0, yr, t.first, t.count, a.K, a.N, a.K, a.N,
                       tid.x * QMM_BN, Xs, Ws, Cs, sg, lid);
 }
 
 template [[host_name("qmm_mxfp8_bf16")]] [[kernel]] void qmm_mx<8>(const device uint32_t *, const device uint8_t *, const device bfloat16_t *,
                                                                   device bfloat16_t *, const constant int &, const constant int &,
-                                                                  const constant int &, uint3, uint, uint);
+                                                                  const constant int &, const constant uint4 &, uint3, uint, uint);
 template [[host_name("gather_qmm_mxfp4_bf16")]] [[kernel]] void gather_qmm_mx<4>(
     const device uint8_t *, const device bfloat16_t *, device bfloat16_t *, const device qmm_tile_t *, const constant gather2_args &,
     const device uint8_t *, device bfloat16_t *, const device uint *, const device uint *, uint3, uint, uint);

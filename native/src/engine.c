@@ -134,6 +134,10 @@ struct dsn_engine {
     int ptiles, pxr, pyr, prefill_fast;  // prefill_fast: the MoE through matmuls (dsn_engine_opts.prefill_fast)
     int attn_mma, ascore, aprob, adenom;  // attention on the matrix units: scores, probabilities, denominators (one row)
     int pmixa, pai, pao, pt1, plog, phcpart;  // attention mixes, attention's input and output, scratch, router logits, hc partials
+    // prefill_fast: attention's projections over all rows (pf_attn_pre, pf_attn_post), which attention()
+    // then skips (attn_split): wq_a, wkv, the kv rows, the q rows as qrq, q (then the core's output),
+    // wo_a's output, positions
+    int attn_split, pqa, pkv, pkn, pqr, pq, poa, pposb;
     dsn_engine_stats st;
     char err[512];
     int bad;
@@ -622,23 +626,25 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L, int dry) {
         }
     }
 
-    LABEL(dry ? "probe.attn.proj" : "attn.proj");
-    act_quant(e, b, e->attn_in, 0, e->xq, 0, (uint32_t)L * D);  // shared by wq_a and wkv
-    // wq_a into t1 [L, QL], wkv after it [L, HD]
-    const uint64_t kvo = (uint64_t)L * QL * 2;
-    if (L == 1) {
-        qmv8_pair(e, b, e->xq, 0, layer, "attn.wq_a", e->t1, 0, "attn.wkv", e->t1, kvo, (int32_t)D);
-    } else {
-        qmv8_rows(e, b, e->xq, layer, "attn.wq_a", e->t1, 0, (int32_t)D, L);
-        qmv8_rows(e, b, e->xq, layer, "attn.wkv", e->t1, kvo, (int32_t)D, L);
+    if (!e->attn_split) {  // else pf_attn_pre ran these over every row, and the rows are in place
+        LABEL(dry ? "probe.attn.proj" : "attn.proj");
+        act_quant(e, b, e->attn_in, 0, e->xq, 0, (uint32_t)L * D);  // shared by wq_a and wkv
+        // wq_a into t1 [L, QL], wkv after it [L, HD]
+        const uint64_t kvo = (uint64_t)L * QL * 2;
+        if (L == 1) {
+            qmv8_pair(e, b, e->xq, 0, layer, "attn.wq_a", e->t1, 0, "attn.wkv", e->t1, kvo, (int32_t)D);
+        } else {
+            qmv8_rows(e, b, e->xq, layer, "attn.wq_a", e->t1, 0, (int32_t)D, L);
+            qmv8_rows(e, b, e->xq, layer, "attn.wkv", e->t1, kvo, (int32_t)D, L);
+        }
+        rms_rows(e, b, e->t1, 0, layer, "attn.q_norm.weight", e->qr, 0, QL, L);
+        act_quant(e, b, e->qr, 0, e->qrq, 0, (uint32_t)L * QL);  // shared by wq_b and the indexer's wq_b
+        qmv8_rows(e, b, e->qrq, layer, "attn.wq_b", e->q, 0, (int32_t)QL, L);
+        rope(e, b, e->q, 0, (uint32_t)L * H, HD, e->posb, hp, inv, per_q, zero);
+        rms_rows(e, b, e->t1, kvo, layer, "attn.kv_norm.weight", ring, newrow, HD, L);
+        rope(e, b, ring, newrow, (uint32_t)L, HD, e->posb, hp, inv, 1, zero);
+        act_quant(e, b, ring, newrow, ring, newrow, (uint32_t)L * HD);
     }
-    rms_rows(e, b, e->t1, 0, layer, "attn.q_norm.weight", e->qr, 0, QL, L);
-    act_quant(e, b, e->qr, 0, e->qrq, 0, (uint32_t)L * QL);  // shared by wq_b and the indexer's wq_b
-    qmv8_rows(e, b, e->qrq, layer, "attn.wq_b", e->q, 0, (int32_t)QL, L);
-    rope(e, b, e->q, 0, (uint32_t)L * H, HD, e->posb, hp, inv, per_q, zero);
-    rms_rows(e, b, e->t1, kvo, layer, "attn.kv_norm.weight", ring, newrow, HD, L);
-    rope(e, b, ring, newrow, (uint32_t)L, HD, e->posb, hp, inv, 1, zero);
-    act_quant(e, b, ring, newrow, ring, newrow, (uint32_t)L * HD);
 
     uint32_t nc = 0;
     int compbuf = ring;
@@ -755,19 +761,21 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L, int dry) {
         dsn_arg a[] = {AT(e->q, qo), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ck, sink, AT(e->o, qo), VAL(HD), VAL(win), VAL(nc), VAL(scale)};
         run(e, b, P_ATTN, a, 11, H / ATTN_HEADS, 1, 1, 1024, 1);
     }
-    LABEL(dry ? "probe.attn.out" : "attn.out");
-    rope(e, b, e->o, 0, (uint32_t)L * H, HD, e->posb, hp, inv, per_q, one);
-    act_quant(e, b, e->o, 0, e->o, 0, (uint32_t)L * H * HD);
-    const st_tensor *wt = st_find(dfile(e, layer), "attn.wo_a.weight");
-    const int32_t N = (int32_t)(wt->shape[0] / OG), K = (int32_t)(H * HD / OG);
-    for (int r = 0; r < L; r++) {
-        // wo_a: block-diagonal over the groups, in one dispatch per row
-        dsn_arg q8[] = {AT(wbuf(e, layer), woff(e, layer, "attn.wo_a.weight")), AT(wbuf(e, layer), woff(e, layer, "attn.wo_a.scales")),
-                        AT(e->o, (uint64_t)r * H * HD * 2), AT(e->oa, (uint64_t)r * OG * N * 2), VAL(K), VAL(N)};
-        run(e, b, P_GQMV8F, q8, 6, 1, (uint32_t)(N + 7) / 8, OG, 32, 2);
+    if (!e->attn_split) {  // else the core's output goes to pf_attn_post
+        LABEL(dry ? "probe.attn.out" : "attn.out");
+        rope(e, b, e->o, 0, (uint32_t)L * H, HD, e->posb, hp, inv, per_q, one);
+        act_quant(e, b, e->o, 0, e->o, 0, (uint32_t)L * H * HD);
+        const st_tensor *wt = st_find(dfile(e, layer), "attn.wo_a.weight");
+        const int32_t N = (int32_t)(wt->shape[0] / OG), K = (int32_t)(H * HD / OG);
+        for (int r = 0; r < L; r++) {
+            // wo_a: block-diagonal over the groups, in one dispatch per row
+            dsn_arg q8[] = {AT(wbuf(e, layer), woff(e, layer, "attn.wo_a.weight")), AT(wbuf(e, layer), woff(e, layer, "attn.wo_a.scales")),
+                            AT(e->o, (uint64_t)r * H * HD * 2), AT(e->oa, (uint64_t)r * OG * N * 2), VAL(K), VAL(N)};
+            run(e, b, P_GQMV8F, q8, 6, 1, (uint32_t)(N + 7) / 8, OG, 32, 2);
+        }
+        act_quant(e, b, e->oa, 0, e->oaq, 0, (uint32_t)L * OG * N);
+        qmv8_rows(e, b, e->oaq, layer, "attn.wo_b", e->attn_out, 0, (int32_t)(OG * N), L);
     }
-    act_quant(e, b, e->oa, 0, e->oaq, 0, (uint32_t)L * OG * N);
-    qmv8_rows(e, b, e->oaq, layer, "attn.wo_b", e->attn_out, 0, (int32_t)(OG * N), L);
 
     if (dry) {
         memcpy(e->comp, saved_comp, sizeof e->comp);
@@ -1499,6 +1507,11 @@ static int pf_alloc(dsn_engine *e) {
     e->ptiles = alloc(e, P * 4 * 4), e->pxr = alloc(e, P * 4), e->pyr = alloc(e, P * 4);
     e->pmixa = alloc(e, F * A->n_layers * 24 * 4), e->pai = alloc(e, F * D * 2), e->pao = alloc(e, F * D * 2), e->pt1 = alloc(e, F * D * 2);
     e->plog = alloc(e, F * A->n_routed_experts * 4), e->phcpart = alloc(e, F * HC_CHUNKS * 25 * 4);
+    if (e->prefill_fast) {
+        const size_t QL = (size_t)A->q_lora_rank, HD = (size_t)A->head_dim, Q = (size_t)A->n_heads * HD;
+        e->pqa = alloc(e, F * QL * 2), e->pkv = alloc(e, F * HD * 2), e->pkn = alloc(e, F * HD * 2), e->pqr = alloc(e, F * QL * 2);
+        e->pq = alloc(e, F * Q * 2), e->poa = alloc(e, F * A->o_groups * A->o_lora_rank * 2), e->pposb = alloc(e, F * 4);
+    }
     if (e->bad) return -1;
     for (uint32_t i = 0; i < P; i++) ((uint32_t *)C(e->pat))[i] = i;  // row r's j-th expert is pair r * k + j
     e->pf_cap = PF_CAP;
@@ -1506,8 +1519,11 @@ static int pf_alloc(dsn_engine *e) {
 }
 
 // prefill's dense matmul (prefill_fast): M quantized rows xq [M, K] into y [M, N], on the matrix
-// units (nax.metal) when Metal 4 has them, else quantized.metal's qmm_mx
-static void qmm8(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *name, int y, int32_t K, int M) {
+// units (nax.metal) when Metal 4 has them, else quantized.metal's qmm_mx. qmm8_at takes group g of
+// G (rows [g * N, (g + 1) * N) of the weight, as attention's wo_a) and row strides ldx and ldy in
+// elements (0 for K and N).
+static void qmm8_at(dsn_engine *e, dsn_batch *b, int xq, uint64_t xo, uint32_t ldx, int layer, const char *name, int g, int G, int y,
+                    uint64_t yo, uint32_t ldy, int32_t K, int M) {
     char wn[160], sn[160];
     snprintf(wn, sizeof wn, "%s.weight", name);
     snprintf(sn, sizeof sn, "%s.scales", name);
@@ -1516,10 +1532,16 @@ static void qmm8(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *nam
         fail(e, "no tensor %s", wn);
         return;
     }
-    const int32_t N = (int32_t)t->shape[0], Mv = M;
-    dsn_arg a[] = {AT(wbuf(e, layer), woff(e, layer, wn)), AT(wbuf(e, layer), woff(e, layer, sn)), BUF(xq), BUF(y), VAL(K), VAL(N), VAL(Mv)};
+    const int32_t N = (int32_t)(t->shape[0] / G), Mv = M;
+    const uint64_t wo = woff(e, layer, wn) + (uint64_t)g * N * K, so = woff(e, layer, sn) + (uint64_t)g * N * (K / 32);  // fp8: a byte a weight
+    const uint32_t ld[4] = {ldx, ldy, 0, 0};
+    dsn_arg a[] = {AT(wbuf(e, layer), wo), AT(wbuf(e, layer), so), AT(xq, xo), AT(y, yo), VAL(K), VAL(N), VAL(Mv), VAL(ld)};
     const int nax = e->pso[P_NAXQMM8] >= 0, bn = nax ? 64 : 32;  // the matrix units' tile is 64 wide
-    run(e, b, nax ? P_NAXQMM8 : P_QMM8, a, 7, (uint32_t)(N + bn - 1) / (uint32_t)bn, (uint32_t)(M + 31) / 32, 1, 128, 1);
+    run(e, b, nax ? P_NAXQMM8 : P_QMM8, a, 8, (uint32_t)(N + bn - 1) / (uint32_t)bn, (uint32_t)(M + 31) / 32, 1, 128, 1);
+}
+
+static void qmm8(dsn_engine *e, dsn_batch *b, int xq, int layer, const char *name, int y, int32_t K, int M) {
+    qmm8_at(e, b, xq, 0, 0, layer, name, 0, 1, y, 0, 0, K, M);
 }
 
 // Rows [r0, r0 + L) of a prefill buffer (row stride rs bytes) to rows [0, L) of a forward buffer,
@@ -1554,7 +1576,52 @@ static int pf_fetch(dsn_engine *e, int layer, int mr, int L) {
     return 0;
 }
 
+// prefill_fast at a layer whose attention input is ready for every row (pai): attention()'s
+// projections over rows [rb, n) through the matmul kernels, so each block only copies its rows in
+// (attn_split). pqr ends as the qrq rows, pq as roped q, pkn as the finished kv rows.
+static void pf_attn_pre(dsn_engine *e, dsn_batch *b, int layer, int rb, int n) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, HD = (uint32_t)A->head_dim, H = (uint32_t)A->n_heads, QL = (uint32_t)A->q_lora_rank;
+    const int inv = A->compress_ratios[layer] ? e->inv_comp : e->inv_base, m = n - rb;
+    const uint32_t zero = 0;
+    LABEL("attn.proj");
+    act_quant(e, b, e->pai, (uint64_t)rb * D * 2, e->pxq, (uint64_t)rb * D * 2, (uint32_t)m * D);
+    qmm8_at(e, b, e->pxq, (uint64_t)rb * D * 2, 0, layer, "attn.wq_a", 0, 1, e->pqa, (uint64_t)rb * QL * 2, 0, (int32_t)D, m);
+    qmm8_at(e, b, e->pxq, (uint64_t)rb * D * 2, 0, layer, "attn.wkv", 0, 1, e->pkv, (uint64_t)rb * HD * 2, 0, (int32_t)D, m);
+    rms_rows(e, b, e->pqa, (uint64_t)rb * QL * 2, layer, "attn.q_norm.weight", e->pqr, (uint64_t)rb * QL * 2, QL, m);
+    act_quant(e, b, e->pqr, (uint64_t)rb * QL * 2, e->pqr, (uint64_t)rb * QL * 2, (uint32_t)m * QL);
+    qmm8_at(e, b, e->pqr, (uint64_t)rb * QL * 2, 0, layer, "attn.wq_b", 0, 1, e->pq, (uint64_t)rb * H * HD * 2, 0, (int32_t)QL, m);
+    rope(e, b, e->pq, (uint64_t)rb * H * HD * 2, (uint32_t)m * H, HD, e->pposb, (uint64_t)rb * 4, inv, H, zero);
+    rms_rows(e, b, e->pkv, (uint64_t)rb * HD * 2, layer, "attn.kv_norm.weight", e->pkn, (uint64_t)rb * HD * 2, HD, m);
+    rope(e, b, e->pkn, (uint64_t)rb * HD * 2, (uint32_t)m, HD, e->pposb, (uint64_t)rb * 4, inv, 1, zero);
+    act_quant(e, b, e->pkn, (uint64_t)rb * HD * 2, e->pkn, (uint64_t)rb * HD * 2, (uint32_t)m * HD);
+}
+
+// the rest of attention for rows [lo, hi), whose core output sits in pq: inverse rope, act_quant,
+// wo_a group by group, act_quant, wo_b into pao
+static void pf_attn_post(dsn_engine *e, dsn_batch *b, int layer, int lo, int hi) {
+    const dsn_args *A = &e->bd.args;
+    const uint32_t D = (uint32_t)A->dim, HD = (uint32_t)A->head_dim, H = (uint32_t)A->n_heads, OG = (uint32_t)A->o_groups;
+    const uint32_t N = (uint32_t)A->o_lora_rank, K = H * HD / OG, one = 1;
+    const int inv = A->compress_ratios[layer] ? e->inv_comp : e->inv_base, m = hi - lo;
+    const st_tensor *wt = st_find(dfile(e, layer), "attn.wo_a.weight");
+    if (!wt || wt->shape[0] != (int64_t)OG * N) {
+        fail(e, "layer %d: attn.wo_a isn't %u groups of o_lora_rank rows", layer, OG);
+        return;
+    }
+    LABEL("attn.out");
+    const uint64_t qo = (uint64_t)lo * H * HD * 2, ao = (uint64_t)lo * OG * N * 2;
+    rope(e, b, e->pq, qo, (uint32_t)m * H, HD, e->pposb, (uint64_t)lo * 4, inv, H, one);
+    act_quant(e, b, e->pq, qo, e->pq, qo, (uint32_t)m * H * HD);
+    for (uint32_t g = 0; g < OG; g++)
+        qmm8_at(e, b, e->pq, qo + (uint64_t)g * K * 2, H * HD, layer, "attn.wo_a", (int)g, (int)OG, e->poa, ao + (uint64_t)g * N * 2, OG * N,
+                (int32_t)K, m);
+    act_quant(e, b, e->poa, ao, e->poa, ao, (uint32_t)m * OG * N);
+    qmm8_at(e, b, e->poa, ao, 0, layer, "attn.wo_b", 0, 1, e->pao, (uint64_t)lo * D * 2, 0, (int32_t)(OG * N), m);
+}
+
 #define PF_ROUTE 16  // rows routed together, so their experts' reads start while the rest compute
+#define PF_ROUTE_SPLIT 64  // with attn_split on 256 rows or more, as wo_a and wo_b run per routed stretch through 32-row tiles
 
 // rows [lo, hi) from attention's output (pao) to the routers, each op over all of them: the ffn hc
 // mix and norm into pffn, and the picks into pids and prw; those three hold the layer's rows from
@@ -1697,6 +1764,8 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, V = (uint32_t)A->vocab_size;
     const uint64_t XS = (uint64_t)4 * D * 2, MS = (uint64_t)A->n_layers * 24 * 4, TK = (uint64_t)A->index_topk * 4;
+    const uint32_t HD = (uint32_t)A->head_dim, QL = (uint32_t)A->q_lora_rank;
+    const uint64_t QB = (uint64_t)A->n_heads * HD * 2, newrow = (uint64_t)A->window_size * HD * 2;  // a q row's bytes; the ring's new rows
     double t0 = now_s();
     e->bad = 0;
     e->n_pend = 0;
@@ -1714,6 +1783,8 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
         return -1;
     }
     const int pos0 = e->pos, cid0 = (int)e->n_cids;
+    if (e->prefill_fast)
+        for (int r = 0; r < n; r++) ((int32_t *)C(e->pposb))[r] = pos0 + r;
     for (int r = 0; r < n; r++) {
         if (e->n_cids == e->cap_cids) {
             e->cap_cids = e->cap_cids ? e->cap_cids * 2 : 4096;
@@ -1758,13 +1829,16 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
             else hc_pre_rows(e, b, e->px, (uint64_t)rb * XS, XS, e->pre0, 0, 0, e->pt1, (uint64_t)rb * D * 2, D * 2, m);
             rms_rows(e, b, e->pt1, (uint64_t)rb * D * 2, layer, "attn_norm.weight", e->pai, (uint64_t)rb * D * 2, D, m);
         }
+        // prefill_fast: attention's projections over all rows here, and per routed stretch below
+        const int split = e->prefill_fast && !block_in, route = split && m >= 4 * PF_ROUTE_SPLIT ? PF_ROUTE_SPLIT : PF_ROUTE;
+        if (split) pf_attn_pre(e, b, layer, rb, n);
         // attention a block of rows at a time, in order, pipelined: blocks alternate halves of the
         // values the CPU writes while encoding (positions, window keys, Engram rows), so block i + 1
         // is encoded and committed while the GPU runs block i. Two blocks back used the same half
         // and has finished by then.
-        // Every PF_ROUTE rows, the stretch from attention's output to the routers runs over them,
-        // and once that batch has finished their experts start reading (pf_fetch), while the GPU
-        // goes on with the next blocks' attention.
+        // Every PF_ROUTE rows (PF_ROUTE_SPLIT with attn_split), the stretch from attention's output
+        // to the routers runs over them, and once that batch has finished their experts start reading
+        // (pf_fetch), while the GPU goes on with the next blocks' attention.
         dsn_batch *prev = NULL;
         int lo = rb, prev_lo = -1, prev_hi = -1;
         for (int r0 = rb; r0 < n && !e->bad; r0 += PF_BLOCK) {
@@ -1786,15 +1860,26 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
                 pf_copy(e, b, e->ptopk, (uint64_t)r0 * TK, e->topk, 0, L * TK);
                 pf_copy(e, b, e->pcand, (uint64_t)r0 * COMP_CAP, e->cand, 0, (uint64_t)L * COMP_CAP);
             }
+            if (split) {  // the rows pf_attn_pre made: q, qrq for the indexer, the new kv rows
+                pf_copy(e, b, e->pq, (uint64_t)r0 * QB, e->q, 0, (uint64_t)L * QB);
+                pf_copy(e, b, e->pqr, (uint64_t)r0 * QL * 2, e->qrq, 0, (uint64_t)L * QL * 2);
+                pf_copy(e, b, e->pkn, (uint64_t)r0 * HD * 2, e->ring[layer], newrow, (uint64_t)L * HD * 2);
+            }
+            e->attn_split = split;
             attention(e, b, layer, L, 0);
+            e->attn_split = 0;
             if (e->bad) break;
-            pf_copy(e, b, e->attn_out, 0, e->pao, (uint64_t)r0 * D * 2, (uint64_t)L * D * 2);
+            if (split) pf_copy(e, b, e->o, 0, e->pq, (uint64_t)r0 * QB, (uint64_t)L * QB);  // q's rows are done with
+            else pf_copy(e, b, e->attn_out, 0, e->pao, (uint64_t)r0 * D * 2, (uint64_t)L * D * 2);
             if (ratio) {
                 pf_copy(e, b, e->topk, 0, e->ptopk, (uint64_t)r0 * TK, L * TK);
                 pf_copy(e, b, e->cand, 0, e->pcand, (uint64_t)r0 * COMP_CAP, (uint64_t)L * COMP_CAP);
             }
             int hi = -1;
-            if (r0 + L == n || (r0 + L - rb) % PF_ROUTE == 0) pf_route(e, b, layer, rb, lo, r0 + L), hi = r0 + L;
+            if (r0 + L == n || (r0 + L - rb) % route == 0) {
+                if (split) pf_attn_post(e, b, layer, lo, r0 + L);
+                pf_route(e, b, layer, rb, lo, r0 + L), hi = r0 + L;
+            }
             dsn_batch_commit(b);
             if (prev && end_batch(e, prev)) fail(e, "prefill layer %d", layer);
             if (prev_hi >= 0 && !e->bad) pf_fetch(e, layer, prev_lo - rb, prev_hi - prev_lo);

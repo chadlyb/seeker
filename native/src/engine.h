@@ -41,7 +41,7 @@ typedef struct {
     int probe_depth;         // layers the probe runs ahead, each on the one before's provisional output (0: 2)
     int probe_always;        // run the probe at every layer, not only at layers that wait for reads
     int probe_full;          // dry layers that run in full; later ones skip attention and the shared expert (negative: all)
-    int prefill_fast;        // prefill's MoE through matmul kernels: equal to the exact path to rounding, not bit for bit
+    int prefill_fast;        // prefill's MoE and attention projections through matmul kernels: equal to the exact path to rounding, not bit for bit
     int attn_mma;            // attention's core on the matrix units (nax.metal) when there, else attn_core: equal to rounding.
                              // dsn_run, dsn_gen and dsnative.h turn it on
 } dsn_engine_opts;
