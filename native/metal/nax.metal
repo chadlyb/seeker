@@ -189,14 +189,20 @@ inline const device bfloat16_t *att_key(int j, uint nw, const device bfloat16_t 
     return k < 0 ? nullptr : (uint)j < nw ? wsrc + (ulong)k * ATT_D : comp + (ulong)k * ATT_D;
 }
 
-// Grid (⌈n / 32⌉), threadgroups of 128: 4 simdgroups of 16 heads × 32 keys
+// The three kernels take a forward's rows as the grid's second dimension: row r reads q, its keys'
+// lists and its scratch at r times each one's row size, and writes o's row r. Rows don't depend on
+// each other here, so one dispatch fills the GPU where a row alone leaves most of it idle.
+
+// Grid (⌈n / 32⌉, rows), threadgroups of 128: 4 simdgroups of 16 heads × 32 keys
 [[kernel]] void attn_scores(const device bfloat16_t *q [[buffer(0)]], const device bfloat16_t *wsrc [[buffer(1)]],
                             const device int *wkeys [[buffer(2)]], const device bfloat16_t *comp [[buffer(3)]],
                             const device int *ckeys [[buffer(4)]], device float *s [[buffer(5)]], const constant uint &nw [[buffer(6)]],
                             const constant uint &nc [[buffer(7)]], const constant float &scale [[buffer(8)]],
-                            uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                            uint2 tgp [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
                             uint lane [[thread_index_in_simdgroup]], uint lid [[thread_index_in_threadgroup]]) {
     threadgroup bfloat Qs[ATT_H * 32], Kt[32 * ATT_KB];  // a 32-dim step of q, and of the keys transposed ([dim][key])
+    const uint tg = tgp.x, row = tgp.y;
+    q += (ulong)row * ATT_H * ATT_D, wkeys += row * nw, ckeys += row * nc, s += (ulong)row * ATT_H * 1024;
     const uint n = nw + nc, j0 = tg * ATT_KB;
     // loading: q as 64 heads × 32 dims (16 per thread); the keys as 32 keys × 32 dims (8 per thread)
     const uint qh = lid / 2, qc = (lid % 2) * 16, kj = lid / 4, kc = (lid % 4) * 8;
@@ -246,11 +252,13 @@ inline float att_sum(float v, threadgroup float *scratch, uint lid, uint nt) {
     return r;
 }
 
-// Grid (64): a threadgroup of 256 per head. p gets the probabilities as bf16, row stride 1024, zeros past n.
+// Grid (64, rows): a threadgroup of 256 per head. p gets the probabilities as bf16, row stride 1024, zeros past n.
 [[kernel]] void attn_softmax(const device float *s [[buffer(0)]], const device float *sink [[buffer(1)]], device bfloat *p [[buffer(2)]],
-                             device float *denom [[buffer(3)]], const constant uint &n [[buffer(4)]], uint h [[threadgroup_position_in_grid]],
-                             uint lid [[thread_position_in_threadgroup]], uint nt [[threads_per_threadgroup]]) {
+                             device float *denom [[buffer(3)]], const constant uint &n [[buffer(4)]], uint2 tgp [[threadgroup_position_in_grid]],
+                             uint2 lid2 [[thread_position_in_threadgroup]], uint2 nt2 [[threads_per_threadgroup]]) {
     threadgroup float scratch[32];
+    const uint h = tgp.x, row = tgp.y, lid = lid2.x, nt = nt2.x;
+    s += (ulong)row * ATT_H * 1024, p += (ulong)row * ATT_H * 1024, denom += row * ATT_H;
     const device float *sh = s + h * 1024;
     float m = -INFINITY;
     for (uint j = lid; j < n; j += nt) m = max(m, sh[j]);
@@ -271,14 +279,16 @@ inline float att_sum(float v, threadgroup float *scratch, uint lid, uint nt) {
     if (lid == 0) denom[h] = d + exp(sink[h] - mm);
 }
 
-// Grid (512 / 32), threadgroups of 128: 4 simdgroups of 16 heads × 32 dims
+// Grid (512 / 32, rows), threadgroups of 128: 4 simdgroups of 16 heads × 32 dims
 [[kernel]] void attn_output(const device bfloat *p [[buffer(0)]], const device float *denom [[buffer(1)]],
                             const device bfloat16_t *wsrc [[buffer(2)]], const device int *wkeys [[buffer(3)]],
                             const device bfloat16_t *comp [[buffer(4)]], const device int *ckeys [[buffer(5)]], device bfloat16_t *o [[buffer(6)]],
                             const constant uint &nw [[buffer(7)]], const constant uint &nc [[buffer(8)]],
-                            uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                            uint2 tgp [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
                             uint lane [[thread_index_in_simdgroup]], uint lid [[thread_index_in_threadgroup]]) {
     threadgroup bfloat Ps[ATT_H * ATT_KB], Vs[ATT_KB * 32];  // probabilities [head][key], values [key][dim]
+    const uint tg = tgp.x, row = tgp.y;
+    p += (ulong)row * ATT_H * 1024, denom += row * ATT_H, wkeys += row * nw, ckeys += row * nc, o += (ulong)row * ATT_H * ATT_D;
     const uint n = nw + nc, d0 = tg * 32;
     const uint ph = lid / 2, pc = (lid % 2) * 16, vj = lid / 4, vc = (lid % 4) * 8;
     const short2 c = frag_coord((ushort)lane);

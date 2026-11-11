@@ -764,19 +764,23 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L, int dry) {
     // attn_mma: the same core on the matrix units, as three dispatches per row (nax.metal)
     const int mma = e->attn_mma && e->pso[P_ATTSC] >= 0 && e->pso[P_ATTSM] >= 0 && e->pso[P_ATTOUT] >= 0 && H == 64 && HD == 512;
     const uint32_t nk = win + nc;
-    for (int r = 0; r < L; r++) {
+    if (mma) {
+        // every row in one dispatch per kernel: the rows' window keys, top-k lists, q and o lie row
+        // after row, and each row has its own scratch
+        const uint64_t wko = (hl + (uint64_t)layer * FW_MAX) * WIN * 4;
+        const dsn_arg ck = ratio ? (dsn_arg)AT(topkb, 0) : (dsn_arg)AT(e->wkeys, wko);
+        const dsn_arg sink = AT(wbuf(e, layer), woff(e, layer, "attn.attn_sink"));
+        dsn_arg s[] = {BUF(e->q), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ck, BUF(e->ascore), VAL(win), VAL(nc), VAL(scale)};
+        run(e, b, P_ATTSC, s, 9, (nk + 31) / 32, (uint32_t)L, 1, 128, 1);
+        dsn_arg m[] = {BUF(e->ascore), sink, BUF(e->aprob), BUF(e->adenom), VAL(nk)};
+        run(e, b, P_ATTSM, m, 5, H, (uint32_t)L, 1, 256, 1);
+        dsn_arg o[] = {BUF(e->aprob), BUF(e->adenom), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ck, BUF(e->o), VAL(win), VAL(nc)};
+        run(e, b, P_ATTOUT, o, 9, HD / 32, (uint32_t)L, 1, 128, 1);
+    }
+    for (int r = 0; r < L && !mma; r++) {
         const uint64_t wko = (hl + (uint64_t)layer * FW_MAX + r) * WIN * 4, qo = (uint64_t)r * H * HD * 2;
         const dsn_arg ck = ratio ? (dsn_arg)AT(topkb, (uint64_t)r * TOPK * 4) : (dsn_arg)AT(e->wkeys, wko);
         const dsn_arg sink = AT(wbuf(e, layer), woff(e, layer, "attn.attn_sink"));
-        if (mma) {
-            dsn_arg s[] = {AT(e->q, qo), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ck, BUF(e->ascore), VAL(win), VAL(nc), VAL(scale)};
-            run(e, b, P_ATTSC, s, 9, (nk + 31) / 32, 1, 1, 128, 1);
-            dsn_arg m[] = {BUF(e->ascore), sink, BUF(e->aprob), BUF(e->adenom), VAL(nk)};
-            run(e, b, P_ATTSM, m, 5, H, 1, 1, 256, 1);
-            dsn_arg o[] = {BUF(e->aprob), BUF(e->adenom), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ck, AT(e->o, qo), VAL(win), VAL(nc)};
-            run(e, b, P_ATTOUT, o, 9, HD / 32, 1, 1, 128, 1);
-            continue;
-        }
         dsn_arg a[] = {AT(e->q, qo), BUF(ring), AT(e->wkeys, wko), BUF(compbuf), ck, sink, AT(e->o, qo), VAL(HD), VAL(win), VAL(nc), VAL(scale)};
         run(e, b, P_ATTN, a, 11, H / ATTN_HEADS, 1, 1, 1024, 1);
     }
@@ -2553,7 +2557,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->t1 = alloc(e, F * 32768 * 2), e->attn_in = alloc(e, F * D * 2), e->ffn_in = alloc(e, F * D * 2), e->xq = alloc(e, F * 32768 * 2);
     e->qr = alloc(e, F * A->q_lora_rank * 2), e->qrq = alloc(e, F * A->q_lora_rank * 2), e->q = alloc(e, F * H * HD * 2);
     e->o = alloc(e, F * H * HD * 2);
-    e->ascore = alloc(e, (size_t)H * 1024 * 4), e->aprob = alloc(e, (size_t)H * 1024 * 2), e->adenom = alloc(e, (size_t)H * 4);
+    e->ascore = alloc(e, F * H * 1024 * 4), e->aprob = alloc(e, F * H * 1024 * 2), e->adenom = alloc(e, F * H * 4);  // a row each
     e->oa = alloc(e, F * 8192 * 2), e->oaq = alloc(e, F * 8192 * 2), e->attn_out = alloc(e, F * D * 2), e->latent = alloc(e, HD * 2);
     e->qi = alloc(e, (size_t)A->index_n_heads * A->index_head_dim * 2), e->wts = alloc(e, (size_t)A->index_n_heads * 2);
     e->score = alloc(e, COMP_CAP * 4), e->topk = alloc(e, F * A->index_topk * 4), e->cand = alloc(e, F * COMP_CAP);
