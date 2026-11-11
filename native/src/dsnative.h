@@ -1,6 +1,7 @@
 // The engine for other languages: a C ABI with plain arguments, for Python's ctypes
 // (server/native_llm.py). It wraps engine.h with the settings measured best for exact decoding:
-// provisional-routing prefetch two layers ahead, no old next-layer guesses, the GPU filler.
+// provisional-routing prefetch two layers ahead, no old next-layer guesses, the GPU filler,
+// attention on the matrix units.
 // Calls on one handle must come from one thread at a time.
 
 #ifndef DSNATIVE_H
