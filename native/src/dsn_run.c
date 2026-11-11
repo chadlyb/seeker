@@ -130,7 +130,7 @@ int main(int argc, char **argv) {
     int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, prefill = 0, prefill_keep = -1, from_scratch = 0, session = 0, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
-    int max_tokens = 0;
+    int max_tokens = 0, scratch_tokens = 0;
     int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, prefill_fast = 0, prefill_ahead = 0, attn_mma = 1, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
     uint64_t trim_rng = 1;
     const char *save_path = NULL, *cmp_path = NULL, *routes_path = NULL;
@@ -160,6 +160,7 @@ int main(int argc, char **argv) {
         } else if (i + 1 < argc && !strcmp(argv[i], "--nowait-max")) nowait_max = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--nowait-mass")) nowait_mass = atof(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--max-tokens")) max_tokens = atoi(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--scratch-tokens")) scratch_tokens = atoi(argv[++i]), from_scratch = 1;
         else if (!strcmp(argv[i], "--probe-route")) probe = PROBE_MEASURE;
         else if (!strcmp(argv[i], "--probe-prefetch")) probe = PROBE_PREFETCH;
         else if (!strcmp(argv[i], "--probe-prefetch-late")) probe = PROBE_PREFETCH_LATE;
@@ -208,6 +209,19 @@ int main(int argc, char **argv) {
         int *pt = malloc((size_t)P * sizeof *pt);
         for (int i = 0; i < (int)P; i++) pt[i] = (int)tokens->items[i].number;
         dsn_engine_reset(e);
+        if (scratch_tokens > 0) {
+            // --scratch-tokens N: only the prompt's first N tokens, from a cold cache, then stop: a long
+            // prompt's prefill on its own
+            const int n = scratch_tokens < (int)P ? scratch_tokens : (int)P;
+            const dsn_engine_stats s0 = dsn_engine_stats_get(e);
+            const double t = now_s(), busy0 = dsn_gpu_busy_s(dsn_engine_gpu(e));
+            if (dsn_engine_prefill(e, pt, n, prefill_keep, NULL, 0, err, sizeof err)) {
+                fprintf(stderr, "prefill from scratch: %s\n", err);
+                return 1;
+            }
+            print_turn(e, 1, n, now_s() - t, s0.read_s, busy0, &s0);
+            return 0;
+        }
         const double tp = now_s();
         if (dsn_engine_prefill(e, pt, (int)P, prefill_keep, NULL, 0, err, sizeof err)) {
             fprintf(stderr, "prefill from scratch: %s\n", err);

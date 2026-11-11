@@ -122,6 +122,7 @@ struct dsn_engine {
     double nowait_mass;
     int index_mode;                      // DSN_INDEX: 1 old (index_score), 2 keys (index_score_keys), 3 mma (index_score_mma); 0: by attn_mma
     int pf_rows;                         // rows of one prefill chunk: 2048, or DSN_PF_ROWS up to PF_CAP
+    int pf_span;                         // rows of one prefill span, each layer running over all of them: 8192, or DSN_PF_SPAN
     int pf_votes;                        // rows that must guess an expert before prefill reads it ahead: 3, or DSN_PF_VOTES
     int pf_cold;                         // prefill leaves the records it read at the cold end of the cache; DSN_PF_COLD=0 turns it off
     int pf_new[1024], n_pf_new;          // the slots this prefill layer read into
@@ -1807,8 +1808,9 @@ static int pf_moe(dsn_engine *e, int layer, int n) {
     return end_batch(e, b) ? fail(e, "layer %d: prefill moe", layer) : 0;
 }
 
-// one prefill call of at most PF_CAP tokens (dsn_engine_prefill splits longer prompts)
-static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *logits, int all_rows, char *err, size_t errlen) {
+// One span of a prefill: up to pf_span tokens, layer by layer, each layer over the span's rows in
+// chunks of pf_rows (dsn_engine_prefill splits a longer prompt into spans)
+static int pf_span(dsn_engine *e, const int *tokens, const int total, int keep, float *logits, int all_rows, char *err, size_t errlen) {
     const dsn_args *A = &e->bd.args;
     const uint32_t D = (uint32_t)A->dim, V = (uint32_t)A->vocab_size;
     const uint64_t XS = (uint64_t)4 * D * 2, MS = (uint64_t)A->n_layers * 24 * 4, TK = (uint64_t)A->index_topk * 4;
@@ -1817,11 +1819,11 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
     double t0 = now_s();
     e->bad = 0;
     e->n_pend = 0;
-    if (n < 1 || n > e->pf_rows) {
-        snprintf(err, errlen, "%d tokens in one prefill; at most %d", n, e->pf_rows);
+    if (total < 1 || total > e->pf_span) {
+        snprintf(err, errlen, "%d tokens in one prefill; at most %d", total, e->pf_span);
         return -1;
     }
-    for (int r = 0; r < n; r++)
+    for (int r = 0; r < total; r++)
         if (tokens[r] < 0 || tokens[r] >= A->vocab_size) {
             snprintf(err, errlen, "token %d out of range", tokens[r]);
             return -1;
@@ -1830,10 +1832,21 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
         snprintf(err, errlen, "%s", e->err);
         return -1;
     }
-    const int pos0 = e->pos, cid0 = (int)e->n_cids;
-    if (e->prefill_fast)
-        for (int r = 0; r < n; r++) ((int32_t *)C(e->pposb))[r] = pos0 + r;
-    for (int r = 0; r < n; r++) {
+    const int pos_first = e->pos, cid_first = (int)e->n_cids;
+    // More rows than a chunk holds: what a row carries from layer to layer (its streams, ffn mixes,
+    // top-k and candidate mask) lives in the span's own buffers, and each chunk's rows are copied
+    // into the chunk's buffers and back around its turn at a layer.
+    const int multi = total > e->pf_rows;
+    int sx = e->px, smixf = e->pmixf, stopk = e->ptopk, scand = e->pcand;
+    if (multi) {
+        sx = alloc(e, (size_t)total * XS), smixf = alloc(e, (size_t)total * MS), stopk = alloc(e, (size_t)total * TK);
+        scand = alloc(e, (size_t)total * COMP_CAP);
+        if (e->bad) {
+            snprintf(err, errlen, "%s", e->err);
+            return -1;
+        }
+    }
+    for (int r = 0; r < total; r++) {
         if (e->n_cids == e->cap_cids) {
             e->cap_cids = e->cap_cids ? e->cap_cids * 2 : 4096;
             e->cids = realloc(e->cids, e->cap_cids * sizeof *e->cids);
@@ -1843,11 +1856,11 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
     // the embeddings into every row's streams
     dsn_batch *b = dsn_batch_begin(e->g);
     LABEL("embed");
-    for (int r0 = 0; r0 < n; r0 += PF_BLOCK) {
-        const int L = n - r0 < PF_BLOCK ? n - r0 : PF_BLOCK;
+    for (int r0 = 0; r0 < total; r0 += PF_BLOCK) {
+        const int L = total - r0 < PF_BLOCK ? total - r0 : PF_BLOCK;
         for (int r = 0; r < L; r++) {
             memcpy((char *)C(e->head_x) + (size_t)r * D * 2, e->bd.embed + (size_t)tokens[r0 + r] * D, D * 2);
-            dsn_arg a[] = {AT(e->head_x, (uint64_t)r * D * 2), AT(e->px, (uint64_t)(r0 + r) * XS), VAL(D)};
+            dsn_arg a[] = {AT(e->head_x, (uint64_t)r * D * 2), AT(sx, (uint64_t)(r0 + r) * XS), VAL(D)};
             run(e, b, P_REP4, a, 3, (D + 255) / 256, 4, 1, 256, 1);
         }
         if (end_batch(e, b)) fail(e, "prefill embed");  // head_x is reused by the next block
@@ -1856,17 +1869,29 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
     int last_source = 0;
     for (int l = 0; l < A->n_layers; l++)
         if (e->is_source[l]) last_source = l;
-    const int rkeep = keep < 0 || keep > n ? n : keep;
+    const int rkeep = keep < 0 || keep > total ? total : keep;
     for (int layer = 0; layer < A->n_layers && !e->bad; layer++) {
         const int ratio = A->compress_ratios[layer];
         // bounded replay: the layers after the last KV source see only the last rkeep rows, and
-        // no window position before them. The MoE's buffers hold those rows from row 0.
-        const int rb = layer > last_source ? n - rkeep : 0;
-        if (rb == n) break;
-        e->win_floor = rb ? pos0 + rb : 0;
-        e->tick++;  // the layer's experts are pinned from here (pf_fetch)
+        // no window position before them.
+        const int first = layer > last_source ? total - rkeep : 0;
+        if (first == total) break;
+        e->win_floor = first ? pos_first + first : 0;
+        e->tick++;  // the layer's experts are pinned from here (pf_fetch), through all its chunks
         memset(e->pf_vote, 0, sizeof e->pf_vote);
         e->pin_tick = e->tick;
+        // The layer over every row before the next layer, a chunk of rows at a time, so each expert
+        // is read once for the whole span. In a chunk's buffers its rows start at row 0.
+        for (int c0 = first; c0 < total && !e->bad; c0 += e->pf_rows) {
+        const int n = total - c0 < e->pf_rows ? total - c0 : e->pf_rows, rb = 0, pos0 = pos_first + c0, cid0 = cid_first + c0;
+        if (multi) {
+            pf_copy(e, b, sx, (uint64_t)c0 * XS, e->px, 0, (uint64_t)n * XS);
+            pf_copy(e, b, smixf, (uint64_t)c0 * MS, e->pmixf, 0, (uint64_t)n * MS);
+            if (ratio) pf_copy(e, b, stopk, (uint64_t)c0 * TK, e->ptopk, 0, (uint64_t)n * TK);
+            if (ratio && layer > A->candidate_source_layer) pf_copy(e, b, scand, (uint64_t)c0 * COMP_CAP, e->pcand, 0, (uint64_t)n * COMP_CAP);
+        }
+        if (e->prefill_fast)
+            for (int r = 0; r < n; r++) ((int32_t *)C(e->pposb))[r] = pos0 + r;
         // Attention's input over all rows, one dispatch per op; at the Engram layers and DSpark's
         // three, whose ops go row by row, in the blocks below instead
         const uint64_t mo = (uint64_t)layer * 24 * 4;
@@ -1938,55 +1963,64 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
         }
         if (prev && end_batch(e, prev)) fail(e, "prefill layer %d", layer);
         if (prev_hi >= 0 && !e->bad && !pf_fetch(e, layer, prev_lo - rb, prev_hi - prev_lo)) pf_guess(e, layer, prev_lo - rb, prev_hi - prev_lo);
-        if (e->pf_ahead) judge_guesses(e, layer);  // the layer has routed: drop what was guessed for it and not used
+        // once the layer's last chunk has routed: drop what was guessed for it and not used
+        if (e->pf_ahead && c0 + n == total) judge_guesses(e, layer);
         e->half = 0;
         if (e->bad || pf_moe(e, layer, m)) break;
+        // after the experts, over all rows
+        LABEL("hc");
+        hc_post_rows(e, b, e->pmo, 0, D * 2, e->ps2, (uint64_t)rb * XS, XS, e->pmixf, (uint64_t)rb * MS + mo, MS, e->px, (uint64_t)rb * XS, m);
+        if (multi) {
+            pf_copy(e, b, e->px, 0, sx, (uint64_t)c0 * XS, (uint64_t)n * XS);
+            pf_copy(e, b, e->pmixf, 0, smixf, (uint64_t)c0 * MS, (uint64_t)n * MS);
+            if (ratio) pf_copy(e, b, e->ptopk, 0, stopk, (uint64_t)c0 * TK, (uint64_t)n * TK);
+            if (ratio && layer == A->candidate_source_layer) pf_copy(e, b, e->pcand, 0, scand, (uint64_t)c0 * COMP_CAP, (uint64_t)n * COMP_CAP);
+        }
+        if (end_batch(e, b)) fail(e, "prefill layer %d", layer);
+        b = dsn_batch_begin(e->g);
+        }
         // pf_cold: the records this layer read go to the cold end, so the next layers' reads replace
         // them and not what decoding last used. One layer of a prompt needs about half its experts.
         if (e->pf_cold)
             for (int i = 0; i < e->n_pf_new; i++) e->slot_used[e->pf_new[i]] = 0;
         e->n_pf_new = 0;
-        // after the experts, over all rows
-        LABEL("hc");
-        hc_post_rows(e, b, e->pmo, 0, D * 2, e->ps2, (uint64_t)rb * XS, XS, e->pmixf, (uint64_t)rb * MS + mo, MS, e->px, (uint64_t)rb * XS, m);
-        if (end_batch(e, b)) fail(e, "prefill layer %d", layer);
-        b = dsn_batch_begin(e->g);
     }
     e->win_floor = 0, e->half = 0;
     // the head: every row's logits, or the last row's; with bounded replay only the replayed rows
     // have them, and with none replayed none do
-    for (int r0 = all_rows ? n - rkeep : n - 1; r0 < n && rkeep && !e->bad && logits; r0 += PF_BLOCK) {
-        const int L = n - r0 < PF_BLOCK ? n - r0 : PF_BLOCK;
-        pf_copy(e, b, e->px, (uint64_t)r0 * XS, e->x, 0, L * XS);
-        pf_copy(e, b, e->pmixf, (uint64_t)r0 * MS, e->mix_f, 0, L * MS);
+    for (int r0 = all_rows ? total - rkeep : total - 1; r0 < total && rkeep && !e->bad && logits; r0 += PF_BLOCK) {
+        const int L = total - r0 < PF_BLOCK ? total - r0 : PF_BLOCK;
+        pf_copy(e, b, sx, (uint64_t)r0 * XS, e->x, 0, L * XS);
+        pf_copy(e, b, smixf, (uint64_t)r0 * MS, e->mix_f, 0, L * MS);
         head_rows(e, b, L);
         if (end_batch(e, b)) fail(e, "prefill head");
         b = dsn_batch_begin(e->g);
         if (!e->bad) head_logits(e, L, logits + (all_rows ? (size_t)r0 * V : 0));
     }
     if (b && end_batch(e, b) && !e->bad) fail(e, "batch");
-    e->pos = pos0 + n;
+    if (multi) dsn_gpu_free(e->g, sx), dsn_gpu_free(e->g, smixf), dsn_gpu_free(e->g, stopk), dsn_gpu_free(e->g, scand);
+    e->pos = pos_first + total;
     if (e->bad) {
         snprintf(err, errlen, "%s", e->err);
         return -1;
     }
     e->fw_rows = 1;  // a trim after a prefill keeps everything
-    e->st.steps += (uint64_t)n;
+    e->st.steps += (uint64_t)total;
     e->st.step_s += now_s() - t0;
     return 0;
 }
 
 int dsn_engine_prefill(dsn_engine *e, const int *tokens, int n, int keep, float *logits, int all_rows, char *err, size_t errlen) {
-    // a long prompt in chunks of pf_rows, in order, as consecutive forwards would feed it; with
-    // bounded replay only the last chunk replays, and it carries at least keep tokens (the
-    // reference's engine.py _prefill)
+    // a prompt longer than a span in spans of pf_span rows, in order, as consecutive forwards would
+    // feed it; with bounded replay only the last span replays, and it carries at least keep tokens
+    // (the reference's engine.py _prefill)
     const int V = e->bd.args.vocab_size, kk = keep > 0 ? keep : 0;
     for (int c0 = 0, m; c0 < n; c0 += m) {
         m = n - c0;
-        if (m > e->pf_rows) m = m - kk < e->pf_rows ? m - kk : e->pf_rows;
+        if (m > e->pf_span) m = m - kk < e->pf_span ? m - kk : e->pf_span;
         const int last = c0 + m == n;
         float *lg = !logits ? NULL : all_rows ? logits + (size_t)c0 * V : last ? logits : NULL;
-        if (pf_chunk(e, tokens + c0, m, keep >= 0 && !last ? 0 : keep, lg, all_rows, err, errlen)) return -1;
+        if (pf_span(e, tokens + c0, m, keep >= 0 && !last ? 0 : keep, lg, all_rows, err, errlen)) return -1;
     }
     return 0;
 }
@@ -2590,6 +2624,9 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
         // prefill's settings, with the environment to compare others against (logs/prefill-reads-20261111.txt)
         e->pf_rows = pr ? atoi(pr) : 2048;
         if (e->pf_rows < 64 || e->pf_rows > PF_CAP) e->pf_rows = 2048;
+        const char *ps = getenv("DSN_PF_SPAN");
+        e->pf_span = ps ? atoi(ps) : 8192;
+        if (e->pf_span < e->pf_rows) e->pf_span = e->pf_rows;
         const char *pv = getenv("DSN_PF_VOTES"), *pc = getenv("DSN_PF_COLD");
         e->pf_votes = pv && atoi(pv) > 0 ? atoi(pv) : 3;
         e->pf_cold = pc ? atoi(pc) : 1;

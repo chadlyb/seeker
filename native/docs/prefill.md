@@ -64,6 +64,7 @@ A cold 1,024-token prefill reads about 214 GB; the session's turns, with a warm 
 - **Read-ahead needs 3 votes** (`DSN_PF_VOTES`): an expert of the next layer is read ahead once 3 rows guessed it. Over many rows the wrong guesses name nearly every expert, each by few rows. At 3 votes, 92% of the guesses read are used.
 - **Prefill's records stay cold** (`DSN_PF_COLD=0` turns it off): after a layer's MoE, the records it read go to the cold end of the cache. The next layers' reads then replace them, and what decoding last used stays.
 - **A claim takes an empty slot first,** so cold records aren't replaced while the cache has room.
+- **A long prompt runs each layer over all its rows** before the next layer, in chunks of 2,048 rows: a span of up to 8,192 rows (`DSN_PF_SPAN`). Each expert is then read once for the span, not once per chunk. What a row carries between layers (its streams, ffn mixes, top-k and candidate mask, about 178 KB) sits in buffers allocated for the span and freed after it. The first 6,144 tokens of `long20k` from a cold cache: 52.3 s and 267 GB read, against 62.4 s and 556 GB chunk by chunk.
 
 That turn now takes 14.7 s (118 tok/s) and reads 98 GB. The realistic session's prefill takes 92.6 s against 151.6, and its decoding 299.3 s against 310.2. Big turns are GPU-bound again. Per token, with each dispatch timed alone: attention's core 2.0 ms (row by row), attention's output projections 1.5, the routed experts 1.2, Engram's projection 0.7 (one 157 MB matvec per row).
 
@@ -97,9 +98,9 @@ Expected: compute about 1 ms per token, so prefill becomes read-bound: up to abo
 
 ### Phase C: reads for prefill
 
-- **Cache policy across chunks.** A long prompt scans layers 0–20 in order, chunk after chunk. LRU then evicts everything before it's used again. Keeping a fixed share of each layer, or the most-used experts, does better.
+- **Cache policy across chunks (built; see Status, "Reading less").** A long prompt scanned the layers chunk after chunk, and LRU evicted everything before it was used again. Now each layer runs over the whole span, and prefill's records stay cold.
 - **Reads ahead (built: `prefill_ahead`):** layer l + 1's experts are read while layer l computes, guessed by layer l + 1's router on layer l's rows.
-- **Chunk size:** bigger chunks read each expert once for more tokens. Activations cost about 40 KB per token per layer, so 16K-token chunks fit easily.
+- **Span size:** a span reads each expert once for all its tokens. A row carries about 178 KB between layers, most of it the candidate mask (131 KB); a mask of blocks, not positions, would let spans grow past 8,192 rows.
 - **The second drive:** prefill is where striping helps most.
 
 ### Phase D: serving

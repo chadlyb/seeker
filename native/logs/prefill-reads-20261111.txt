@@ -90,3 +90,23 @@ Where a 1,024-token prefill's GPU time goes now (long1200 --prefill 1024 --prefi
 {"event": "kernel", "name": "attn.proj nax_qmm_mxfp8_bf16", "ms_per_token": 0.202, "calls_per_token": 0.1, "us_per_call": 1973.5}
 {"event": "kernel", "name": "hc hc_mix_partial", "ms_per_token": 0.161, "calls_per_token": 5.9, "us_per_call": 27.3}
 {"event": "kernel", "name": "prefill.copy copy_bf16", "ms_per_token": 0.157, "calls_per_token": 44.2, "us_per_call": 3.5}
+
+Long prompts: each layer over the whole prompt (spans), 2026-11-11, later. A prompt longer than a chunk used to go
+chunk by chunk through all 40 layers, so every chunk read its experts again. Now a span of up to 8,192 rows
+(DSN_PF_SPAN) runs each layer over all its rows, in chunks of pf_rows, before the next layer; what a row carries
+between layers (streams, ffn mixes, top-k, candidate mask; about 178 KB a row) sits in buffers allocated for the
+span and freed after it. A prompt of one chunk takes the old path with no copies.
+
+The first 6,144 tokens of long20k's prompt from a cold cache (dsn_run long20k --cache-gib 95 --replay 0
+--probe-prefetch --spec-k 0 --prefill-fast --prefill-ahead --scratch-tokens 6144):
+  chunk by chunk, 2,048 rows:  62.40 s (98.5 tok/s), read wait 15.72 s, GPU busy 36.78 s, 556.0 GB read, drive busy 40.03 s
+  chunk by chunk, 4,096 rows:  53.14 s (115.6),      read wait  8.25,   GPU busy 36.15,   419.2 GB,      drive busy 30.29
+  spans, 2,048-row chunks:     52.28 s (117.5),      read wait  5.17,   GPU busy 36.93,   266.6 GB,      drive busy 19.52
+{"event": "turn", "kind": "prompt", "tokens": 6144, "seconds": 62.40, "tok_s": 98.5, "read_wait_s": 15.72, "gpu_busy_s": 36.78, "misses": 6501, "guesses": 23379, "guesses_used": 22586, "guesses_dropped": 322, "gb_read": 556.0, "drive_busy_s": 40.03}
+{"event": "turn", "kind": "prompt", "tokens": 6144, "seconds": 53.14, "tok_s": 115.6, "read_wait_s": 8.25, "gpu_busy_s": 36.15, "misses": 3974, "guesses": 18417, "guesses_used": 17890, "guesses_dropped": 103, "gb_read": 419.2, "drive_busy_s": 30.29}
+{"event": "turn", "kind": "prompt", "tokens": 6144, "seconds": 52.28, "tok_s": 117.5, "read_wait_s": 5.17, "gpu_busy_s": 36.93, "misses": 1724, "guesses": 12450, "guesses_used": 12188, "guesses_dropped": 0, "gb_read": 266.6, "drive_busy_s": 19.52}
+266.6 GB is 14,174 records of the model's 15,360: a 6,144-token prompt uses nearly every expert, each now read once.
+The GPU sets the pace: 6.0 ms per token.
+
+Exact across chunks: long1200 --prefill 1024 --prefill-ahead with DSN_PF_ROWS=256 (four chunks in one span):
+0 of 1,200 logits hashes differ from /tmp/l12-exact.jsonl.
