@@ -44,6 +44,7 @@ typedef struct {
     int prefill_fast;        // prefill's MoE and attention projections through matmul kernels: equal to the exact path to rounding, not bit for bit
     int attn_mma;            // attention's core on the matrix units (nax.metal) when there, else attn_core: equal to rounding.
                              // dsn_run, dsn_gen and dsnative.h turn it on
+    int prefill_ahead;       // prefill reads layer l + 1's experts while layer l computes, guessed by l + 1's router on l's rows
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);

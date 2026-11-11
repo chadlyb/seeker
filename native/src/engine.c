@@ -22,7 +22,7 @@
 #define MAXP (FW_MAX * MAX_K)  // (row, expert) pairs in one layer of a forward
 #define ATTN_HEADS 2    // heads per attn_core threadgroup, as in ops.metal
 #define HC_CHUNKS 16   // hc_mix_partial threadgroups
-#define GUESS_MAX 64    // guesses tracked until their layer routes
+#define GUESS_MAX 1024  // guesses tracked until their layer routes (a prefill makes hundreds per layer)
 
 enum {
     P_QMV8F, P_QMV8, P_G4F, P_G4, P_AFF8, P_ACTQ, P_RMS, P_HCMIX, P_HCPRE, P_HCPOST, P_MV_F32, P_MV_BF16,
@@ -138,6 +138,7 @@ struct dsn_engine {
     // then skips (attn_split): wq_a, wkv, the kv rows, the q rows as qrq, q (then the core's output),
     // wo_a's output, positions
     int attn_split, pqa, pkv, pkn, pqr, pq, poa, pposb;
+    int pf_ahead, pnlog, pnids, pnrw;  // prefill_ahead: the next layer's router on each routed stretch (logits, ids, weights)
     dsn_engine_stats st;
     char err[512];
     int bad;
@@ -1512,6 +1513,9 @@ static int pf_alloc(dsn_engine *e) {
         e->pqa = alloc(e, F * QL * 2), e->pkv = alloc(e, F * HD * 2), e->pkn = alloc(e, F * HD * 2), e->pqr = alloc(e, F * QL * 2);
         e->pq = alloc(e, F * Q * 2), e->poa = alloc(e, F * A->o_groups * A->o_lora_rank * 2), e->pposb = alloc(e, F * 4);
     }
+    if (e->pf_ahead) {
+        e->pnlog = alloc(e, F * A->n_routed_experts * 4), e->pnids = alloc(e, F * MAX_K * 4), e->pnrw = alloc(e, F * MAX_K * 4);
+    }
     if (e->bad) return -1;
     for (uint32_t i = 0; i < P; i++) ((uint32_t *)C(e->pat))[i] = i;  // row r's j-th expert is pair r * k + j
     e->pf_cap = PF_CAP;
@@ -1620,6 +1624,16 @@ static void pf_attn_post(dsn_engine *e, dsn_batch *b, int layer, int lo, int hi)
     qmm8_at(e, b, e->poa, ao, 0, layer, "attn.wo_b", 0, 1, e->pao, (uint64_t)lo * D * 2, 0, (int32_t)(OG * N), m);
 }
 
+// prefill_ahead: once a stretch has routed, the next layer's router on the same rows guesses that
+// layer's experts, and the missing ones are read behind the demand reads (speculate), so the next
+// layer's reads overlap this layer's MoE and the next one's attention
+static void pf_guess(dsn_engine *e, int layer, int mr, int L) {
+    const int k = e->bd.args.n_activated_experts;
+    if (!e->pf_ahead || layer + 1 >= e->bd.args.n_layers) return;
+    const uint32_t *ids = (const uint32_t *)C(e->pnids) + (size_t)mr * MAX_K;
+    for (int r = 0; r < L && !e->bad; r++) speculate(e, layer + 1, 1, ids + (size_t)r * MAX_K, k);
+}
+
 #define PF_ROUTE 16  // rows routed together, so their experts' reads start while the rest compute
 #define PF_ROUTE_SPLIT 64  // with attn_split on 256 rows or more, as wo_a and wo_b run per routed stretch through 32-row tiles
 
@@ -1639,6 +1653,8 @@ static void pf_route(dsn_engine *e, dsn_batch *b, int layer, int rb, int lo, int
     rms_rows(e, b, e->pt1, (uint64_t)lo * D * 2, layer, "ffn_norm.weight", e->pffn, (uint64_t)(lo - rb) * D * 2, D, m);
     LABEL("moe.router");
     router_rows(e, b, layer, e->pffn, (uint64_t)(lo - rb) * D * 2, D * 2, e->plog, e->pids, e->prw, lo - rb, m);
+    if (e->pf_ahead && layer + 1 < A->n_layers)  // a guess at the next layer's experts (pf_guess)
+        router_rows(e, b, layer + 1, e->pffn, (uint64_t)(lo - rb) * D * 2, D * 2, e->pnlog, e->pnids, e->pnrw, lo - rb, m);
 }
 
 // The layer's MoE over all n rows: the shared expert in blocks of rows, and the routed experts
@@ -1882,13 +1898,14 @@ static int pf_chunk(dsn_engine *e, const int *tokens, int n, int keep, float *lo
             }
             dsn_batch_commit(b);
             if (prev && end_batch(e, prev)) fail(e, "prefill layer %d", layer);
-            if (prev_hi >= 0 && !e->bad) pf_fetch(e, layer, prev_lo - rb, prev_hi - prev_lo);
+            if (prev_hi >= 0 && !e->bad && !pf_fetch(e, layer, prev_lo - rb, prev_hi - prev_lo)) pf_guess(e, layer, prev_lo - rb, prev_hi - prev_lo);
             prev = b, prev_lo = lo, prev_hi = hi;
             if (hi >= 0) lo = hi;
             b = dsn_batch_begin(e->g);
         }
         if (prev && end_batch(e, prev)) fail(e, "prefill layer %d", layer);
-        if (prev_hi >= 0 && !e->bad) pf_fetch(e, layer, prev_lo - rb, prev_hi - prev_lo);
+        if (prev_hi >= 0 && !e->bad && !pf_fetch(e, layer, prev_lo - rb, prev_hi - prev_lo)) pf_guess(e, layer, prev_lo - rb, prev_hi - prev_lo);
+        if (e->pf_ahead) judge_guesses(e, layer);  // the layer has routed: drop what was guessed for it and not used
         e->half = 0;
         if (e->bad || pf_moe(e, layer, m)) break;
         // after the experts, over all rows
@@ -2532,6 +2549,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->probe = o->probe, e->probe_depth = o->probe_depth > 0 ? o->probe_depth : 2;
     e->probe_always = o->probe_always, e->probe_full = o->probe_full;
     e->prefill_fast = o->prefill_fast;
+    e->pf_ahead = o->prefill_ahead;
     e->attn_mma = o->attn_mma;
     e->probe_rows = alloc(e, 4 * HD * 4), e->probe_xq = alloc(e, D * 2), e->probe_at = alloc(e, MAX_K * 4), e->probe_moe = alloc(e, D * 2);
     e->probe_x = alloc(e, 4 * D * 2), e->probe_s2 = alloc(e, 4 * D * 2), e->probe_mix = alloc(e, 2 * 24 * 4);

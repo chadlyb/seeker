@@ -30,6 +30,7 @@ Converter-only terms (stage, task, manifest, stride and others) are in [converte
 - **Bounded replay:** a prefill shortcut. Layers 0–20 process the whole prompt, and layers 21–39 process only the last 140 tokens. It changes the output measurably (dsnative: KL 0.023 after a 1,024-token prompt).
 - **Layer-major prefill:** dsnative's prefill, which runs each layer over every prompt token before the next layer, so each expert is read once for all its tokens.
 - **Attention split:** in dsnative's fast prefill (`prefill_fast`), attention's projections run as matmuls over all of a layer's rows, and only its core goes block by block.
+- **Prefill read-ahead:** in dsnative's prefill (`prefill_ahead`), the next layer's router runs on the current layer's rows, and the experts it picks are read as guesses while the current layer computes.
 - **Prefix reuse:** skipping prefill for the part of a new prompt that matches what the model already processed.
 - **Miss / read:** a miss is a routed expert the cache lacks when the layer needs it. Reads count every record loaded from the SSD, guesses included. The reference runtime and dsnative count misses differently, so their comparisons use reads.
 - **Demand read:** a read of an expert its layer has routed to and is waiting for, as opposed to a guess. dsnative's read queue serves demand reads first, and a guess its layer routes to becomes one.
