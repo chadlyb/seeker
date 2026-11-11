@@ -41,3 +41,5 @@ Prefill from an empty sequence (dsn_run --from-scratch: dsn_engine_reset, then t
   decode700p600 (600-token prompt, 19.1 s): 97 of 100 (99); KL 0.0267, max 0.51; 96 of 100
   long1200 (8-token prompt): 1,138 of 1,200 (1,141; the noise run 1,138); KL 0.0248, max 0.89; 1,140 of 1,200
   sess-tagrle (1,794-token first turn, two chunks, 42.2 s from a cold cache): reply NLL 0.2246 (0.2257 from the saved state), replies 18.65 tok/s; the same top token as the saved-state run at 12,174 of 12,305 steps
+
+qmm tiles as bf16 (exact for x and every dequantized weight) with 64-wide K steps, against f32 tiles with 32-wide steps: the same values (identical differences from qmv), 2-8% faster: wq_b 512 rows 4.05 ms (4.08), wo_b 4.00 (4.09), wq_a 0.67 (0.69), shared w1 1.19 (1.21); gather_qmm 48 rows 0.204 (0.221). About 10.6 TFLOPS on wq_b: the limit is elsewhere (the scalar dequantize loop, or each simdgroup's 16 x 16 share of the tile).
