@@ -1,0 +1,85 @@
+A realistic session, 2026-11-10: the agent session sess-tagrle as a server would run it. dsn_run --cache-gib 95 --replay 0 --from-scratch --session: every prompt turn (the first prompt and each tool result) prefilled in one call (exact), every reply turn decoded token by token, feeding the recorded tokens. Attention on the matrix units (the default). The reference: trace_routes.py's run of the same session on 2026-11-01 (logs/trace-tagrle-codec.log on the Mac; 90 GB cache, that day's reference settings, prefill with bounded replay), whose turns have the same sizes.
+
+== exact: dsn_run sess-tagrle --from-scratch --session --probe-prefetch --spec-k 0
+{"event": "from_scratch", "tokens": 1794, "seconds": 41.58}
+{"event": "turn", "kind": "reply", "tokens": 110, "seconds": 8.44, "tok_s": 13.0}
+{"event": "turn", "kind": "prompt", "tokens": 103, "seconds": 4.09, "tok_s": 25.2}
+{"event": "turn", "kind": "reply", "tokens": 1506, "seconds": 71.26, "tok_s": 21.1}
+{"event": "turn", "kind": "prompt", "tokens": 1731, "seconds": 31.72, "tok_s": 54.6}
+{"event": "turn", "kind": "reply", "tokens": 236, "seconds": 15.04, "tok_s": 15.7}
+{"event": "turn", "kind": "prompt", "tokens": 321, "seconds": 9.14, "tok_s": 35.1}
+{"event": "turn", "kind": "reply", "tokens": 1804, "seconds": 87.30, "tok_s": 20.7}
+{"event": "turn", "kind": "prompt", "tokens": 1538, "seconds": 31.03, "tok_s": 49.6}
+{"event": "turn", "kind": "reply", "tokens": 173, "seconds": 11.59, "tok_s": 14.9}
+{"event": "turn", "kind": "prompt", "tokens": 299, "seconds": 8.28, "tok_s": 36.1}
+{"event": "turn", "kind": "reply", "tokens": 63, "seconds": 5.23, "tok_s": 12.0}
+{"event": "turn", "kind": "prompt", "tokens": 48, "seconds": 2.75, "tok_s": 17.5}
+{"event": "turn", "kind": "reply", "tokens": 1288, "seconds": 67.81, "tok_s": 19.0}
+{"event": "turn", "kind": "prompt", "tokens": 1345, "seconds": 29.41, "tok_s": 45.7}
+{"event": "turn", "kind": "reply", "tokens": 219, "seconds": 13.54, "tok_s": 16.2}
+{"event": "turn", "kind": "prompt", "tokens": 48, "seconds": 2.65, "tok_s": 18.1}
+{"event": "turn", "kind": "reply", "tokens": 222, "seconds": 13.44, "tok_s": 16.5}
+{"event": "turn", "kind": "prompt", "tokens": 874, "seconds": 16.53, "tok_s": 52.9}
+{"event": "turn", "kind": "reply", "tokens": 135, "seconds": 9.65, "tok_s": 14.0}
+{"event": "turn", "kind": "prompt", "tokens": 70, "seconds": 2.24, "tok_s": 31.3}
+{"event": "turn", "kind": "reply", "tokens": 47, "seconds": 3.24, "tok_s": 14.5}
+{"event": "turn", "kind": "prompt", "tokens": 67, "seconds": 3.24, "tok_s": 20.7}
+{"event": "turn", "kind": "reply", "tokens": 44, "seconds": 2.71, "tok_s": 16.3}
+{"event": "turn", "kind": "prompt", "tokens": 14, "seconds": 0.58, "tok_s": 24.0}
+{"event": "session", "prompt_tokens": 8252, "prefill_s": 183.2, "prefill_tok_s": 45.0, "reply_tokens": 5847, "decode_s": 309.3, "decode_tok_s": 18.91, "total_s": 492.5}
+{"event": "quality", "nll_steps": 5858, "nll_mean": 0.22849}
+== nowait85: dsn_run sess-tagrle --from-scratch --session --nowait renorm --nowait-mass 0.85
+{"event": "from_scratch", "tokens": 1794, "seconds": 41.61}
+{"event": "turn", "kind": "reply", "tokens": 110, "seconds": 7.82, "tok_s": 14.1}
+{"event": "turn", "kind": "prompt", "tokens": 103, "seconds": 4.12, "tok_s": 25.0}
+{"event": "turn", "kind": "reply", "tokens": 1506, "seconds": 60.35, "tok_s": 25.0}
+{"event": "turn", "kind": "prompt", "tokens": 1731, "seconds": 31.77, "tok_s": 54.5}
+{"event": "turn", "kind": "reply", "tokens": 236, "seconds": 12.85, "tok_s": 18.4}
+{"event": "turn", "kind": "prompt", "tokens": 321, "seconds": 9.13, "tok_s": 35.2}
+{"event": "turn", "kind": "reply", "tokens": 1804, "seconds": 75.68, "tok_s": 23.8}
+{"event": "turn", "kind": "prompt", "tokens": 1538, "seconds": 30.12, "tok_s": 51.1}
+{"event": "turn", "kind": "reply", "tokens": 173, "seconds": 10.11, "tok_s": 17.1}
+{"event": "turn", "kind": "prompt", "tokens": 299, "seconds": 8.25, "tok_s": 36.3}
+{"event": "turn", "kind": "reply", "tokens": 63, "seconds": 4.59, "tok_s": 13.7}
+{"event": "turn", "kind": "prompt", "tokens": 48, "seconds": 2.67, "tok_s": 17.9}
+{"event": "turn", "kind": "reply", "tokens": 1288, "seconds": 57.32, "tok_s": 22.5}
+{"event": "turn", "kind": "prompt", "tokens": 1345, "seconds": 29.74, "tok_s": 45.2}
+{"event": "turn", "kind": "reply", "tokens": 219, "seconds": 11.66, "tok_s": 18.8}
+{"event": "turn", "kind": "prompt", "tokens": 48, "seconds": 2.71, "tok_s": 17.7}
+{"event": "turn", "kind": "reply", "tokens": 222, "seconds": 11.83, "tok_s": 18.8}
+{"event": "turn", "kind": "prompt", "tokens": 874, "seconds": 16.52, "tok_s": 52.9}
+{"event": "turn", "kind": "reply", "tokens": 135, "seconds": 8.53, "tok_s": 15.8}
+{"event": "turn", "kind": "prompt", "tokens": 70, "seconds": 2.23, "tok_s": 31.4}
+{"event": "turn", "kind": "reply", "tokens": 47, "seconds": 3.07, "tok_s": 15.3}
+{"event": "turn", "kind": "prompt", "tokens": 67, "seconds": 3.18, "tok_s": 21.1}
+{"event": "turn", "kind": "reply", "tokens": 44, "seconds": 2.38, "tok_s": 18.5}
+{"event": "turn", "kind": "prompt", "tokens": 14, "seconds": 0.58, "tok_s": 24.1}
+{"event": "session", "prompt_tokens": 8252, "prefill_s": 182.6, "prefill_tok_s": 45.2, "reply_tokens": 5847, "decode_s": 266.2, "decode_tok_s": 21.96, "total_s": 448.8}
+{"event": "quality", "nll_steps": 5858, "nll_mean": 0.22878}
+== reference (trace_routes, 2026-11-01)
+{"kind": "prompt", "tokens": 1794, "seconds": 19}
+{"kind": "reply", "tokens": 110, "seconds": 13}
+{"kind": "prompt", "tokens": 103, "seconds": 5}
+{"kind": "reply", "tokens": 1506, "seconds": 138}
+{"kind": "prompt", "tokens": 1731, "seconds": 14}
+{"kind": "reply", "tokens": 236, "seconds": 26}
+{"kind": "prompt", "tokens": 321, "seconds": 8}
+{"kind": "reply", "tokens": 1804, "seconds": 166}
+{"kind": "prompt", "tokens": 1538, "seconds": 13}
+{"kind": "reply", "tokens": 173, "seconds": 19}
+{"kind": "prompt", "tokens": 299, "seconds": 7}
+{"kind": "reply", "tokens": 63, "seconds": 8}
+{"kind": "prompt", "tokens": 48, "seconds": 3}
+{"kind": "reply", "tokens": 1288, "seconds": 127}
+{"kind": "prompt", "tokens": 1345, "seconds": 12}
+{"kind": "reply", "tokens": 219, "seconds": 23}
+{"kind": "prompt", "tokens": 48, "seconds": 3}
+{"kind": "reply", "tokens": 222, "seconds": 24}
+{"kind": "prompt", "tokens": 874, "seconds": 11}
+{"kind": "reply", "tokens": 135, "seconds": 16}
+{"kind": "prompt", "tokens": 70, "seconds": 2}
+{"kind": "reply", "tokens": 47, "seconds": 6}
+{"kind": "prompt", "tokens": 67, "seconds": 4}
+{"kind": "reply", "tokens": 44, "seconds": 5}
+{"kind": "prompt", "tokens": 14, "seconds": 1}
+{"event": "end", "decoded": 5847, "prompt_tokens": 8252, "s": 673, "hits": 1315720, "misses": 131175, "prefetch_hits": 30874, "bytes": 3664282337280, "spec_bytes": 1995311923200, "wait_s": 185.7557369

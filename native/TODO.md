@@ -48,6 +48,19 @@ Where a reply token's time goes now (session benchmark, 95 GiB, 17.4 tok/s): abo
 
 Not worth more time: eviction policy (at most 6% fewer misses in simulation), wider next-layer guessing without 3.
 
+
+### A realistic session
+
+`dsn_run --from-scratch --session` runs the agent session as a server would: each prompt turn (the first prompt and each tool result) prefilled in one call, each reply decoded token by token ([log](logs/session-realistic-20261110.txt)). Against the reference runtime's trace of the same session (2026-11-01: that day's settings, a 90 GB cache, bounded replay in prefill):
+
+| | Prompt turns (8,252 tokens) | Reply turns (5,847 tokens) | Session |
+|---|---:|---:|---:|
+| Reference | 102 s (81 tok/s) | 571 s (10.2 tok/s) | 673 s |
+| dsnative, exact | 183 s (45 tok/s) | 309 s (18.9 tok/s) | **493 s** (−27%) |
+| dsnative, no-wait keeping 85% | 183 s | 266 s (22.0 tok/s) | **449 s** (−33%) |
+
+- **Decoding is 1.85 times the reference's; prefill is 1.8 times slower,** and now 37% of the exact session's time. Large tool results prefill at 46–55 tok/s against the reference's 110–125; small ones (48–103 tokens) take about the same 2–5 s in both.
+- So prefill is the next lever for real use: bringing it to the reference's speed would take the session from 493 s to about 410.
 ### Lossy, optional
 
 - **The no-wait mode** (below): keeping 85% of the weight gives 22.3 tok/s at +0.4% reply NLL, 80% 23.7 at +1.3%, 70% 24.2 at +1.9% (with attention on the matrix units). Next: the scoring sets.

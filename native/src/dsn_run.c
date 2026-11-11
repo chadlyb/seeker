@@ -7,7 +7,7 @@
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
 //             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late [--probe-depth 2] [--probe-always] [--probe-lite | --probe-full N]]
 //             [--read-workers 8] [--read-chunk-kib 1024 (-1: whole records)] [--read-fifo]
-//             [--save-logits FILE] [--compare-logits FILE] [--dump-routes FILE] [--prefill N [--prefill-keep 140] [--prefill-fast]] [--from-scratch] [--attn-core] [--profile]
+//             [--save-logits FILE] [--compare-logits FILE] [--dump-routes FILE] [--prefill N [--prefill-keep 140] [--prefill-fast]] [--from-scratch] [--session] [--attn-core] [--profile]
 //
 // Each step also prints the NLL of the text's next token. --save-logits writes every step's logits to
 // FILE (f32); a later run with --compare-logits FILE prints each step's KL from them, for a lossy
@@ -113,7 +113,7 @@ int main(int argc, char **argv) {
     }
     const char *dump = argv[3];
     double cache_gib = 48;
-    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, prefill = 0, prefill_keep = -1, from_scratch = 0, nowait = NOWAIT_OFF;
+    int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, prefill = 0, prefill_keep = -1, from_scratch = 0, session = 0, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
     int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, prefill_fast = 0, attn_mma = 1, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
@@ -132,6 +132,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--prefill-fast")) prefill_fast = 1;
         else if (!strcmp(argv[i], "--attn-core")) attn_mma = 0;
         else if (!strcmp(argv[i], "--from-scratch")) from_scratch = 1;
+        else if (!strcmp(argv[i], "--session")) session = 1;
         else if (!strcmp(argv[i], "--trim")) trim = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--nowait")) {
             const char *m = argv[++i];
@@ -183,6 +184,7 @@ int main(int argc, char **argv) {
     int64_t P;
     json_get_int(&meta, "prefill", &P);
     const int n_tok = (int)tokens->len;
+    double first_prefill_s = 0;  // --from-scratch: the dump's prompt's prefill
     if (from_scratch) {
         // --from-scratch: an empty sequence, then the dump's prompt through dsn_engine_prefill, in
         // place of the state the reference saved after it
@@ -194,7 +196,8 @@ int main(int argc, char **argv) {
             fprintf(stderr, "prefill from scratch: %s\n", err);
             return 1;
         }
-        printf("{\"event\": \"from_scratch\", \"tokens\": %d, \"seconds\": %.2f}\n", (int)P, now_s() - tp);
+        first_prefill_s = now_s() - tp;
+        printf("{\"event\": \"from_scratch\", \"tokens\": %d, \"seconds\": %.2f}\n", (int)P, first_prefill_s);
         free(pt);
     }
     // the per-step record: top token and log-sum-exp; -1 where the reference didn't decode the step
@@ -219,7 +222,24 @@ int main(int argc, char **argv) {
 
     const int rows_max = prefill > batch ? prefill : batch;
     float *all_logits = malloc((size_t)rows_max * V * sizeof *all_logits);
-    int *toks = malloc((size_t)rows_max * sizeof *toks);
+    int *toks = malloc((size_t)n_tok * sizeof *toks);
+    // --session: each step's turn kind (a prompt or a reply), from the dump's turns
+    char *is_prompt = calloc((size_t)n_tok, 1);
+    if (session) {
+        const json_value *turns = json_get(&meta, "turns");
+        int at = 0;
+        for (size_t i = 0; turns && i < turns->len; i++) {
+            const json_value *t = &turns->items[i];
+            const int prompt = t->len == 2 && t->items[0].string && !strcmp(t->items[0].string, "prompt"), cnt = t->len == 2 ? (int)t->items[1].number : 0;
+            for (int j = 0; j < cnt && at < n_tok; j++) is_prompt[at++] = (char)prompt;
+        }
+        if (!turns || at != n_tok) {
+            fprintf(stderr, "--session: the dump's turns don't cover its %d tokens\n", n_tok);
+            return 1;
+        }
+    }
+    double turn_t0 = now_s(), sess_s[2] = {0, 0};  // seconds in prompt turns (prefill) and reply turns (decode)
+    int turn_tokens = 0, sess_tokens[2] = {0, 0}, turn_prompt = -1;
     uint16_t *keep = malloc((size_t)L * 4 * D * 2);
     int agree = 0, compared = 0, steps = 0, saved_agree = 0;
     double nll_sum = 0, kl_sum = 0, kl_max = 0;
@@ -249,6 +269,22 @@ int main(int argc, char **argv) {
         // up to batch tokens per forward, stopping at the replay's start
         n = batch < n_tok - s ? batch : n_tok - s;
         if (s == (int)P && prefill) n = prefill < n_tok - s ? prefill : n_tok - s;  // --prefill: the first tokens in one prefill
+        // --session: a prompt turn in one prefill, as a server would take a tool result; only its
+        // last row's logits come back, and only that step is reported
+        const int prefilled = session && is_prompt[s];
+        if (prefilled)
+            for (n = 1; s + n < n_tok && is_prompt[s + n];) n++;
+        const int r_lo = prefilled ? n - 1 : 0;
+        if (session && is_prompt[s] != turn_prompt) {
+            // a new turn: the last one's time and tokens
+            if (turn_prompt >= 0) {
+                sess_s[turn_prompt] += now_s() - turn_t0, sess_tokens[turn_prompt] += turn_tokens;
+                printf("{\"event\": \"turn\", \"kind\": \"%s\", \"tokens\": %d, \"seconds\": %.2f, \"tok_s\": %.1f}\n",
+                       turn_prompt ? "prompt" : "reply", turn_tokens, now_s() - turn_t0, turn_tokens / (now_s() - turn_t0));
+            }
+            turn_prompt = is_prompt[s], turn_t0 = now_s(), turn_tokens = 0;
+        }
+        turn_tokens += n;
         if (s < replay_from && s + n > replay_from) n = replay_from - s;
         if (s == replay_from) snap = dsn_engine_snapshot(e);
         int dumped = 0;
@@ -257,7 +293,8 @@ int main(int argc, char **argv) {
         for (int r = 0; r < n; r++) toks[r] = (int)tokens->items[s + r].number;
         // --profile with --prefill: the prefill too, timing every dispatch on its own
         if (s == (int)P && prefill && profile) dsn_gpu_profile(dsn_engine_gpu(e), 1);
-        if (s == (int)P && prefill ? dsn_engine_prefill(e, toks, n, prefill_keep, all_logits, 1, err, sizeof err)
+        if (prefilled ? dsn_engine_prefill(e, toks, n, prefill_keep, all_logits, 0, err, sizeof err)
+            : s == (int)P && prefill ? dsn_engine_prefill(e, toks, n, prefill_keep, all_logits, 1, err, sizeof err)
                                      : dsn_engine_forward(e, toks, n, all_logits, err, sizeof err)) {
             fprintf(stderr, "step %d: %s\n", s, err);
             return 1;
@@ -276,8 +313,8 @@ int main(int argc, char **argv) {
             n = kept;
         }
         dsn_engine_stats so_far = dsn_engine_stats_get(e);
-        for (int r = 0; r < n; r++) {
-            const float *lg = all_logits + (size_t)r * V;
+        for (int r = r_lo; r < n; r++) {
+            const float *lg = all_logits + (size_t)(r - r_lo) * V;
             int top;
             double lse = logsumexp(lg, V, &top);
             // FNV-1a over the logits' bits: equal hashes mean bit-identical logits
@@ -361,6 +398,18 @@ int main(int argc, char **argv) {
                    top, rtop, kl);
             npy_free(&r);
         }
+    }
+    if (session && turn_prompt >= 0) {
+        // the last turn, then the session: prompt turns' prefill and reply turns' decoding, with the
+        // first prompt's prefill when --from-scratch did it
+        sess_s[turn_prompt] += now_s() - turn_t0, sess_tokens[turn_prompt] += turn_tokens;
+        printf("{\"event\": \"turn\", \"kind\": \"%s\", \"tokens\": %d, \"seconds\": %.2f, \"tok_s\": %.1f}\n", turn_prompt ? "prompt" : "reply",
+               turn_tokens, now_s() - turn_t0, turn_tokens / (now_s() - turn_t0));
+        const int pt = sess_tokens[1] + (from_scratch ? (int)P : 0);
+        const double ps = sess_s[1] + first_prefill_s;
+        printf("{\"event\": \"session\", \"prompt_tokens\": %d, \"prefill_s\": %.1f, \"prefill_tok_s\": %.1f, \"reply_tokens\": %d, "
+               "\"decode_s\": %.1f, \"decode_tok_s\": %.2f, \"total_s\": %.1f}\n",
+               pt, ps, pt / ps, sess_tokens[0], sess_s[0], sess_tokens[0] / sess_s[0], ps + sess_s[0]);
     }
     dsn_engine_stats st = dsn_engine_stats_get(e);
     double run_s = now_s() - t1;
