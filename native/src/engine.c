@@ -16,7 +16,7 @@
 #include <dispatch/dispatch.h>
 
 #define WIN_MAX 128
-#define COMP_CAP 16384  // compressed rows per source layer: 16K tokens on the ratio-1 layers
+#define COMP_CAP 131072  // compressed rows per source layer: 128K tokens on the ratio-1 layers
 #define MAX_K 16        // routed experts per token
 #define FW_MAX 8        // tokens in one forward: a verify batch, or a prefill chunk
 #define MAXP (FW_MAX * MAX_K)  // (row, expert) pairs in one layer of a forward
@@ -88,7 +88,7 @@ struct dsn_engine {
 
     // working buffers
     int x, s2, mix_a, mix_f, pre0, t1, attn_in, ffn_in, xq, qr, qrq, q, o, oa, oaq, attn_out, latent;
-    int qi, wts, score, topk, cand, posb, gposb, wkeys;
+    int qi, wts, score, bscore, topk, cand, posb, gposb, wkeys;  // bscore: the candidate blocks' scores
     int logits, ids, rw, gs, us, hs, hq, shared_bf, ge, ue, he, oe, moe_out, pairs1, pairs2;
     int eraw, erows, erq, ekv, head_x, head_out, keepb, hcpart;
 
@@ -704,7 +704,7 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L, int dry) {
                         c->n_index++;
                     }
                 }
-                if (T > COMP_CAP || (T + A->candidate_block_size - 1) / A->candidate_block_size > (uint32_t)A->candidate_topk_blocks) {
+                if (T > COMP_CAP) {
                     fail(e, "layer %d: %u compressed positions is more than this engine handles", layer, T);
                     return;
                 }
@@ -718,10 +718,10 @@ static void attention(dsn_engine *e, dsn_batch *b, int layer, int L, int dry) {
                 dsn_arg is[] = {BUF(e->qi), BUF(e->comp[*ck].index_k), BUF(e->wts), BUF(e->score), VAL(IH), VAL(IHD), VAL(T), VAL(visible)};
                 run(e, b, P_ISCORE, is, 8, T, 1, 1, IH * 32, 1);
                 uint32_t mode = layer == A->candidate_source_layer ? 1 : layer > A->candidate_source_layer ? 2 : 0;
-                uint32_t cblk = (uint32_t)A->candidate_block_size;
+                uint32_t cblk = (uint32_t)A->candidate_block_size, ctopk = (uint32_t)A->candidate_topk_blocks;
                 dsn_arg sel[] = {BUF(e->score), AT(topkb, (uint64_t)r * TOPK * 4), AT(candb, (uint64_t)r * COMP_CAP), VAL(T), VAL(visible),
-                                 VAL(TOPK), VAL(mode), VAL(cblk)};
-                run(e, b, P_ISEL, sel, 8, 1, 1, 1, 1024, 1);
+                                 VAL(TOPK), VAL(mode), VAL(cblk), VAL(ctopk), BUF(e->bscore)};
+                run(e, b, P_ISEL, sel, 10, 1, 1, 1, 1024, 1);
             }
             if (have_latent) {
                 LABEL(dry ? "probe.attn.compress" : "attn.compress");
@@ -2485,6 +2485,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     e->oa = alloc(e, F * 8192 * 2), e->oaq = alloc(e, F * 8192 * 2), e->attn_out = alloc(e, F * D * 2), e->latent = alloc(e, HD * 2);
     e->qi = alloc(e, (size_t)A->index_n_heads * A->index_head_dim * 2), e->wts = alloc(e, (size_t)A->index_n_heads * 2);
     e->score = alloc(e, COMP_CAP * 4), e->topk = alloc(e, F * A->index_topk * 4), e->cand = alloc(e, F * COMP_CAP);
+    e->bscore = alloc(e, COMP_CAP * 4);  // index_select's block scores
     e->probe_topk = alloc(e, A->index_topk * 4), e->probe_cand = alloc(e, COMP_CAP);
     e->posb = alloc(e, 2 * F * 4), e->gposb = alloc(e, 2 * F * A->n_layers * 4), e->wkeys = alloc(e, 2 * F * A->n_layers * WIN * 4);  // two halves
     e->logits = alloc(e, F * A->n_routed_experts * 4), e->ids = alloc(e, F * MAX_K * 4), e->rw = alloc(e, F * MAX_K * 4);
@@ -2593,9 +2594,7 @@ int dsn_engine_context_limit(const dsn_engine *e) {
     int ratio = 0;  // the smallest compression ratio: those layers hold the most compressed rows
     for (int l = 0; l < A->n_layers; l++)
         if (A->compress_ratios[l] > 0 && (!ratio || A->compress_ratios[l] < ratio)) ratio = A->compress_ratios[l];
-    int rows = COMP_CAP, blocks = A->candidate_topk_blocks * A->candidate_block_size;  // the candidate blocks must fit their top-k
-    if (blocks > 0 && blocks < rows) rows = blocks;
-    return rows * (ratio ? ratio : 1);
+    return COMP_CAP * (ratio ? ratio : 1);
 }
 
 const dsn_args *dsn_engine_args(const dsn_engine *e) { return &e->bd.args; }

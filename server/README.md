@@ -48,7 +48,7 @@ The API is then at `http://localhost:8041/v1`, with the model name `deepseek-v4.
 
 ## What it supports
 
-- **Chat:** streaming and non-streaming, with `temperature`, `top_p`, `seed`, `stop` and `max_tokens` (32,768 when a request sets none; thinking counts toward it). Under dsnative, which holds 16,384 tokens of prompt and reply together, a longer prompt gets a 400, and a reply stops with `finish_reason: "length"` where the sequence fills.
+- **Chat:** streaming and non-streaming, with `temperature`, `top_p`, `seed`, `stop` and `max_tokens` (32,768 when a request sets none; thinking counts toward it). Under dsnative, which holds 131,072 tokens of prompt and reply together, a longer prompt gets a 400, and a reply stops with `finish_reason: "length"` where the sequence fills.
 - **Tools:** DeepSeek's DSML format, translated to and from OpenAI's. `tool_choice: "none"` turns tools off; other `tool_choice` values are ignored.
 - **JSON:** `response_format` with `json_schema` or `json_object`, enforced by `xgrammar`.
 - **Thinking:** send `"thinking": {"type": "enabled"}`, and optionally `reasoning_effort`. Off by default. It has passed unit tests only, not a real run.

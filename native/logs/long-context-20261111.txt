@@ -1,0 +1,19 @@
+Long context, 2026-11-11: index_select picks the candidate blocks' own top-k (select_candidate_blocks), and COMP_CAP rises from 16,384 to 131,072 compressed rows per source layer (128K tokens; the ratio-1 layers compress every token).
+
+Before: index_select kept every candidate block with a visible position, which equals the reference only up to candidate_topk_blocks (2,048) blocks of 8, so the engine refused contexts past 16,384 tokens. Now each block scores its best position (the query's last block +inf), and past 2,048 blocks the same radix select as for positions keeps the best 2,048 in topk_positions' order (bf16 score, ties to the earlier block); a block with no visible position is never kept.
+
+Unchanged below 16K (logits hashes against the references):
+  decode160: 0 of 152 differ; decode700p600: 0 of 100; long1200 --prefill 1024: 0 of 1,200
+
+New reference dump ~/dsnative-ref/long20k (dump_reference.py --corpus corpus.txt --tokens 20200 --prefill 20000 --body-tokens 20400 --steps 20000,20001,20100,20199 --cache-gb 60): 20,000 tokens prefilled, 200 decoded; layer 20 has 2,500 candidate blocks.
+  dsn_layer_test --attn at step 20000: attn.topk identical in all 38 compressing layers (512 positions each). attn.out differs by about a bf16 step in 20 layers, as on decode700p600 (19 layers): attention's core on the matrix units.
+  dsn_run from the saved state, 200 steps: top token as the reference's 194 (attn_mma, the default), 195 (--attn-core); NLL 0.4885 and 0.4883.
+
+GPU time per token with every expert cached (dsn_run --replay 20 --profile):
+  long1200: about 31 ms; index_score negligible
+  long20k: about 33 ms; index_score 2.05 ms (8 calls, 256 us each), index_select 0.32 ms
+  The indexer scores every earlier compressed position, so it grows linearly: about +15 ms per token at 128K, about +120 ms at 1M. Attention's core sees 640 positions (window 128, top-k 512) at any length.
+
+Memory at COMP_CAP 131,072: 4 source layers x (128 MB compressed rows + 32 MB indexer keys), plus the prefill's candidate mask (1,024 x 131,072 bytes) and bscore (512 KB).
+
+Serving: an 18,006-token prompt, refused before, answered (HTTP 200, 229 s from a cold cache).

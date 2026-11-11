@@ -442,7 +442,7 @@ static npy_array load_state(int layer, const char *point, int *found) {
     return a;
 }
 
-#define CAP 1024  // compressed rows a source layer can hold in this test
+#define CAP 32768  // compressed rows a source layer can hold in this test
 
 typedef struct {
     int kv, index_k;  // buffers of CAP rows
@@ -626,11 +626,11 @@ static void test_attention(const dsn_build *bd) {
                         comp[cur_source].n_index++;
                     }
                 }
-                if (T > CAP || (T + A->candidate_block_size - 1) / A->candidate_block_size > (uint32_t)A->candidate_topk_blocks) {
+                if (T > CAP) {
                     snprintf(err, sizeof err, "layer %d: %u compressed positions is more than this test handles", layer, T);
                     die("indexer");
                 }
-                int qi = scratch(IH * IHD * 2), wts = scratch(IH * 2), sc = scratch(CAP * 4);
+                int qi = scratch(IH * IHD * 2), wts = scratch(IH * 2), sc = scratch(CAP * 4), bsc = scratch(CAP * 4);
                 linear_mxfp8(b, qr, qrq, &w, "attn.indexer.wq_b", qi, (int32_t)QL);
                 uint32_t per_i = IH, nbq = IH * IHD / 32, blk = 32;
                 dsn_arg r[] = {BUF(qi), BUF(pos_buf), BUF(inv), VAL(IHD), VAL(per_i), VAL(zero)};
@@ -645,9 +645,9 @@ static void test_attention(const dsn_build *bd) {
                 dsn_arg is[] = {BUF(qi), BUF(comp[cur_index_k].index_k), BUF(wts), BUF(sc), VAL(IH), VAL(IHD), VAL(T), VAL(visible)};
                 run(b, pso("index_score"), is, 8, T, 1, 1, IH * 32, 1);
                 uint32_t mode = layer == A->candidate_source_layer ? 1 : layer > A->candidate_source_layer ? 2 : 0;
-                uint32_t cblk = (uint32_t)A->candidate_block_size;
-                dsn_arg sel[] = {BUF(sc), BUF(topk), BUF(cand), VAL(T), VAL(visible), VAL(TOPK), VAL(mode), VAL(cblk)};
-                run(b, pso("index_select"), sel, 8, 1, 1, 1, 1024, 1);
+                uint32_t cblk = (uint32_t)A->candidate_block_size, ctopk = (uint32_t)A->candidate_topk_blocks;
+                dsn_arg sel[] = {BUF(sc), BUF(topk), BUF(cand), VAL(T), VAL(visible), VAL(TOPK), VAL(mode), VAL(cblk), VAL(ctopk), BUF(bsc)};
+                run(b, pso("index_select"), sel, 10, 1, 1, 1, 1024, 1);
             }
             if (have_latent) {
                 // rope and fp4 the latent in place; it is copied into the next compressed row below

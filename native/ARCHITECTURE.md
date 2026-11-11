@@ -68,7 +68,9 @@ The kernels read MLX's layouts directly, so the build needs no repack. The DSpar
 
 Where the reference sums in an order we don't control (MLX's reductions and matmuls), results can differ from it in the last bit. In practice most outputs match exactly ([TODO.md](TODO.md#done), milestone 4).
 
-`index_select` picks the indexer's best 512 positions and the best 2,048 candidate blocks, in the reference's total order: higher bf16 score first, then the earlier position. It maps each score to a 16-bit key that sorts in that order. Then one threadgroup runs a radix select: a histogram of the keys' high byte, then of the low byte, gives the threshold key and how many ties to take. Each thread then scans a contiguous chunk, so ties go to the earliest positions, and a prefix sum writes the picks in ascending order. The engine holds up to 16,384 compressed rows per source layer, so 16K tokens. Past that, candidate blocks would need their own top-k too.
+`index_select` picks the indexer's best 512 positions in the reference's total order: higher bf16 score first, then the earlier position. It maps each score to a 16-bit key that sorts in that order. Then one threadgroup runs a radix select: a histogram of the keys' high byte, then of the low byte, gives the threshold key and how many ties to take. Each thread then scans a contiguous chunk, so ties go to the earliest positions, and a prefix sum writes the picks in ascending order.
+
+At the candidate source layer (20), it first picks candidate blocks, as the reference's `select_candidate_blocks` does. Each block of 8 positions scores its best position, and the query's own last block scores +inf. The same radix select, over the block scores, keeps the best 2,048 blocks. Later layers then see only positions in those blocks. With 2,048 blocks or fewer, that is every block with a visible position. The engine holds up to 131,072 compressed rows per source layer (`COMP_CAP`), so 128K tokens: the ratio-1 layers compress every token.
 
 ## Engram hashing
 

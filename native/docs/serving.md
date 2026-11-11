@@ -14,7 +14,7 @@ Starting from an empty sequence needed one engine addition, `dsn_engine_reset`. 
 
 ## What's missing
 
-- **Context: 16,384 tokens,** prompt and reply together (`dsn_context_limit`; the engine holds 16,384 compressed rows per source layer, and the model has ratio-1 layers). dsserve refuses longer prompts with a 400 and stops replies there with `finish_reason: "length"`. The reference engine takes prompts up to `--max-prompt-tokens`. Agent harnesses with long system prompts and tool results reach this quickly; raising it means candidate blocks with their own top-k ([ARCHITECTURE.md](../ARCHITECTURE.md)).
+- **Context: 131,072 tokens,** prompt and reply together (`dsn_context_limit`: `COMP_CAP` compressed rows per source layer, and the model has ratio-1 layers), the same as dsserve's prompt limit. dsserve refuses longer prompts with a 400 and stops replies there with `finish_reason: "length"`. The model itself is built for about 1M (65,536 positions × YaRN factor 16). Decoding slows with context, since the indexer scores every earlier compressed position: about +2.4 ms per token at 20K, so about +15 ms at 128K ([log](../logs/long-context-20261111.txt)).
 
 - **DSpark.** `NativeLLM.dspark` is `None`, so decoding is plain. dsnative's DSpark gained 3–5% on agent text (TODO milestone 7), so this is a small loss.
 - **Prefill speed.** About 54 tok/s over the realistic session's prompt turns, and about 47 tok/s for 1,024 tokens from a cold cache ([docs/prefill.md](prefill.md)); a 1,700-token tool result waits about 26 s. The reference prefills faster through bounded replay, but decodes slower: over the whole session dsnative takes 462 s against the reference's 673 s.
