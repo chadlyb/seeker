@@ -15,7 +15,7 @@ Starting from an empty sequence needed one engine addition, `dsn_engine_reset`. 
 ## What's missing
 
 - **DSpark.** `NativeLLM.dspark` is `None`, so decoding is plain. dsnative's DSpark gained 3–5% on agent text (TODO milestone 7), so this is a small loss.
-- **Prefill speed.** About 40 tok/s from a cold cache (docs/prefill.md); a 1,700-token tool result waits about 40 s, against about 14 s in the reference. Decoding is faster than the reference's (18.6 tok/s on session replies), so a turn's total depends on the mix.
+- **Prefill speed.** About 54 tok/s over the realistic session's prompt turns, and about 47 tok/s for 1,024 tokens from a cold cache ([docs/prefill.md](prefill.md)); a 1,700-token tool result waits about 26 s. The reference prefills faster through bounded replay, but decodes slower: over the whole session dsnative takes 462 s against the reference's 673 s.
 - **Images:** text only, as dsserve's reference mode.
 - **Cancelling a prefill:** as in the reference, a request stops at its first token.
 
@@ -23,3 +23,8 @@ Starting from an empty sequence needed one engine addition, `dsn_engine_reset`. 
 
 - `server/test_native.py`: two chat turns through `NativeLLM` with greedy decoding; the second extends the first, so it shows prefix reuse in `last_stats`.
 - `native/tests`: decoding and prefill exactness, as before. `dsn_run --from-scratch` prefills a dump's prompt from an empty sequence.
+- `server/agent_check.ps1` (run on the PC, through the SSH tunnel to port 8041): an agent-shaped session over HTTP. The model gets two read-only tools over five repo files and answers a question about the code. On 2026-11-11 under m5ctl's `deepseek-flash-native` ([log](../logs/agent-http-20261111.jsonl)): five requests, tool calls in every round but the last, and a correct answer with file:line citations. The third request prefilled about 9,600 new tokens in 243 s, from a cold cache; the others reused 88–94% of their prompt.
+
+## Running it
+
+m5ctl has two entries on port 8041, of which one runs at a time: `deepseek-flash-mac` (the reference engine) and `deepseek-flash-native` (`run-server.sh --engine native --native ~/dsnative --cache-gb 95 --max-prompt-tokens 131072`). Clients and m5relay see the same server either way.
