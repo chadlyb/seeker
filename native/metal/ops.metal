@@ -299,17 +299,17 @@ template [[host_name("matvec_f32_f32_f32")]] [[kernel]] void matvec<float, float
 // ---- the MoE's sum: y = bf16(shared + sum_i o[i]), as MoE._experts_into's y + o.sum(axis=0):
 // the routed rows are summed first, in the router's order: row at[i] of o holds the router's
 // i-th expert, whatever order the experts ran in. So the sum doesn't depend on which experts were
-// cached. shared f32, o [count, n] bf16. (The reference sums cache hits and misses as two groups,
+// cached. shared and o [count, n] bf16. (The reference sums cache hits and misses as two groups,
 // in cache-slot order, which a port can't reproduce.)
 
-[[kernel]] void moe_sum(const device float *shared [[buffer(0)]], const device bfloat16_t *o [[buffer(1)]],
+[[kernel]] void moe_sum(const device bfloat16_t *shared [[buffer(0)]], const device bfloat16_t *o [[buffer(1)]],
                         device bfloat16_t *y [[buffer(2)]], const constant uint &n [[buffer(3)]],
                         const constant uint &count [[buffer(4)]], const device uint *at [[buffer(5)]],
                         uint d [[thread_position_in_grid]]) {
     if (d >= n) return;
     float acc = float(o[at[0] * n + d]);
     for (uint i = 1; i < count; i++) acc += float(o[at[i] * n + d]);
-    y[d] = bfloat16_t(shared[d] + acc);
+    y[d] = bfloat16_t(float(shared[d]) + acc);
 }
 
 // ---- RoPE on the last 64 dims of each row: ops.rope_tail with Rope.cos_sin. Adjacent pairs
@@ -714,11 +714,4 @@ inline uint tg_scan(uint v, threadgroup uint *scratch, uint lid, uint nt, thread
     if (d >= n) return;
     float s = float(x[d]) + float(x[n + d]) + float(x[2 * n + d]) + float(x[3 * n + d]);
     y[d] = bfloat16_t(float(bfloat16_t(s)) * 0.25f);
-}
-
-// ---- conversions
-
-[[kernel]] void bf16_to_f32(const device bfloat16_t *x [[buffer(0)]], device float *y [[buffer(1)]],
-                            const constant uint &n [[buffer(2)]], uint i [[thread_position_in_grid]]) {
-    if (i < n) y[i] = float(x[i]);
 }

@@ -5,7 +5,7 @@
 // cached, and reports that pass's time per token: the engine's compute cost.
 //
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
-//             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late [--probe-depth 2]]
+//             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late [--probe-depth 2] [--probe-always] [--probe-lite | --probe-full N]]
 //             [--read-workers 8] [--read-chunk-kib 1024 (-1: whole records)] [--read-fifo]
 //             [--save-logits FILE] [--compare-logits FILE] [--profile]
 //
@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
     int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
-    int probe = 0, probe_depth = 2, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
+    int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
     uint64_t trim_rng = 1;
     const char *save_path = NULL, *cmp_path = NULL;
     for (int i = 4; i < argc; i++) {
@@ -112,6 +112,9 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--read-chunk-kib")) read_chunk_kib = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--read-fifo")) read_fifo = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--probe-depth")) probe_depth = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--probe-always")) probe_always = 1;
+        else if (!strcmp(argv[i], "--probe-lite")) probe_full = 0;
+        else if (i + 1 < argc && !strcmp(argv[i], "--probe-full")) probe_full = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--save-logits")) save_path = argv[++i];
         else if (i + 1 < argc && !strcmp(argv[i], "--compare-logits")) cmp_path = argv[++i];
     }
@@ -120,7 +123,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth};
+    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth, probe_always, probe_full};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {
@@ -319,6 +322,26 @@ int main(int argc, char **argv) {
            "\"wait_inflight_only_ms_per_token\": %.2f, \"wait_with_fresh_ms_per_token\": %.2f}\n",
            (double)st.miss_inflight / steps, (double)st.miss_probe_wrong / steps, (double)st.miss_unprobed / steps,
            st.wait_inflight_s / steps * 1e3, st.wait_fresh_s / steps * 1e3);
+    if (st.probe_layers) {
+        // the probe by how many layers ahead it guessed: layers per token, the share of routed
+        // experts it named, and the share of misses it named
+        printf("{\"event\": \"probe_by_distance\", \"distances\": [");
+        for (int d = 1; d < DSN_PROBE_DIST; d++) {
+            const uint64_t n = st.probe_dist_layers[d];
+            printf("%s{\"d\": %d, \"layers_per_token\": %.2f, \"named\": %.3f, \"misses_per_token\": %.2f, \"misses_named\": %.3f}", d > 1 ? ", " : "", d,
+                   (double)n / steps, n ? st.probe_dist_overlap[d] / ((double)n * dsn_engine_args(e)->n_activated_experts) : 0,
+                   (double)st.probe_dist_misses[d] / steps,
+                   st.probe_dist_misses[d] ? (double)st.probe_dist_caught[d] / st.probe_dist_misses[d] : 0);
+        }
+        printf("]}\n");
+    }
+    printf("{\"event\": \"dry_layers\", \"per_token\": %.2f}\n", (double)st.probe_dry_layers / steps);
+    // layers that waited for expert reads, by how long: count per token and ms per token
+    printf("{\"event\": \"read_waits\", \"bins_ms\": [\"<1\", \"1-2\", \"2-4\", \"4-8\", \">=8\"], \"per_token\": [");
+    for (int b = 0; b < 5; b++) printf("%s%.2f", b ? ", " : "", (double)st.wait_hist[b] / steps);
+    printf("], \"ms_per_token\": [");
+    for (int b = 0; b < 5; b++) printf("%s%.2f", b ? ", " : "", st.wait_hist_s[b] / steps * 1e3);
+    printf("]}\n");
     if (save_f) fclose(save_f);
     if (cmp_f) fclose(cmp_f);
 

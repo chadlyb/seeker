@@ -31,6 +31,8 @@ Converter-only terms (stage, task, manifest, stride and others) are in [converte
 - **Prefix reuse:** skipping prefill for the part of a new prompt that matches what the model already processed.
 - **Miss / read:** a miss is a routed expert the cache lacks when the layer needs it. Reads count every record loaded from the SSD, guesses included. The reference runtime and dsnative count misses differently, so their comparisons use reads.
 - **Demand read:** a read of an expert its layer has routed to and is waiting for, as opposed to a guess. dsnative's read queue serves demand reads first, and a guess its layer routes to becomes one.
+- **Provisional routing / the probe:** at a layer waiting for expert reads, dsnative runs the next layers ahead on the output so far and reads the experts their routers pick. It only starts reads early, so outputs don't change. See [native/TODO.md](native/TODO.md) item 1.
+- **Dry pass / dry layer:** one layer run by the probe, which leaves the sequence state as it found it. A full dry layer runs attention, the hc mixes and the router; a **lite** one skips attention and the shared expert, which costs about a seventh as much but guesses worse.
 - **Reference dump:** the reference runtime's saved sequence state, tokens and activations, written by [dump_reference.py](smoke/dump_reference.py). dsnative starts from the state and checks against the rest.
 - **Noise floor:** how far the reference drifts from itself when its hc mix weights move by one unit in the last place. dsnative's accuracy goal is to stay within it.
 - **Filler:** tiny busy work dsnative runs on the GPU while it waits for reads, because an idle GPU drops to a slower clock and stays there for a while.

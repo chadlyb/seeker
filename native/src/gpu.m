@@ -5,6 +5,7 @@
 
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 #define CHECKSUM_CHUNK 4096
@@ -47,6 +48,7 @@ struct dsn_gpu {
     NSString *label;
     NSMutableDictionary<NSString *, NSNumber *> *prof_ms, *prof_calls;
     NSArray<NSString *> *prof_keys;
+    NSSet<NSString *> *dup;  // DSN_DUP: kernels dispatched twice, to time each by what it adds
 };
 
 static int set_err(char *err, size_t errlen, const char *what, NSError *e) {
@@ -80,6 +82,8 @@ dsn_gpu *dsn_gpu_open(char *err, size_t errlen) {
         g->pipelines = [NSMutableArray array];
         g->pipeline_names = [NSMutableArray array];
         snprintf(g->name, sizeof g->name, "%s", dev.name.UTF8String);
+        const char *dup = getenv("DSN_DUP");
+        if (dup && *dup) g->dup = [NSSet setWithArray:[@(dup) componentsSeparatedByString:@","]];
         return g;
     }
 }
@@ -91,6 +95,7 @@ void dsn_gpu_close(dsn_gpu *g) {
     g->libraries = nil;
     g->pipelines = nil;
     g->pipeline_names = nil;
+    g->dup = nil;
     g->checksum = nil;
     g->queue = nil;
     g->dev = nil;
@@ -260,6 +265,8 @@ int dsn_batch_dispatch(dsn_batch *b, int pso, const dsn_arg *args, int nargs, co
         }
     }
     [b->enc dispatchThreadgroups:MTLSizeMake(grid[0], grid[1], grid[2]) threadsPerThreadgroup:MTLSizeMake(tg[0], tg[1], tg[2])];
+    if (g->dup && [g->dup containsObject:g->pipeline_names[(NSUInteger)pso]])
+        [b->enc dispatchThreadgroups:MTLSizeMake(grid[0], grid[1], grid[2]) threadsPerThreadgroup:MTLSizeMake(tg[0], tg[1], tg[2])];
     if (b->cbs) {
         [b->enc endEncoding];
         [b->cb commit];

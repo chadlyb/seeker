@@ -295,7 +295,7 @@ static void test_layer(const dsn_build *bd, int layer) {
     const uint32_t n_exp = (uint32_t)A->n_routed_experts, k = (uint32_t)A->n_activated_experts;
     int logits = scratch(n_exp * 4), ids = scratch(16 * 4), wts = scratch(16 * 4);
     int xq = scratch(D * 2), gs = scratch(I * 2), us = scratch(I * 2), hs = scratch(I * 2), hq = scratch(I * 2);
-    int shared_bf = scratch(D * 2), shared = scratch(D * 4);
+    int shared_bf = scratch(D * 2);
     float route_scale = (float)A->route_scale, limit = (float)A->swiglu_limit;
     uint32_t zero = 0;
     b = dsn_batch_begin(g);
@@ -312,10 +312,6 @@ static void test_layer(const dsn_build *bd, int layer) {
         run(b, pso("swiglu_bf16"), a, 7, (I + 255) / 256, 1, 1, 256, 1);
     }
     linear_mxfp8(b, hs, hq, &w, "ffn.shared_experts.w2", shared_bf, (int32_t)I);
-    {
-        dsn_arg a[] = {BUF(shared_bf), BUF(shared), VAL(D)};
-        run(b, pso("bf16_to_f32"), a, 3, (D + 255) / 256, 1, 1, 256, 1);
-    }
     if (dsn_batch_end(b, NULL, err, sizeof err)) die("moe shared");
 
     // routing: the same experts as the dump, with the same weights?
@@ -342,7 +338,7 @@ static void test_layer(const dsn_build *bd, int layer) {
     printf("{\"step\": %d, \"layer\": %d, \"stage\": \"F.moe.ids\", \"n\": %u, \"same\": %d}\n", step, layer, k, same);
     report(layer, "F.moe.weights", compare_f32(ours_in_ref_order, rw.data, k));
     npy_array rsh = load_point(layer, "moe.shared");
-    report(layer, "F.moe.shared", compare_f32(dsn_gpu_contents(g, shared), rsh.data, D));
+    report(layer, "F.moe.shared", compare_bf16(shared_bf, &rsh));
 
     // routed experts: the dump's ids and weights, so this stage is checked on its own
     const dsn_expert_file *ef = &bd->experts[layer];
@@ -352,7 +348,7 @@ static void test_layer(const dsn_build *bd, int layer) {
             snprintf(err, sizeof err, "%s", ef->path);
             die("expert read");
         }
-    int ref_w = scratch(16 * 4), shared_ref = upload(&rsh, 0);
+    int ref_w = scratch(16 * 4), shared_ref = upload(&rsh, 1);
     memcpy(dsn_gpu_contents(g, ref_w), rw.data, k * 4);
     uint32_t pairs1[16][2], pairs2[16][2];
     for (uint32_t i = 0; i < k; i++) {

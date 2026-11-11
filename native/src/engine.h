@@ -39,6 +39,8 @@ typedef struct {
     // read_fifo puts guesses and demand reads in one queue and never drops a guess, to compare against.
     int read_workers, read_chunk_kib, read_fifo;
     int probe_depth;         // layers the probe runs ahead, each on the one before's provisional output (0: 2)
+    int probe_always;        // run the probe at every layer, not only at layers that wait for reads
+    int probe_full;          // dry layers that run in full; later ones skip attention and the shared expert (negative: all)
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);
@@ -96,6 +98,8 @@ dsn_snapshot *dsn_engine_snapshot(dsn_engine *e);
 void dsn_engine_restore(dsn_engine *e, const dsn_snapshot *s);
 void dsn_snapshot_free(dsn_snapshot *s);
 
+#define DSN_PROBE_DIST 9
+
 typedef struct {
     uint64_t steps, expert_hits, expert_misses, gpu_syncs, spec_reads, spec_used;
     uint64_t spec_dropped;  // guesses whose layer routed without them, dropped before they were fully read
@@ -109,6 +113,13 @@ typedef struct {
     // missing ones, and the missing ones it named
     uint64_t probe_layers, probe_overlap, probe_misses, probe_caught, probe_reads;  // probe_reads: reads it started (PROBE_PREFETCH)
     uint64_t probe_far_layers, probe_far_overlap;  // the same, for layers guessed 2 or more layers ahead
+    // by distance d (1 to DSN_PROBE_DIST - 1; farther counts in the last): layers guessed d layers
+    // ahead, their routed experts the probe named, their misses, and the misses it named
+    uint64_t probe_dist_layers[DSN_PROBE_DIST], probe_dist_overlap[DSN_PROBE_DIST], probe_dist_misses[DSN_PROBE_DIST],
+        probe_dist_caught[DSN_PROBE_DIST];
+    // layers that waited for reads (waiting mode), by read wait: under 1, 2, 4, 8 ms, and longer
+    uint64_t wait_hist[5], probe_dry_layers;  // probe_dry_layers: dry layers the probe ran
+    double wait_hist_s[5];
     double read_s, gpu_wait_s, step_s;  // read_s: time waiting for reads (experts and Engram rows)
 } dsn_engine_stats;
 dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e);

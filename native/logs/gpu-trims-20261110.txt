@@ -1,0 +1,89 @@
+GPU time per token, 2026-11-10. Cached replay of decode700p600 (48 tokens, second pass, every expert cached),
+95 GiB, dsn_run --replay 48 --spec-k 0. Base: 32.7-32.8 ms per token, GPU busy 31.8.
+
+Command-buffer flushing (--flush N; 0 commits only at syncs):
+  flush 8: 32.8 ms   0: 32.7   4: 33.1   16: 32.7   32: 32.5   64: 32.8
+  No effect. (On 2026-11-09, a 41 ms step had only 34.3 ms of GPU busy; that gap is gone.)
+
+In-stream cost by kernel: DSN_DUP=<kernel> runs it twice; ms per token added over the base (32.75).
+Only kernels that don't write in place. A duplicate of a big matvec may find its weights in the
+system cache, so big kernels can read low.
+  hc_mix_partial 0.45   hc_mix_finish 0.55   hc_pre 0.15   hc_post 0.05   rms_norm_bf16 0.25
+  act_quant_bf16 0.45   matvec_bf16_bf16_f32 0.35   router_topk 0.25   swiglu_bf16 0.05   moe_sum 0.15
+  copy_bf16 0.15   index_score 0.05
+  attn_core 3.35
+  qmv_fast_mxfp8_bf16 5.15   qmv2_fast_mxfp8_bf16 1.65   grouped_qmv_fast_mxfp8_bf16 1.65
+  gather2_qmv_fast_mxfp4_bf16 5.15   gather_qmv_mxfp4_bf16 2.15   qmv_affine8_bf16 (head) ~1.95
+
+The isolated --profile (one command buffer per dispatch) adds about 4.6 us per dispatch (39.4 ms
+total against 31.8 busy) and overstates small kernels: bf16_to_f32 showed 36 us per call there.
+
+Bandwidth floor: routed experts 240 records x 18.8 MB = 4.5 GB; dense weights about 165 MB per
+layer = 6.6 GB; head 0.66 GB; about 11.8 GB per token, about 21 ms at 550 GB/s. The dense matvecs
+run at about 500-520 GB/s (wq_b, wo_b: 42 MB in 80 us), the head at about 550.
+
+Tried, all bit-identical (decode160 152 steps vs /tmp/d-ex.jsonl, decode700p600 100 steps vs a
+saved run):
+  - moe_sum reads the shared expert's bf16 output directly; the bf16_to_f32 dispatch is gone:
+    32.7 ms (32.8 before). Kept: one less kernel and buffer.
+  - attn_core output loop loading 8 keys ahead: 33.4 ms. Reverted.
+  - attn_core with one head per threadgroup (64 threadgroups): 34.0 ms. Reverted.
+  - attn_core scoring two keys per pass: 33.0 ms. Reverted.
+  - hc_pre + rms_norm + act_quant fused into hc_pre_norm (two sites per layer, the probe's dry
+    layers, the head; 160 fewer dispatches per token): 32.7-32.8 ms. No gain; reverted.
+  So neither dispatch count nor load latency in attn_core is what costs; the GPU time is the big
+  matvecs near bandwidth, attn_core (about 3.4 ms, cause not found) and about 3 ms of small kernels.
+
+The probe's cost (cached replay, --probe-route --probe-always, 37 dry layers per token at depth 1):
+  full dry layer: 48.8 ms against 31.8 (GPU busy) = 0.46 ms per dry layer; probe startup about 0.05 ms.
+  lite dry layer (--probe-lite: hc mixes and router only): depth 1 35.4 ms, depth 2 (72 dry layers)
+  37.9, depth 4 (136) 42.2 = about 0.07 ms per dry layer.
+Lite accuracy, long1200, --probe-route --probe-lite --probe-depth 8 (full probe in brackets):
+  layers ahead      1          2          3          4          5          6          8
+  named          79% (95)   66% (83)   57% (77)   52% (74)   47% (72)   45% (70)   40% (65)
+  misses named   76% (91)   54% (65)   43% (54)   37% (49)   29% (39)   24% (34)   21% (29)
+  Outputs bit-identical (0 of 1,200 hashes differ; decode160 at depth 4: 0 of 152).
+
+Session benchmark, lite probe variants (dsn_run --replay 0 --probe-prefetch --spec-k 0; all hashes equal to the full-depth-2 run):
+d160 full1 d4: 0 of      152
+BASE full d2 (earlier today): {"kind": "reply", "tokens": 5846, "ms_per_token": 53.8, "tok_s": 18.58, "misses_per_token": 8.2, "reads_per_token": 18.0, "read_wait_ms": 18.4, "nll": 0.22568}
+== session --probe-prefetch --spec-k 0 --probe-full 1 --probe-depth 4
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 653.78, "ms_per_token": 53.1, "tok_s": 18.82, "misses_per_token": 7.3, "read_wait_ms_per_token": 18.7, "gpu_wait_ms_per_token": 31.5, "spec_reads_per_token": 23.9, "spec_used_per_token": 7.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 10.97}
+{"event": "probe", "layers_per_token": 21.99, "named": 0.736, "misses_per_token": 8.89, "misses_named": 0.669, "prefetch_reads_per_token": 23.91, "far_layers_per_token": 12.34, "far_named": 0.569}
+{"event": "miss_causes", "inflight_per_token": 6.12, "probe_wrong_per_token": 2.77, "unprobed_per_token": 4.54, "wait_inflight_only_ms_per_token": 5.83, "wait_with_fresh_ms_per_token": 12.32}
+{"event": "dry_layers", "per_token": 35.40}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [1.96, 6.73, 1.59, 0.27, 0.00], "ms_per_token": [1.10, 11.22, 4.56, 1.25, 0.02]}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 51.6, "tok_s": 19.37, "misses_per_token": 7.3, "reads_per_token": 29.4, "read_wait_ms": 17.4, "nll": 0.09773}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 54.5, "tok_s": 18.36, "misses_per_token": 7.4, "reads_per_token": 33.1, "read_wait_ms": 20.1, "nll": 0.22568}
+hashes vs full d2: 0
+== session --probe-prefetch --spec-k 0 --probe-lite --probe-depth 4
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 705.73, "ms_per_token": 57.4, "tok_s": 17.44, "misses_per_token": 8.4, "read_wait_ms_per_token": 21.4, "gpu_wait_ms_per_token": 33.2, "spec_reads_per_token": 32.5, "spec_used_per_token": 6.0, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 20.94}
+{"event": "probe", "layers_per_token": 22.19, "named": 0.597, "misses_per_token": 9.19, "misses_named": 0.547, "prefetch_reads_per_token": 32.53, "far_layers_per_token": 12.35, "far_named": 0.502}
+{"event": "miss_causes", "inflight_per_token": 5.30, "probe_wrong_per_token": 3.89, "unprobed_per_token": 4.48, "wait_inflight_only_ms_per_token": 5.19, "wait_with_fresh_ms_per_token": 15.52}
+{"event": "dry_layers", "per_token": 36.08}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [1.46, 6.76, 2.05, 0.45, 0.02], "ms_per_token": [0.85, 11.47, 5.96, 2.22, 0.21]}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 55.7, "tok_s": 17.96, "misses_per_token": 8.3, "reads_per_token": 38.9, "read_wait_ms": 19.8, "nll": 0.09773}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 58.9, "tok_s": 16.99, "misses_per_token": 8.4, "reads_per_token": 43.0, "read_wait_ms": 23.2, "nll": 0.22568}
+hashes vs full d2: 0
+== session --probe-prefetch --spec-k 0 --probe-always --probe-lite --probe-depth 2
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 895.26, "ms_per_token": 72.8, "tok_s": 13.74, "misses_per_token": 5.3, "read_wait_ms_per_token": 17.8, "gpu_wait_ms_per_token": 51.9, "spec_reads_per_token": 44.4, "spec_used_per_token": 9.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 20.34}
+{"event": "probe", "layers_per_token": 37.00, "named": 0.718, "misses_per_token": 11.20, "misses_named": 0.611, "prefetch_reads_per_token": 44.37, "far_layers_per_token": 0.00, "far_named": 0.000}
+{"event": "miss_causes", "inflight_per_token": 7.25, "probe_wrong_per_token": 3.95, "unprobed_per_token": 1.35, "wait_inflight_only_ms_per_token": 6.56, "wait_with_fresh_ms_per_token": 10.48}
+{"event": "dry_layers", "per_token": 72.00}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [2.82, 5.07, 1.62, 0.40, 0.01], "ms_per_token": [1.46, 8.83, 4.69, 1.95, 0.11]}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 72.2, "tok_s": 13.85, "misses_per_token": 5.3, "reads_per_token": 49.4, "read_wait_ms": 16.5, "nll": 0.09773}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 73.0, "tok_s": 13.7, "misses_per_token": 5.3, "reads_per_token": 49.9, "read_wait_ms": 19.1, "nll": 0.22568}
+hashes vs full d2: 0
+
+== session, --probe-always (non-blocking at layers that don't wait; all lite there) --probe-full 1 --probe-depth 2:
+d160 always: 0 of      152
+replay (all hits) always lite d2: {"event": "replay", "pass": 1, "tokens": 48, "top_agree": 47, "ms_per_token": 38.0, "expert_misses": 0, "read_ms_per_token": 0.5, "gpu_wait_ms_per_token": 35.3, "gpu_busy_ms_per_token": 37.4}
+== session --probe-prefetch --spec-k 0 --probe-always --probe-full 1 --probe-depth 2
+{"event": "run", "steps": 12305, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 699.12, "ms_per_token": 56.8, "tok_s": 17.60, "misses_per_token": 4.3, "read_wait_ms_per_token": 18.4, "gpu_wait_ms_per_token": 35.3, "spec_reads_per_token": 39.5, "spec_used_per_token": 10.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 23.11}
+{"event": "probe", "layers_per_token": 37.00, "named": 0.780, "misses_per_token": 12.41, "misses_named": 0.730, "prefetch_reads_per_token": 39.50, "far_layers_per_token": 0.00, "far_named": 0.000}
+{"event": "miss_causes", "inflight_per_token": 9.48, "probe_wrong_per_token": 2.94, "unprobed_per_token": 1.35, "wait_inflight_only_ms_per_token": 9.46, "wait_with_fresh_ms_per_token": 8.26}
+{"event": "dry_layers", "per_token": 72.00}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [3.23, 5.37, 1.86, 0.35, 0.01], "ms_per_token": [1.86, 8.94, 5.15, 1.69, 0.08]}
+{"kind": "prompt", "tokens": 6458, "ms_per_token": 56.0, "tok_s": 17.85, "misses_per_token": 4.3, "reads_per_token": 43.7, "read_wait_ms": 17.7, "nll": 0.09773}
+{"kind": "reply", "tokens": 5846, "ms_per_token": 57.4, "tok_s": 17.43, "misses_per_token": 4.3, "reads_per_token": 43.8, "read_wait_ms": 19.1, "nll": 0.22568}
+hashes vs full d2: 0

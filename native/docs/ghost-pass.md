@@ -35,7 +35,27 @@ This reaches the unprobed misses when a miss layer comes before a run of all-hit
 - Each dry layer after the first takes the previous dry layer's shared expert alone. Its picks name 80–83% of the real experts two layers ahead; accuracy further out is unmeasured and will decide the depth cap.
 - `probe_ids` already has a row per layer, and `probe_for[t]` records how far ahead a layer was guessed.
 
-## Questions to answer first, in order
+## Measured: not worth building now
+
+Measured on 2026-11-10 ([log](../logs/ghost-measure-20261110.txt); `dsn_run` prints `probe_by_distance`, `dry_layers` and `read_waits`):
+
+1. **A dry layer costs about 0.46 ms of GPU time.** It runs a layer's whole attention block, its hc ops and its router. Probe startup (the copies, `moe_sum`, `hc_post`) costs only about 0.05 ms. Source: a cached replay of `decode700p600` with `--probe-route --probe-always`, which probes at every layer (37 dry layers per token): 48.8 ms of GPU per token against 31.8 without. The `long1200` runs with `--fill 0` suggested twice that, but with no filler the GPU likely ran at a lower clock.
+2. **Picks lose accuracy with distance.** Share of misses named, at depth 8 in measure-only mode:
+
+   | Layers ahead | 1 | 2 | 3 | 4 | 5 | 6 | 8 |
+   |---|---:|---:|---:|---:|---:|---:|---:|
+   | Session | 90% | 67% | 56% | 49% | 44% | 38% | 35% |
+   | `long1200` | 91% | 65% | 54% | 49% | 39% | 34% | 29% |
+
+3. **The session's read waits are short.** Per token, at the default depth 2: 2.4 waits under 1 ms, 6.3 of 1–2 ms, 1.4 of 2–4 ms and 0.2 of 4–8 ms. A typical wait is about 1.6 ms, and the probe at depth 2 already fills most of it.
+
+So the ghost pass would find room for about 5–8 more dry layers per token, 3–5 layers ahead, where it names half the misses or fewer. Estimated gain: 1–2 ms per token, under 4%. The reads land too fast for the waits it needs.
+
+Both runs at depth 8 left outputs bit-identical (`long1200`: 0 of 1,200 hashes differ; the session: 0 of 12,305), so the dry-pass fixes hold far ahead.
+
+What it points to instead: dry layers cost what real attention costs, so making attention cheaper helps both. And GPU time is now the larger half of each step (TODO item 6).
+
+## The questions it answered
 
 1. **What does one dry layer cost on the GPU?** The chain at depth 2 added 1.9 ms of GPU wait per token, but the number of extra dry layers isn't logged. Measure it with `--profile`, or count far layers in the `probe` event.
 2. **How far ahead do the picks stay useful?** Run `--probe-route --probe-depth 8` (measure only, so outputs don't change) and print the named share by distance.
