@@ -14,6 +14,7 @@
 #include "gpu.h"
 #include "resident.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -193,6 +194,124 @@ static void expert_rows(const dsn_expert_file *ef, int layer) {
     dsn_gpu_free(g, slab);
 }
 
+static float bf16_val(uint16_t b) {
+    uint32_t u = (uint32_t)b << 16;
+    float f;
+    memcpy(&f, &u, 4);
+    return f;
+}
+
+static int ordered(uint16_t b) { return b & 0x8000 ? -(int)(b & 0x7FFF) : (int)b; }
+
+// how far y from a matmul kernel is from the one-row kernel's y1: the largest difference against
+// the largest value, and outputs more than one bf16 step apart
+static void compare_rows(const uint16_t *y1, const uint16_t *ym, size_t n, double *rel, size_t *far) {
+    double dmax = 0, vmax = 0;
+    *far = 0;
+    for (size_t i = 0; i < n; i++) {
+        const double a = bf16_val(y1[i]), d = fabs(a - bf16_val(ym[i]));
+        if (d > dmax) dmax = d;
+        if (fabs(a) > vmax) vmax = fabs(a);
+        *far += abs(ordered(y1[i]) - ordered(ym[i])) > 1;
+    }
+    *rel = vmax ? dmax / vmax : 0;
+}
+
+// The prefill matmul for mxfp8 dense weights: qmm against the one-row kernel over a grid of M rows,
+// and both times
+static void dense_qmm(const st_file *f, const dsn_resident *r, int layer, const char *tensor) {
+    char wn[256], sn[256];
+    snprintf(wn, sizeof wn, "%s.weight", tensor);
+    snprintf(sn, sizeof sn, "%s.scales", tensor);
+    const st_tensor *w = st_find(f, wn), *s = st_find(f, sn);
+    if (!w || !s || w->dtype != DT_U32 || s->dtype != DT_U8) return;
+    int N = (int)w->shape[0], K = (int)w->shape[1] * 4;
+    if (N % 8 || K % 256) return;
+    enum { MMAX = 512 };
+    const int p1 = dsn_gpu_pipeline(g, "qmv_fast_mxfp8_bf16", g_err, sizeof g_err), pm = dsn_gpu_pipeline(g, "qmm_mxfp8_bf16", g_err, sizeof g_err);
+    if (p1 < 0 || pm < 0) die("pipeline");
+    int x = dsn_gpu_alloc(g, (size_t)MMAX * K * 2, g_err, sizeof g_err), y1 = dsn_gpu_alloc(g, (size_t)MMAX * N * 2, g_err, sizeof g_err);
+    int ym = dsn_gpu_alloc(g, (size_t)MMAX * N * 2, g_err, sizeof g_err);
+    if (x < 0 || y1 < 0 || ym < 0) die("alloc");
+    uint16_t *xp = dsn_gpu_contents(g, x);
+    for (size_t i = 0; i < (size_t)MMAX * K; i++) xp[i] = to_bf16(randn());
+    const uint64_t wo = (uint64_t)dsn_resident_offset(r, f, wn), so = (uint64_t)dsn_resident_offset(r, f, sn);
+    for (int M = 64; M <= MMAX; M *= 8) {
+        const uint32_t tg1[3] = {32, 2, 1}, g1[3] = {(uint32_t)M, (uint32_t)(N + 7) / 8, 1};
+        dsn_arg a1[] = {{r->buf, wo, 0, 0}, {r->buf, so, 0, 0}, {x, 0, 0, 0}, {y1, 0, 0, 0}, {-1, 0, &K, 4}, {-1, 0, &N, 4}};
+        double ms1 = 0, msm = 0;
+        if (dsn_gpu_run(g, p1, a1, 6, g1, tg1, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, p1, a1, 6, g1, tg1, REPEATS, &ms1, g_err, sizeof g_err))
+            die(tensor);
+        const uint32_t tgm[3] = {128, 1, 1}, gm[3] = {(uint32_t)(N + 31) / 32, (uint32_t)(M + 31) / 32, 1};
+        dsn_arg am[] = {{r->buf, wo, 0, 0}, {r->buf, so, 0, 0}, {x, 0, 0, 0}, {ym, 0, 0, 0}, {-1, 0, &K, 4}, {-1, 0, &N, 4}, {-1, 0, &M, 4}};
+        if (dsn_gpu_run(g, pm, am, 7, gm, tgm, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, pm, am, 7, gm, tgm, REPEATS, &msm, g_err, sizeof g_err))
+            die(tensor);
+        double rel;
+        size_t far;
+        compare_rows(dsn_gpu_contents(g, y1), dsn_gpu_contents(g, ym), (size_t)M * N, &rel, &far);
+        printf("{\"layer\": %d, \"tensor\": \"%s\", \"kernel\": \"qmm_mxfp8_bf16\", \"N\": %d, \"K\": %d, \"rows\": %d, \"max_diff_rel\": %.2e, "
+               "\"beyond_1_ulp\": %zu, \"of\": %zu, \"one_row_grid_ms\": %.4f, \"qmm_ms\": %.4f}\n",
+               layer, tensor, N, K, M, rel, far, (size_t)M * N, ms1, msm);
+    }
+    dsn_gpu_free(g, x);
+    dsn_gpu_free(g, y1);
+    dsn_gpu_free(g, ym);
+}
+
+// The prefill matmul for one expert's w1 (mxfp4): R rows through gather_qmm in tiles of 32 and 16,
+// rows scattered, against gather_qmv on each row alone
+static void expert_qmm(const dsn_expert_file *ef, int layer) {
+    enum { R = 48 };
+    const dsn_proj *pr = &ef->proj[0];
+    int K = (int)pr->in, N = (int)pr->out;
+    int slab = dsn_gpu_alloc(g, ef->stride, g_err, sizeof g_err);
+    int x = dsn_gpu_alloc(g, (size_t)R * K * 2, g_err, sizeof g_err), y1 = dsn_gpu_alloc(g, (size_t)R * N * 2, g_err, sizeof g_err);
+    int ym = dsn_gpu_alloc(g, (size_t)R * N * 2, g_err, sizeof g_err), pairs = dsn_gpu_alloc(g, R * 8, g_err, sizeof g_err);
+    int tiles = dsn_gpu_alloc(g, 16 * 4, g_err, sizeof g_err), idx = dsn_gpu_alloc(g, R * 4, g_err, sizeof g_err);
+    if (slab < 0 || x < 0 || y1 < 0 || ym < 0 || pairs < 0 || tiles < 0 || idx < 0) die("alloc");
+    if (dsn_expert_read(ef, 7, dsn_gpu_contents(g, slab))) die("read");
+    uint16_t *xp = dsn_gpu_contents(g, x);
+    for (size_t i = 0; i < (size_t)R * K; i++) xp[i] = to_bf16(randn());
+    uint32_t *pp = dsn_gpu_contents(g, pairs), *ip = dsn_gpu_contents(g, idx), *tp = dsn_gpu_contents(g, tiles);
+    for (int i = 0; i < R; i++) pp[2 * i] = (uint32_t)i, pp[2 * i + 1] = 0, ip[i] = (uint32_t)((7 * i) % R);
+    tp[0] = 0, tp[1] = 32, tp[2] = 0, tp[3] = 0, tp[4] = 0, tp[5] = R - 32, tp[6] = 32, tp[7] = 0;
+    struct {
+        uint64_t slot_stride, q_off, s_off;
+        int32_t K, N;
+        uint32_t slots0;
+    } ga = {ef->stride, pr->q_off, pr->s_off, K, N, 1};
+    struct {
+        uint64_t slot_stride, q_off[2], s_off[2];
+        int32_t K, N;
+        uint32_t slots0, n;
+    } g2 = {ef->stride, {pr->q_off, pr->q_off}, {pr->s_off, pr->s_off}, K, N, 1, 2};
+    const int p1 = dsn_gpu_pipeline(g, "gather_qmv_fast_mxfp4_bf16", g_err, sizeof g_err), pm = dsn_gpu_pipeline(g, "gather_qmm_mxfp4_bf16", g_err, sizeof g_err);
+    if (p1 < 0 || pm < 0) die("pipeline");
+    const uint32_t tg1[3] = {32, 2, 1}, g1[3] = {1, (uint32_t)(N + 7) / 8, R}, tgm[3] = {128, 1, 1}, gm[3] = {(uint32_t)(N + 31) / 32, 1, 2};
+    dsn_arg a1[] = {{slab, 0, 0, 0}, {x, 0, 0, 0}, {y1, 0, 0, 0}, {pairs, 0, 0, 0}, {-1, 0, &ga, sizeof ga}, {slab, 0, 0, 0}};
+    dsn_arg am[] = {{slab, 0, 0, 0}, {x, 0, 0, 0}, {ym, 0, 0, 0}, {tiles, 0, 0, 0}, {-1, 0, &g2, sizeof g2},
+                    {slab, 0, 0, 0}, {ym, 0, 0, 0}, {idx, 0, 0, 0}, {idx, 0, 0, 0}};
+    double ms1 = 0, msm = 0;
+    if (dsn_gpu_run(g, p1, a1, 6, g1, tg1, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, p1, a1, 6, g1, tg1, REPEATS, &ms1, g_err, sizeof g_err))
+        die("gather");
+    if (dsn_gpu_run(g, pm, am, 9, gm, tgm, 1, NULL, g_err, sizeof g_err) || dsn_gpu_run(g, pm, am, 9, gm, tgm, REPEATS, &msm, g_err, sizeof g_err))
+        die("gather_qmm");
+    // x row i goes to y row i in both
+    double rel;
+    size_t far;
+    compare_rows(dsn_gpu_contents(g, y1), dsn_gpu_contents(g, ym), (size_t)R * N, &rel, &far);
+    printf("{\"layer\": %d, \"proj\": 0, \"kernel\": \"gather_qmm_mxfp4_bf16\", \"N\": %d, \"K\": %d, \"rows\": %d, \"max_diff_rel\": %.2e, "
+           "\"beyond_1_ulp\": %zu, \"of\": %d, \"one_row_each_ms\": %.4f, \"qmm_ms\": %.4f}\n",
+           layer, N, K, R, rel, far, R * N, ms1, msm);
+    dsn_gpu_free(g, slab);
+    dsn_gpu_free(g, x);
+    dsn_gpu_free(g, y1);
+    dsn_gpu_free(g, ym);
+    dsn_gpu_free(g, pairs);
+    dsn_gpu_free(g, tiles);
+    dsn_gpu_free(g, idx);
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) {
         fprintf(stderr, "usage: dsn_batch_test MODEL_DIR METAL_DIR [LAYER]\n");
@@ -219,8 +338,11 @@ int main(int argc, char **argv) {
         char tensor[256];
         snprintf(tensor, sizeof tensor, "%.*s", (int)(len - 7), n);
         dense_rows(f, &lr, layer, tensor);
+        if (!strcmp(tensor, "attn.wq_b") || !strcmp(tensor, "attn.wo_b") || !strcmp(tensor, "ffn.shared_experts.w1") || !strcmp(tensor, "attn.wq_a"))
+            dense_qmm(f, &lr, layer, tensor);
     }
     expert_rows(&b.experts[layer], layer);
+    expert_qmm(&b.experts[layer], layer);
     dsn_resident_free(&lr);
     dsn_gpu_close(g);
     dsn_build_close(&b);

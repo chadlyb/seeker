@@ -15,3 +15,23 @@ keep -1: prefill 25.29 s (40 tok/s), read wait 5.72 s, gpu busy 15.12 s
 keep 140: prefill 20.30 s (50 tok/s), read wait 6.84 s, gpu busy 9.32 s
   replayed rows 884-1023: 140 steps, KL mean 0.05557 max 1.958, top as exact 132, top as reference 134, NLL 0.9644
   decoded after, 1024-1199: 176 steps, KL mean 0.02280 max 1.059, top as exact 165, top as reference 162, NLL 1.2115
+
+Pipelined blocks (CPU-written values in two halves, block i + 1 encoded while block i runs): exact
+(decode160 --prefill 32, decode700p600 --prefill 100, long1200 --prefill 1024: 0 hashes differ;
+decode160 plain and --batch 6 --trim: 0), 25.48 s, no faster. Split of the 25 s (temporary timers):
+the layers' fronts 12.55 s, the MoE 12.03 s (5.8 s of it read wait), the backs 0.11 s.
+
+Per-kernel profile of a 256-token prefill (dsn_run --prefill 256 --profile; every dispatch timed
+alone, so small kernels read high), ms per token: moe.routed 4.34 (gather_rows4 4.1), attn.out 3.05
+(wo_a's grouped matvec per row 1.91), moe.shared 2.22 (qmv_rows8 2.36), hc 2.13 (hc_mix 1.72),
+attn.core 2.07, attn.proj 1.44, moe.router 0.87, engram 0.71, attn.index 0.45, head 0.37, copies 0.18.
+
+Matmul kernels (dsn_batch_test, layer 20; against the one-row kernel on the same rows):
+  qmm_mxfp8_bf16, 512 rows: wq_b 4.08 ms against 16.12 (max difference 1.2e-3 of the largest value,
+  80 of 16.8M outputs more than one bf16 step apart), wo_b 4.09 against 15.69, wq_a 0.69 against 2.45,
+  shared w1 1.21 against 4.41. At 64 rows: 0.20-0.58 ms against 0.31-2.02.
+  gather_qmm_mxfp4_bf16, 48 rows of one expert's w1: 0.22 ms against 0.24 (9.3e-4, 0 beyond one step).
+prefill_fast (the MoE through them), long1200 --prefill 1024: 25.69 s against 25.46 exact, GPU busy
+14.64 against 15.18; KL against the exact run 0.0255 on the prefilled rows (973 of 1,024 same top
+token), 0.0227 on the 176 decoded after (156 of 176). No gain: an expert gets about 25 rows per layer,
+one partly filled tile, where these kernels are no faster than 4 rows at a time.

@@ -962,3 +962,110 @@ GATHER_AFFINE("gather_qmv_fast_affine2_bf16", 2, true)
 GATHER_AFFINE("gather_qmv_affine2_bf16", 2, false)
 GATHER_AFFINE("gather_qmv_fast_affine3_bf16", 3, true)
 GATHER_AFFINE("gather_qmv_affine3_bf16", 3, false)
+
+// ---- matrix-matrix kernels, for prefill (ours)
+//
+// y[m, n] = Σ_k x[m, k] · W[n, k] over many rows at once, for mxfp8 and mxfp4 weights: a
+// threadgroup of 4 simdgroups computes a 32 × 32 tile of y. Each 32-wide step along K loads the x
+// tile as floats and the weight tile dequantized (one e8m0 scale per row and step, as each group
+// of 32 has one), then multiplies them with 8 × 8 simdgroup matrices. The weights are read once
+// per 32 rows. The sums run in another order than qmv's, and each weight is scaled before the
+// product rather than after a group's sum, so the results differ from qmv by rounding: these
+// kernels are checked against it at the noise floor, not bit for bit.
+
+#define QMM_BM 32
+#define QMM_BN 32
+#define QMM_BK 32
+
+// one tile: x rows xrow(m) for m < count (row stride K) into y rows yrow(m) (row stride N),
+// outputs n0 .. n0 + 31; rows past count are zeros and aren't stored
+template <int bits>
+METAL_FUNC void qmm_mx_tile(const device uint8_t *w, const device uint8_t *scales, const device bfloat16_t *x,
+                            const device uint *xr, uint x0, device bfloat16_t *y, const device uint *yr, uint y0, uint count,
+                            int K, int N, uint n0, threadgroup float *Xs, threadgroup float *Ws, uint sg, uint lid) {
+    const uint lr = lid / 4, lc = (lid % 4) * 8;  // this thread's row and first column in a 32 × 32 tile
+    const ulong row_bytes = (ulong)K * bits / 8;
+    const bool have_x = lr < count, have_w = n0 + lr < (uint)N;
+    const device bfloat16_t *xp = x + (ulong)(xr ? xr[x0 + (have_x ? lr : 0)] : x0 + (have_x ? lr : 0)) * K + lc;
+    const device uint8_t *wp = w + (ulong)(have_w ? n0 + lr : n0) * row_bytes + lc * bits / 8;
+    const device uint8_t *sp = scales + (ulong)(have_w ? n0 + lr : n0) * (K / 32);
+    simdgroup_float8x8 acc[2][2];
+    for (int i = 0; i < 2; i++)
+        for (int j = 0; j < 2; j++) acc[i][j] = simdgroup_float8x8(0);
+    const uint sr = (sg / 2) * 16, sc = (sg % 2) * 16;
+    for (int k0 = 0; k0 < K; k0 += QMM_BK) {
+        for (int i = 0; i < 8; i++) Xs[lr * QMM_BK + lc + i] = have_x ? float(xp[k0 + i]) : 0.0f;
+        const float s = dequantize_scale<float, 32>(sp[k0 / 32]);
+        if constexpr (bits == 8) {
+            for (int i = 0; i < 8; i++) Ws[lr * QMM_BK + lc + i] = have_w ? s * Dequantize<8>{}(wp[k0 + i]) : 0.0f;
+        } else {
+            for (int i = 0; i < 4; i++) {
+                const uint8_t q = wp[k0 / 2 + i];
+                Ws[lr * QMM_BK + lc + 2 * i] = have_w ? s * Dequantize<4>{}(q) : 0.0f;
+                Ws[lr * QMM_BK + lc + 2 * i + 1] = have_w ? s * Dequantize<4>{}(q >> 4) : 0.0f;
+            }
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (int kk = 0; kk < QMM_BK; kk += 8) {
+            simdgroup_float8x8 a[2], bt[2];
+            for (int i = 0; i < 2; i++) simdgroup_load(a[i], Xs + (sr + 8 * i) * QMM_BK + kk, QMM_BK);
+            for (int j = 0; j < 2; j++) simdgroup_load(bt[j], Ws + (sc + 8 * j) * QMM_BK + kk, QMM_BK, ulong2(0, 0), true);
+            for (int i = 0; i < 2; i++)
+                for (int j = 0; j < 2; j++) simdgroup_multiply_accumulate(acc[i][j], a[i], bt[j], acc[i][j]);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    // through threadgroup memory, so each thread stores whole rows' runs
+    for (int i = 0; i < 2; i++)
+        for (int j = 0; j < 2; j++) simdgroup_store(acc[i][j], Xs + (sr + 8 * i) * QMM_BN + sc + 8 * j, QMM_BN);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (lr < count) {
+        device bfloat16_t *yp = y + (ulong)(yr ? yr[y0 + lr] : y0 + lr) * N + n0 + lc;
+        for (int i = 0; i < 8; i++)
+            if (n0 + lc + i < (uint)N) yp[i] = bfloat16_t(Xs[lr * QMM_BN + lc + i]);
+    }
+}
+
+// Dense: x [M, K] into y [M, N]. Grid (⌈N/32⌉, ⌈M/32⌉), threadgroups of 128.
+template <int bits>
+[[kernel]] void qmm_mx(const device uint32_t *w [[buffer(0)]], const device uint8_t *scales [[buffer(1)]],
+                       const device bfloat16_t *x [[buffer(2)]], device bfloat16_t *y [[buffer(3)]], const constant int &K [[buffer(4)]],
+                       const constant int &N [[buffer(5)]], const constant int &M [[buffer(6)]], uint3 tid [[threadgroup_position_in_grid]],
+                       uint sg [[simdgroup_index_in_threadgroup]], uint lid [[thread_index_in_threadgroup]]) {
+    threadgroup float Xs[QMM_BM * QMM_BK], Ws[QMM_BN * QMM_BK];
+    const uint m0 = tid.y * QMM_BM;
+    qmm_mx_tile<bits>((const device uint8_t *)w, scales, x, nullptr, m0, y, nullptr, m0, min((uint)QMM_BM, (uint)M - m0), K, N,
+                      tid.x * QMM_BN, Xs, Ws, sg, lid);
+}
+
+// Experts: tile t multiplies up to 32 rows that route to the expert in cache slot tiles[t].slot,
+// x rows xr[first ..] into y rows yr[first ..], with one or two projections (w1 and w3: z below
+// n is projection 0 into y0, the rest projection 1 into y1). Grid (⌈N/32⌉, 1, n * projections).
+struct qmm_tile_t {
+    uint slot;
+    uint count;
+    uint first;
+    uint pad;
+};
+
+template <int bits>
+[[kernel]] void gather_qmm_mx(const device uint8_t *slab0 [[buffer(0)]], const device bfloat16_t *x [[buffer(1)]],
+                              device bfloat16_t *y0 [[buffer(2)]], const device qmm_tile_t *tiles [[buffer(3)]],
+                              const constant gather2_args &a [[buffer(4)]], const device uint8_t *slab1 [[buffer(5)]],
+                              device bfloat16_t *y1 [[buffer(6)]], const device uint *xr [[buffer(7)]], const device uint *yr [[buffer(8)]],
+                              uint3 tid [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                              uint lid [[thread_index_in_threadgroup]]) {
+    threadgroup float Xs[QMM_BM * QMM_BK], Ws[QMM_BN * QMM_BK];
+    const uint j = tid.z >= a.n, ti = tid.z - j * a.n;
+    const qmm_tile_t t = tiles[ti];
+    const device uint8_t *rec = t.slot < a.slots0 ? slab0 + (ulong)t.slot * a.slot_stride : slab1 + (ulong)(t.slot - a.slots0) * a.slot_stride;
+    qmm_mx_tile<bits>(rec + a.q_off[j], rec + a.s_off[j], x, xr, t.first, j ? y1 : y0, yr, t.first, t.count, a.K, a.N,
+                      tid.x * QMM_BN, Xs, Ws, sg, lid);
+}
+
+template [[host_name("qmm_mxfp8_bf16")]] [[kernel]] void qmm_mx<8>(const device uint32_t *, const device uint8_t *, const device bfloat16_t *,
+                                                                  device bfloat16_t *, const constant int &, const constant int &,
+                                                                  const constant int &, uint3, uint, uint);
+template [[host_name("gather_qmm_mxfp4_bf16")]] [[kernel]] void gather_qmm_mx<4>(
+    const device uint8_t *, const device bfloat16_t *, device bfloat16_t *, const device qmm_tile_t *, const constant gather2_args &,
+    const device uint8_t *, device bfloat16_t *, const device uint *, const device uint *, uint3, uint, uint);

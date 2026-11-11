@@ -7,7 +7,7 @@
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
 //             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late [--probe-depth 2] [--probe-always] [--probe-lite | --probe-full N]]
 //             [--read-workers 8] [--read-chunk-kib 1024 (-1: whole records)] [--read-fifo]
-//             [--save-logits FILE] [--compare-logits FILE] [--dump-routes FILE] [--prefill N [--prefill-keep 140]] [--profile]
+//             [--save-logits FILE] [--compare-logits FILE] [--dump-routes FILE] [--prefill N [--prefill-keep 140] [--prefill-fast]] [--profile]
 //
 // Each step also prints the NLL of the text's next token. --save-logits writes every step's logits to
 // FILE (f32); a later run with --compare-logits FILE prints each step's KL from them, for a lossy
@@ -74,6 +74,38 @@ static double logsumexp(const float *x, int n, int *top) {
     return m + log(s);
 }
 
+// --profile's table, per token over `tokens`: GPU time by kernel (label and kernel name), then
+// by phase (the label before the space); profiling off afterwards
+static void print_profile(dsn_gpu *g, int tokens) {
+    int n = dsn_gpu_profile_entries(g);
+    double total = 0;
+    uint64_t dispatches = 0;
+    const char *phases[64];
+    double phase_ms[64] = {0};
+    uint64_t phase_calls[64] = {0};
+    int np = 0;
+    for (int i = 0; i < n; i++) {
+        const char *name;
+        double ms;
+        uint64_t calls;
+        dsn_gpu_profile_entry(g, i, &name, &ms, &calls);
+        total += ms;
+        dispatches += calls;
+        size_t len = strcspn(name, " ");
+        int p = 0;
+        while (p < np && (strlen(phases[p]) != len || strncmp(phases[p], name, len))) p++;
+        if (p == np && np < 64) phases[np++] = strndup(name, len);
+        if (p < 64) phase_ms[p] += ms, phase_calls[p] += calls;
+        printf("{\"event\": \"kernel\", \"name\": \"%s\", \"ms_per_token\": %.3f, \"calls_per_token\": %.1f, \"us_per_call\": %.1f}\n", name,
+               ms / tokens, (double)calls / tokens, ms / calls * 1e3);
+    }
+    for (int p = 0; p < np; p++)
+        printf("{\"event\": \"phase\", \"name\": \"%s\", \"ms_per_token\": %.3f, \"calls_per_token\": %.1f}\n", phases[p], phase_ms[p] / tokens,
+               (double)phase_calls[p] / tokens);
+    printf("{\"event\": \"profile\", \"gpu_ms_per_token\": %.2f, \"dispatches_per_token\": %.0f}\n", total / tokens, (double)dispatches / tokens);
+    dsn_gpu_profile(g, 0);
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) {
         fprintf(stderr, "usage: dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20]\n");
@@ -84,7 +116,7 @@ int main(int argc, char **argv) {
     int replay = 20, profile = 0, flush = 8, spec_k = 3, fill = 1000, batch = 1, trim = 0, prefill = 0, prefill_keep = -1, nowait = NOWAIT_OFF;
     int nowait_max = 6;
     double nowait_mass = 0;
-    int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
+    int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, prefill_fast = 0, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
     uint64_t trim_rng = 1;
     const char *save_path = NULL, *cmp_path = NULL, *routes_path = NULL;
     for (int i = 4; i < argc; i++) {
@@ -97,6 +129,7 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--batch")) batch = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--prefill")) prefill = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--prefill-keep")) prefill_keep = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--prefill-fast")) prefill_fast = 1;
         else if (!strcmp(argv[i], "--trim")) trim = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--nowait")) {
             const char *m = argv[++i];
@@ -126,7 +159,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth, probe_always, probe_full};
+    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth, probe_always, probe_full, prefill_fast};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {
@@ -206,11 +239,14 @@ int main(int argc, char **argv) {
         for (size_t i = 0; i < dsteps->len; i++) dumped |= n == 1 && (int)dsteps->items[i].number == s;
         dsn_engine_keep_layer_outputs(e, dumped ? keep : NULL);
         for (int r = 0; r < n; r++) toks[r] = (int)tokens->items[s + r].number;
+        // --profile with --prefill: the prefill too, timing every dispatch on its own
+        if (s == (int)P && prefill && profile) dsn_gpu_profile(dsn_engine_gpu(e), 1);
         if (s == (int)P && prefill ? dsn_engine_prefill(e, toks, n, prefill_keep, all_logits, 1, err, sizeof err)
                                      : dsn_engine_forward(e, toks, n, all_logits, err, sizeof err)) {
             fprintf(stderr, "step %d: %s\n", s, err);
             return 1;
         }
+        if (s == (int)P && prefill && profile) print_profile(dsn_engine_gpu(e), n);
         if (routes_f && n == 1) fwrite(routes, sizeof *routes, n_route, routes_f);
         if (trim && n > 1 && !(s == (int)P && prefill)) {
             // keep a pseudo-random 1..n rows, as a partial accept would; the rest are fed again next
@@ -396,38 +432,7 @@ int main(int argc, char **argv) {
                    pass, replay, ok, dt / replay * 1e3, (unsigned long long)st.expert_misses, st.read_s / replay * 1e3,
                    st.gpu_wait_s / replay * 1e3, busy / replay * 1e3);
         }
-        if (profile) {
-            dsn_gpu *g = dsn_engine_gpu(e);
-            int n = dsn_gpu_profile_entries(g);
-            double total = 0;
-            uint64_t dispatches = 0;
-            // by phase: the label before the space
-            const char *phases[64];
-            double phase_ms[64] = {0};
-            uint64_t phase_calls[64] = {0};
-            int np = 0;
-            for (int i = 0; i < n; i++) {
-                const char *name;
-                double ms;
-                uint64_t calls;
-                dsn_gpu_profile_entry(g, i, &name, &ms, &calls);
-                total += ms;
-                dispatches += calls;
-                size_t len = strcspn(name, " ");
-                int p = 0;
-                while (p < np && (strlen(phases[p]) != len || strncmp(phases[p], name, len))) p++;
-                if (p == np && np < 64) phases[np++] = strndup(name, len);
-                if (p < 64) phase_ms[p] += ms, phase_calls[p] += calls;
-                printf("{\"event\": \"kernel\", \"name\": \"%s\", \"ms_per_token\": %.3f, \"calls_per_token\": %.1f, \"us_per_call\": %.1f}\n",
-                       name, ms / replay, (double)calls / replay, ms / calls * 1e3);
-            }
-            for (int p = 0; p < np; p++)
-                printf("{\"event\": \"phase\", \"name\": \"%s\", \"ms_per_token\": %.3f, \"calls_per_token\": %.1f}\n", phases[p],
-                       phase_ms[p] / replay, (double)phase_calls[p] / replay);
-            printf("{\"event\": \"profile\", \"gpu_ms_per_token\": %.2f, \"dispatches_per_token\": %.0f}\n", total / replay,
-                   (double)dispatches / replay);
-            dsn_gpu_profile(g, 0);
-        }
+        if (profile) print_profile(dsn_engine_gpu(e), replay);
         dsn_snapshot_free(snap);
     }
     json_free(&meta);

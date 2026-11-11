@@ -41,6 +41,7 @@ typedef struct {
     int probe_depth;         // layers the probe runs ahead, each on the one before's provisional output (0: 2)
     int probe_always;        // run the probe at every layer, not only at layers that wait for reads
     int probe_full;          // dry layers that run in full; later ones skip attention and the shared expert (negative: all)
+    int prefill_fast;        // prefill's MoE through matmul kernels: equal to the exact path to rounding, not bit for bit
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);
