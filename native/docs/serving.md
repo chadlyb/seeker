@@ -16,7 +16,7 @@ Starting from an empty sequence needed one engine addition, `dsn_engine_reset`. 
 
 Python runs from [server/pyhost.c](../../server/pyhost.c), a main program that `run-server.sh` builds on the Mac and starts in place of the venv's python. macOS decides some of Metal's behavior by the SDK the process's main program was linked against. The venv's python is a standalone build linked against SDK 15.5, and under it the same engine code prefilled at 83 tok/s where a program built on the Mac reached 133 ([log](../logs/serving-host-20261111.txt)). The interpreter and its packages are the same; only the main program differs.
 
-**Still open: launchd's priority.** A server started by m5ctl's LaunchDaemon runs at priority 20, a shell's processes at 31. Under that clamp `dsn_run` prefilled 34% slower and decoded 12% slower, with more read wait. A request from inside the engine didn't lift it. `ProcessType` `Interactive` in the LaunchDaemon's plist should; it needs sudo and isn't tried.
+**launchd's priority.** m5ctl's LaunchDaemon needs `ProcessType` `Interactive` in its plist (set on 2026-11-11). Without it launchd runs m5ctl and the servers it starts at priority 20, where a shell's processes run at 31, and the engine's threads couldn't raise themselves. With it they run at 31–37, and one 9,908-token prompt over HTTP prefills at 140 tok/s against 123, with 14 s of read wait against 24 ([log](../logs/serving-host-20261111.txt)).
 
 ## What's missing
 

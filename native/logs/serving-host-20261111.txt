@@ -55,3 +55,9 @@ The committed tree at the day's end (reference runs now in ~/dsnative-ref/runs o
   the realistic session:
 {"event": "session", "prompt_tokens": 8252, "prefill_s": 86.1, "prefill_tok_s": 95.9, "reply_tokens": 5847, "decode_s": 299.6, "decode_tok_s": 19.52, "total_s": 385.7}
 {"event": "quality", "nll_steps": 5858, "nll_mean": 0.22873}
+
+launchd's priority, fixed the same evening: ProcessType Interactive added to m5ctl's LaunchDaemon plist
+(PlistBuddy, then launchctl bootout and bootstrap). Thread priorities by ps -M: m5ctl 31; the server idle 31 (two at 20);
+during a prefill 37 and 31. Before: all at 20. The same 9,908-token request as above, cold cache, under m5ctl:
+{"event": "request", "time": "19:42:30", "finish": "stop", "prompt_tokens": 9908, "reused_tokens": 0, "prefill_s": 70.79, "prefill_tok_s": 140.0, "output_tokens": 4, "decode_s": 0.44, "decode_tok_s": 9.06, "expert_misses": 3712, "read_wait_s": 14.43, "engine": "dsnative"}
+against 80.5 s, 123.1 tok/s and 23.8 s of read wait before. dsn_run standalone does that prompt length at about 143 tok/s.
