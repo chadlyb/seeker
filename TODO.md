@@ -4,7 +4,7 @@ Converter-specific items are in [converter/TODO.md](converter/TODO.md). Server l
 
 ## Target
 
-Reach 20–25 tok/s in real decode, with reads still real and no loss of quality. Real agent sessions now decode at about 15 tok/s with speculative decoding and the speed patches ([results](PERFORMANCE.md#speed-patches)).
+Reach 20–25 tok/s in real decode, with reads still real and no loss of quality. Under the reference runtime, real agent sessions decode at about 15 tok/s with speculative decoding and the speed patches ([results](PERFORMANCE.md#speed-patches)). Under dsnative, replies decode at 19.5 tok/s exact, and at about 22–23 with its optional no-wait mode at +0.1–0.4% NLL ([native/TODO.md](native/TODO.md)).
 
 ## Imminent
 

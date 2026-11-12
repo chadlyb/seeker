@@ -68,7 +68,10 @@ Terms are in the project's [GLOSSARY.md](../GLOSSARY.md).
 | `src/resident.c` | Copies dense tensors into GPU buffers at aligned offsets |
 | `metal/quantized.metal` | Quantized matrix-vector kernels: dense `mxfp8`, expert `mxfp4`, the 8-bit head |
 | `metal/ops.metal` | Every other op of a decode step: hc mixes, norms, fake-quant, RoPE, attention, routing, Engram |
-| `src/engine.c` | The decode engine: weights on the GPU, the sequence state, the expert cache, one step per token |
+| `src/engine.c` | The engine: weights on the GPU, the sequence state, the expert cache, decoding one token per step, and prefill |
+| `src/readq.c` | The read queue: expert records read in chunks by worker threads, demand reads before guesses |
+| `src/dsnative.c`, `src/dsnative.h` | The C API for other languages, built as `build/libdsnative.dylib` |
+| `metal/nax.metal` | Kernels on the M5's matrix units: prefill's matmuls, attention's core, the indexer's score |
 | `src/npy.c` | Reads the reference dumps' `.npy` files |
 | `src/dsn_inspect.c`, `src/dsn_kernels.c`, `src/dsn_layer_test.c`, `src/dsn_run.c`, `src/metal_smoke.m` | The tools above |
 | `tests/` | Checks against MLX and the reference runtime |

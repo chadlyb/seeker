@@ -26,7 +26,11 @@ pkill -f dsserve.py
 ~/deepinfer-smoke/run-server.sh --engine native --native ~/dsnative --cache-gb 95
 ```
 
-Sampling, grammars and the API are the same. Prefill is exact but slower than the reference's for now, and decoding is plain, without DSpark. [test_native.py](test_native.py) checks the engine through the same interface without HTTP.
+Sampling, grammars and the API are the same. Over a recorded agent session, prompts prefill at about 96 tok/s and replies decode at 19.5 tok/s, both faster than the reference; decoding is plain, without DSpark. Two optional, lossy settings trade a little accuracy for speed: `--native-nowait-mass 0.85` and `--native-prefill-keep 140` ([native/docs/serving.md](../native/docs/serving.md#running-it)). [test_native.py](test_native.py) checks the engine through the same interface without HTTP.
+
+`run-server.sh` does two things before it starts the server, under either engine:
+- **It refuses to start beside another engine:** a llama.cpp server, a dsnative tool, another dsserve, or a model held by llmster. Two engines at once wired all memory and panicked the Mac. `DSSERVE_ALLOW_OTHERS=1` skips the check.
+- **It starts Python from `pyhost`,** which it builds from [pyhost.c](pyhost.c) when missing or out of date. The venv's python is linked against an old macOS SDK, and Metal work ran about 40% slower under it ([native/docs/serving.md](../native/docs/serving.md#the-host-program)).
 
 `run-server.sh` turns on these speed changes by default:
 - the one-kernel hc Sinkhorn (`DEEPINFER_HC_KERNEL`),

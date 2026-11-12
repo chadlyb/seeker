@@ -102,6 +102,16 @@ DSpark drafts up to 5 tokens with three small draft layers (`M0`–`M2`), then t
 
 Within a batch, row i attends to the window, the compressed rows, and rows 0..i of the batch, as decoding them in turn would. The draft layers take their own route (no compressor or indexer, a 128-slot window seeded from the full model's hidden states, and the batch attending to itself in both directions) and are checked against the reference.
 
+## Prefill
+
+A prompt goes through layer by layer, not token by token ([docs/prefill.md](docs/prefill.md)):
+- **A span** of up to 8,192 tokens runs each layer over all its rows before the next layer, so each expert is read once for the span. What a row carries between layers sits in buffers allocated for the span.
+- **A chunk** of 2,048 rows is what a layer's working buffers hold at once.
+- **A block** of rows goes through attention together: 8 rows as in a forward, or 32 when the projections ran over all rows first (`prefill_fast`). The compressor and indexer still go row by row, in token order, and the core takes the block's rows in one dispatch.
+- **The MoE** runs once per chunk, expert by expert, over the rows that routed to each.
+
+Each row's arithmetic is a decoding step's, so the exact path leaves the state that decoding the prompt token by token would. `prefill_fast` puts the dense and expert products through matmul kernels, equal to that to rounding.
+
 ## Correctness
 
 The reference runtime is what dsnative checks against. [smoke/dump_reference.py](../smoke/dump_reference.py) prefills a few fixed tokens, saves the whole sequence state, then decodes one token at a time, saving each layer's activations at chosen steps: the hc mixes, attention's input and output, the routing, the shared expert, the ffn output, each block's output, and the logits. The engine loads that state, runs the same steps, and compares at the same points. The dump is deterministic: two runs give identical arrays.

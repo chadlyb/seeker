@@ -68,6 +68,8 @@ A cold 1,024-token prefill reads about 214 GB; the session's turns, with a warm 
 
 That turn now takes 14.7 s (118 tok/s) and reads 98 GB. The realistic session's prefill takes 92.6 s against 151.6, and its decoding 299.3 s against 310.2. Big turns are GPU-bound again. Per token, with each dispatch timed alone: attention's core 2.0 ms (row by row), attention's output projections 1.5, the routed experts 1.2, Engram's projection 0.7 (one 157 MB matvec per row).
 
+**Fuller dispatches.** Attention's core then got a row dimension: one dispatch runs a block's rows, where a row alone left most of the GPU idle. And with the projections run outside the block (`prefill_fast`), a block holds 32 rows where it held 8, a quarter of the sync points. The 1,731-token turn takes 12.2 s (142 tok/s), a 6,144-token prompt from a cold cache 40.9 s (150 tok/s), and the realistic session's prefill 86.1 s. Each row's arithmetic is unchanged: the session slice's logits match the 8-row-block run at every step.
+
 ## The plan, in phases
 
 ### Phase A: a layer-major prefill from today's kernels (exact)

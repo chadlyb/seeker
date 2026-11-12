@@ -31,6 +31,11 @@ Converter-only terms (stage, task, manifest, stride and others) are in [converte
 - **Layer-major prefill:** dsnative's prefill, which runs each layer over every prompt token before the next layer, so each expert is read once for all its tokens.
 - **Attention split:** in dsnative's fast prefill (`prefill_fast`), attention's projections run as matmuls over all of a layer's rows, and only its core goes block by block.
 - **Prefill read-ahead:** in dsnative's prefill (`prefill_ahead`), the next layer's router runs on the current layer's rows, and the experts it picks are read as guesses while the current layer computes.
+- **Span and chunk (prefill):** dsnative prefills a prompt in spans of up to 8,192 tokens. Within a span, each layer runs over all the rows before the next layer, 2,048 rows (a chunk) at a time, so each expert is read once for the span.
+- **Cold record:** an expert record at the cold end of the cache, the first to be replaced. Guesses go in cold, and so do the records a prefill layer read, so they replace each other and not what decoding used.
+- **No-wait mode:** dsnative's optional, lossy decoding. A routed expert that isn't in the cache yet is left out, the lightest first, while the experts kept carry a set share of the routing weight (85% in the served entry).
+- **Matrix units:** the M5 GPU's matrix-multiply hardware, reached through Metal 4's MetalPerformancePrimitives. dsnative runs prefill's matmuls, attention's core and the indexer's score on them.
+- **Host program (pyhost):** the small main program, built on the Mac, that starts dsserve's Python. Metal ran slower in a process whose main program was linked against an old macOS SDK.
 - **Prefix reuse:** skipping prefill for the part of a new prompt that matches what the model already processed.
 - **Miss / read:** a miss is a routed expert the cache lacks when the layer needs it. Reads count every record loaded from the SSD, guesses included. The reference runtime and dsnative count misses differently, so their comparisons use reads.
 - **Demand read:** a read of an expert its layer has routed to and is waiting for, as opposed to a guess. dsnative's read queue serves demand reads first, and a guess its layer routes to becomes one.
