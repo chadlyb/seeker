@@ -1,0 +1,55 @@
+{"event": "setup", "files": 40, "drives": 2, "record_bytes": 18808832, "rounds": 20}
+{"event": "stripe", "share": 0.00, "records": 1, "gb_s": 10.67, "land_mean_ms": 1.76, "all_landed_ms": 1.76, "all_landed_max_ms": 2.07}
+{"event": "stripe", "share": 0.00, "records": 2, "gb_s": 12.13, "land_mean_ms": 2.45, "all_landed_ms": 3.10, "all_landed_max_ms": 3.35}
+{"event": "stripe", "share": 0.00, "records": 4, "gb_s": 13.18, "land_mean_ms": 3.78, "all_landed_ms": 5.71, "all_landed_max_ms": 5.81}
+{"event": "stripe", "share": 0.00, "records": 8, "gb_s": 13.66, "land_mean_ms": 6.41, "all_landed_ms": 11.01, "all_landed_max_ms": 11.20}
+{"event": "stripe", "share": 0.00, "records": 16, "gb_s": 13.96, "land_mean_ms": 11.68, "all_landed_ms": 21.56, "all_landed_max_ms": 21.95}
+{"event": "stripe", "share": 0.20, "records": 1, "gb_s": 10.96, "land_mean_ms": 1.72, "all_landed_ms": 1.72, "all_landed_max_ms": 3.14}
+{"event": "stripe", "share": 0.20, "records": 2, "gb_s": 15.03, "land_mean_ms": 2.00, "all_landed_ms": 2.50, "all_landed_max_ms": 2.70}
+{"event": "stripe", "share": 0.20, "records": 4, "gb_s": 16.30, "land_mean_ms": 3.06, "all_landed_ms": 4.62, "all_landed_max_ms": 4.86}
+{"event": "stripe", "share": 0.20, "records": 8, "gb_s": 16.91, "land_mean_ms": 5.26, "all_landed_ms": 8.90, "all_landed_max_ms": 9.08}
+{"event": "stripe", "share": 0.20, "records": 16, "gb_s": 17.24, "land_mean_ms": 9.55, "all_landed_ms": 17.46, "all_landed_max_ms": 18.09}
+{"event": "stripe", "share": 0.25, "records": 1, "gb_s": 12.84, "land_mean_ms": 1.46, "all_landed_ms": 1.46, "all_landed_max_ms": 1.57}
+{"event": "stripe", "share": 0.25, "records": 2, "gb_s": 15.53, "land_mean_ms": 1.96, "all_landed_ms": 2.42, "all_landed_max_ms": 2.62}
+{"event": "stripe", "share": 0.25, "records": 4, "gb_s": 17.23, "land_mean_ms": 2.92, "all_landed_ms": 4.37, "all_landed_max_ms": 4.62}
+{"event": "stripe", "share": 0.25, "records": 8, "gb_s": 18.03, "land_mean_ms": 4.93, "all_landed_ms": 8.34, "all_landed_max_ms": 8.48}
+{"event": "stripe", "share": 0.25, "records": 16, "gb_s": 18.47, "land_mean_ms": 8.88, "all_landed_ms": 16.29, "all_landed_max_ms": 16.55}
+{"event": "stripe", "share": 0.30, "records": 1, "gb_s": 13.01, "land_mean_ms": 1.45, "all_landed_ms": 1.45, "all_landed_max_ms": 1.68}
+{"event": "stripe", "share": 0.30, "records": 2, "gb_s": 16.02, "land_mean_ms": 1.93, "all_landed_ms": 2.35, "all_landed_max_ms": 2.54}
+{"event": "stripe", "share": 0.30, "records": 4, "gb_s": 18.05, "land_mean_ms": 2.82, "all_landed_ms": 4.17, "all_landed_max_ms": 4.44}
+{"event": "stripe", "share": 0.30, "records": 8, "gb_s": 19.14, "land_mean_ms": 4.68, "all_landed_ms": 7.86, "all_landed_max_ms": 8.10}
+{"event": "stripe", "share": 0.30, "records": 16, "gb_s": 19.66, "land_mean_ms": 8.40, "all_landed_ms": 15.31, "all_landed_max_ms": 15.57}
+{"event": "stripe", "share": 0.35, "records": 1, "gb_s": 14.48, "land_mean_ms": 1.30, "all_landed_ms": 1.30, "all_landed_max_ms": 1.65}
+{"event": "stripe", "share": 0.35, "records": 2, "gb_s": 16.42, "land_mean_ms": 1.86, "all_landed_ms": 2.29, "all_landed_max_ms": 2.42}
+{"event": "stripe", "share": 0.35, "records": 4, "gb_s": 17.06, "land_mean_ms": 2.92, "all_landed_ms": 4.41, "all_landed_max_ms": 4.67}
+{"event": "stripe", "share": 0.35, "records": 8, "gb_s": 17.26, "land_mean_ms": 5.03, "all_landed_ms": 8.72, "all_landed_max_ms": 9.43}
+{"event": "stripe", "share": 0.35, "records": 16, "gb_s": 17.19, "land_mean_ms": 9.27, "all_landed_ms": 17.51, "all_landed_max_ms": 18.67}
+{"event": "stripe", "share": 0.40, "records": 1, "gb_s": 12.71, "land_mean_ms": 1.48, "all_landed_ms": 1.48, "all_landed_max_ms": 1.57}
+{"event": "stripe", "share": 0.40, "records": 2, "gb_s": 14.14, "land_mean_ms": 2.10, "all_landed_ms": 2.66, "all_landed_max_ms": 2.72}
+{"event": "stripe", "share": 0.40, "records": 4, "gb_s": 15.07, "land_mean_ms": 3.23, "all_landed_ms": 4.99, "all_landed_max_ms": 5.48}
+{"event": "stripe", "share": 0.40, "records": 8, "gb_s": 15.42, "land_mean_ms": 5.62, "all_landed_ms": 9.76, "all_landed_max_ms": 10.34}
+{"event": "stripe", "share": 0.40, "records": 16, "gb_s": 15.23, "land_mean_ms": 10.52, "all_landed_ms": 19.76, "all_landed_max_ms": 20.68}
+{"event": "lanes", "guesses": 2, "demand": 1, "mode": "one-drive", "share": 0.00, "demand_landed_ms": 1.90, "demand_landed_max_ms": 2.03, "guesses_landed_ms": 4.28}
+{"event": "lanes", "guesses": 2, "demand": 1, "mode": "lane", "share": 1.00, "demand_landed_ms": 1.66, "demand_landed_max_ms": 1.78, "guesses_landed_ms": 6.11}
+{"event": "lanes", "guesses": 2, "demand": 1, "mode": "stripe", "share": 0.25, "demand_landed_ms": 1.54, "demand_landed_max_ms": 1.69, "guesses_landed_ms": 3.42}
+{"event": "lanes", "guesses": 2, "demand": 1, "mode": "stripe", "share": 0.30, "demand_landed_ms": 1.89, "demand_landed_max_ms": 1.97, "guesses_landed_ms": 3.20}
+{"event": "lanes", "guesses": 2, "demand": 2, "mode": "one-drive", "share": 0.00, "demand_landed_ms": 3.24, "demand_landed_max_ms": 3.38, "guesses_landed_ms": 5.63}
+{"event": "lanes", "guesses": 2, "demand": 2, "mode": "lane", "share": 1.00, "demand_landed_ms": 3.10, "demand_landed_max_ms": 4.32, "guesses_landed_ms": 6.22}
+{"event": "lanes", "guesses": 2, "demand": 2, "mode": "stripe", "share": 0.25, "demand_landed_ms": 2.54, "demand_landed_max_ms": 2.63, "guesses_landed_ms": 4.37}
+{"event": "lanes", "guesses": 2, "demand": 2, "mode": "stripe", "share": 0.30, "demand_landed_ms": 2.79, "demand_landed_max_ms": 2.85, "guesses_landed_ms": 4.16}
+{"event": "lanes", "guesses": 2, "demand": 4, "mode": "one-drive", "share": 0.00, "demand_landed_ms": 5.88, "demand_landed_max_ms": 6.01, "guesses_landed_ms": 8.29}
+{"event": "lanes", "guesses": 2, "demand": 4, "mode": "lane", "share": 1.00, "demand_landed_ms": 5.65, "demand_landed_max_ms": 5.85, "guesses_landed_ms": 6.23}
+{"event": "lanes", "guesses": 2, "demand": 4, "mode": "stripe", "share": 0.25, "demand_landed_ms": 4.52, "demand_landed_max_ms": 4.62, "guesses_landed_ms": 6.38}
+{"event": "lanes", "guesses": 2, "demand": 4, "mode": "stripe", "share": 0.30, "demand_landed_ms": 4.55, "demand_landed_max_ms": 4.62, "guesses_landed_ms": 6.01}
+{"event": "lanes", "guesses": 6, "demand": 1, "mode": "one-drive", "share": 0.00, "demand_landed_ms": 1.91, "demand_landed_max_ms": 1.99, "guesses_landed_ms": 9.60}
+{"event": "lanes", "guesses": 6, "demand": 1, "mode": "lane", "share": 1.00, "demand_landed_ms": 1.81, "demand_landed_max_ms": 2.84, "guesses_landed_ms": 18.19}
+{"event": "lanes", "guesses": 6, "demand": 1, "mode": "stripe", "share": 0.25, "demand_landed_ms": 1.82, "demand_landed_max_ms": 1.94, "guesses_landed_ms": 7.37}
+{"event": "lanes", "guesses": 6, "demand": 1, "mode": "stripe", "share": 0.30, "demand_landed_ms": 2.00, "demand_landed_max_ms": 2.15, "guesses_landed_ms": 6.90}
+{"event": "lanes", "guesses": 6, "demand": 2, "mode": "one-drive", "share": 0.00, "demand_landed_ms": 3.21, "demand_landed_max_ms": 3.34, "guesses_landed_ms": 10.93}
+{"event": "lanes", "guesses": 6, "demand": 2, "mode": "lane", "share": 1.00, "demand_landed_ms": 3.07, "demand_landed_max_ms": 4.00, "guesses_landed_ms": 18.30}
+{"event": "lanes", "guesses": 6, "demand": 2, "mode": "stripe", "share": 0.25, "demand_landed_ms": 2.63, "demand_landed_max_ms": 2.77, "guesses_landed_ms": 8.32}
+{"event": "lanes", "guesses": 6, "demand": 2, "mode": "stripe", "share": 0.30, "demand_landed_ms": 2.83, "demand_landed_max_ms": 3.00, "guesses_landed_ms": 7.78}
+{"event": "lanes", "guesses": 6, "demand": 4, "mode": "one-drive", "share": 0.00, "demand_landed_ms": 5.90, "demand_landed_max_ms": 6.07, "guesses_landed_ms": 13.60}
+{"event": "lanes", "guesses": 6, "demand": 4, "mode": "lane", "share": 1.00, "demand_landed_ms": 5.72, "demand_landed_max_ms": 6.61, "guesses_landed_ms": 18.30}
+{"event": "lanes", "guesses": 6, "demand": 4, "mode": "stripe", "share": 0.25, "demand_landed_ms": 4.54, "demand_landed_max_ms": 4.82, "guesses_landed_ms": 10.37}
+{"event": "lanes", "guesses": 6, "demand": 4, "mode": "stripe", "share": 0.30, "demand_landed_ms": 4.69, "demand_landed_max_ms": 5.20, "guesses_landed_ms": 9.63}
