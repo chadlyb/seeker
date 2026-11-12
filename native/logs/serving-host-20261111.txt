@@ -41,3 +41,17 @@ Whether MLX's Metal work is slowed the same way wasn't measured.
 Incident: at 16:00 the Mac panicked (watchdog timeout) and restarted. A Qwen load through m5ctl (96 GiB) and a
 DeepSeek server restart (95 GiB cache) overlapped; m5ctl didn't refuse the second load. /tmp on the Mac was
 cleared, with the reference hash files kept there.
+
+Later that day: m5ctl got a second native entry, deepseek-flash-native-fast (--native-nowait-mass 0.85), and
+run-server.sh a refusal to start beside another engine. Under m5ctl: the entry loads, only it shows as ready,
+and the log's "loaded" line carries nowait_mass 0.85. The same 17-token greedy request twice: 197 tokens at
+15.4 tok/s (cold cache), then 208 tokens at 22.8 tok/s; the two replies differ, as the no-wait mode leaves out
+what the cache lacks at that moment. A second server started by hand while it ran was refused:
+"run-server: another engine is running, not starting".
+
+The committed tree at the day's end (reference runs now in ~/dsnative-ref/runs on the Mac):
+  decode160 --batch 6 --trim: 0 hashes differ from d-ex.jsonl; long1200 exact prefill of 1,024: 0 differ from l12-exact.jsonl
+  top tokens as the reference's: decode160 139 of 152, decode700p600 98 of 100, long1200 1,133 of 1,200
+  the realistic session:
+{"event": "session", "prompt_tokens": 8252, "prefill_s": 86.1, "prefill_tok_s": 95.9, "reply_tokens": 5847, "decode_s": 299.6, "decode_tok_s": 19.52, "total_s": 385.7}
+{"event": "quality", "nll_steps": 5858, "nll_mean": 0.22873}

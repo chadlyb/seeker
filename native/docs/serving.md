@@ -35,6 +35,16 @@ Python runs from [server/pyhost.c](../../server/pyhost.c), a main program that `
 
 ## Running it
 
-m5ctl has two entries on port 8041, of which one runs at a time: `deepseek-flash-mac` (the reference engine) and `deepseek-flash-native` (`run-server.sh --engine native --native ~/dsnative --cache-gb 95 --max-prompt-tokens 131072`). Clients and m5relay see the same server either way.
+m5ctl has three entries on port 8041, of which one runs at a time. Clients and m5relay see the same server whichever is loaded.
+
+| Entry | What it runs |
+|---|---|
+| `deepseek-flash-mac` | The reference engine |
+| `deepseek-flash-native` | `run-server.sh --engine native --native ~/dsnative --cache-gb 95 --max-prompt-tokens 131072`: exact decoding |
+| `deepseek-flash-native-fast` | The same with `--native-nowait-mass 0.85`: faster and slightly lossy |
+
+Each native entry's `match` pattern ends at the end of its own command line, so m5ctl tells the two servers apart.
+
+`run-server.sh` refuses to start while another engine runs (a llama.cpp server, a dsnative tool, another dsserve) or llmster holds a model: two engines at once wired all memory and panicked the Mac. m5ctl checks its budget before it starts the script; the refusal covers a start by hand. `DSSERVE_ALLOW_OTHERS=1` skips it.
 
 Two optional, lossy settings for the native engine, off by default ([log](../logs/lossy-serving-20261111.txt)): `--native-nowait-mass 0.85` lets decoding go on without the lightest routed experts that aren't read yet (+17% decoding speed at +0.07% NLL on a session slice; +0.4% over the whole session in an earlier measurement), and `--native-prefill-keep 140` turns on bounded replay (−17% prefill time at +2.1% NLL). Add either to the m5ctl entry's `run-server.sh` arguments.

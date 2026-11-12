@@ -8,6 +8,31 @@ here=$(cd "$(dirname "$0")" && pwd)
 model=${DSSERVE_MODEL:-$HOME/models/dsv41-mac}
 py=${DSSERVE_PY:-$HOME/vllm-metal/venv/bin/python}
 port=${DSSERVE_PORT:-8041}
+
+# Refuse to start while another engine holds the GPU. m5ctl checks its memory budget before it
+# starts this script, but a start by hand passes no such check, and two engines at once wired all
+# memory and panicked the Mac (native/logs/serving-host-20261111.txt). Engines are found by
+# program name: llama.cpp servers, dsnative's tools, and another dsserve under Python or pyhost.
+# DSSERVE_ALLOW_OTHERS=1 skips the check, for a small model that fits beside this one.
+if [ -z "${DSSERVE_ALLOW_OTHERS:-}" ]; then
+    others=$(ps -axww -o pid=,command= | awk '{
+        n = split($2, a, "/"); exe = a[n]
+        if (exe == "llama-server" || exe == "llhost" || exe == "dsn_run" || exe == "dsn_gen") { print; next }
+        if ((exe ~ /^[Pp]ython/ || exe == "pyhost") && $0 ~ /dsserve\.py/) print
+    }')
+    if [ -n "$others" ]; then
+        echo "run-server: another engine is running, not starting:" >&2
+        echo "$others" >&2
+        exit 1
+    fi
+    lms=${LMS:-$(command -v lms)}
+    if [ -x "$lms" ] && ! "$lms" ps 2>&1 | grep -q "No models are currently loaded"; then
+        echo "run-server: llmster has a model loaded (or lms ps failed), not starting:" >&2
+        "$lms" ps 2>&1 | head -8 >&2
+        exit 1
+    fi
+fi
+
 profile=$(mktemp /tmp/dsserve.XXXXXX)
 trap 'rm -f "$profile"' EXIT
 
