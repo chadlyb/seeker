@@ -15,8 +15,28 @@
     "key": "deepseek-v4.1-flash-1017",
     "defaults": {"temperature": 1.0, "top_p": 1.0}
   },
+  "deepseek-flash-native": {
+    "key": "deepseek-v4.1-flash-1017",
+    "defaults": {"temperature": 1.0, "top_p": 1.0}
+  },
+  "deepseek-flash-native-fast": {
+    "key": "deepseek-v4.1-flash-1017",
+    "defaults": {"temperature": 1.0, "top_p": 1.0}
+  },
   "nanbeige-mac8": {
     "key": "nanbeige4.3-33b-mlx",
     "defaults": {"temperature": 1.0, "top_p": 0.95}
+  },
+  "qwen3.8-flash-next-mac3": {
+    "key": "qwen3.8-flash-next",
+    "defaults": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0}
+  },
+  "qwen3.8-flash-next-mac3-full": {
+    "key": "qwen3.8-flash-next",
+    "defaults": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0}
+  },
+  "qwen3.8-flash-next-mac3-mtp": {
+    "key": "qwen3.8-flash-next",
+    "defaults": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0}
   }
 }
