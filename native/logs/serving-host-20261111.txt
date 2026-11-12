@@ -39,8 +39,8 @@ Also: the same Python binary ran every reference-runtime (MLX) measurement in th
 Whether MLX's Metal work is slowed the same way wasn't measured.
 
 Incident: at 16:00 the Mac panicked (watchdog timeout) and restarted. A Qwen load through m5ctl (96 GiB) and a
-DeepSeek server restart (95 GiB cache) overlapped; m5ctl didn't refuse the second load. /tmp on the Mac was
-cleared, with the reference hash files kept there.
+DeepSeek server restart by hand (95 GiB cache) overlapped. m5ctl's budget check covers loads through m5ctl;
+the server started by hand passed no check. /tmp on the Mac was cleared, with the reference hash files kept there.
 
 Later that day: m5ctl got a second native entry, deepseek-flash-native-fast (--native-nowait-mass 0.85), and
 run-server.sh a refusal to start beside another engine. Under m5ctl: the entry loads, only it shows as ready,
