@@ -38,4 +38,19 @@ export DEEPINFER_SMALL_BATCH=${DEEPINFER_SMALL_BATCH-8}
 export DEEPINFER_SPEC_BATCH=${DEEPINFER_SPEC_BATCH-1}
 export DEEPINFER_FAST_SAMPLING=${DEEPINFER_FAST_SAMPLING-1}
 export DEEPINFER_NO_REFEED=${DEEPINFER_NO_REFEED-1}
-sandbox-exec -f "$profile" "$py" -I -B "$here/dsserve.py" --code "$here" --model "$model" --port "$port" "$@"
+# Python runs from pyhost, a main program built here against the current macOS SDK: started from
+# the venv's own python (built against an older SDK), Metal work ran about 40% slower (pyhost.c).
+# It is built outside the sandbox, when missing or older than its source; without it, the venv's
+# python runs as before.
+host="$here/pyhost"
+if [ ! -x "$host" ] || [ "$here/pyhost.c" -nt "$host" ]; then
+    inc=$("$py" -I -c 'import sysconfig; print(sysconfig.get_config_var("INCLUDEPY"))')
+    lib=$("$py" -I -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')
+    ver=$("$py" -I -c 'import sysconfig; print(sysconfig.get_config_var("LDVERSION"))')
+    clang -O2 "$here/pyhost.c" -o "$host" -I "$inc" -L "$lib" "-lpython$ver" -Wl,-rpath,"$lib" || rm -f "$host"
+fi
+if [ -x "$host" ]; then
+    DSN_PYTHON="$py" sandbox-exec -f "$profile" "$host" -I -B "$here/dsserve.py" --code "$here" --model "$model" --port "$port" "$@"
+else
+    sandbox-exec -f "$profile" "$py" -I -B "$here/dsserve.py" --code "$here" --model "$model" --port "$port" "$@"
+fi

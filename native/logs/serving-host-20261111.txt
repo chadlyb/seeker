@@ -1,0 +1,43 @@
+Why the served engine prefilled slower than dsn_run, 2026-11-11. Over HTTP under m5ctl, a 10,100-token prompt
+prefilled at 81 tok/s where dsn_run does 143 on the same tokens. A sample showed the engine thread waiting on
+GPU command buffers about 90% of the time in both, so the GPU itself ran slower for the server's process.
+
+One 10,240-token cold prefill (long20k's first tokens; 4,096 where noted), each caller in turn, one engine at a time:
+  dsn_run --scratch-tokens 10240                                         71.3 s   143.6 tok/s
+  a C program calling libdsnative (dsn_open, dsn_prefill)                71.5     143.2
+  the venv's python + ctypes, bare                                      123.5      82.9
+  the same with the reference runtime imported, or from a thread        120.4-120.7  83.3-83.5
+  the same without the tokenizer library                                134.0      76.4
+  the same with an NSProcessInfo latency-critical activity              123.3      83.0
+  4,096 tokens: C 31.0 s (132.0); venv python 49.5 s (82.8); /usr/bin/python3 (Apple's 3.9.6) 30.9 s (132.6)
+  4,096 tokens: the venv's libpython started from pyhost, built here     30.9 s    132.7
+Not the cause, each tested: launchd against a shell start (81.8 and 80.7 tok/s), the sandbox profile (114.6 and
+115.3 on a 3,072-token run), memory (83.7 with a 92 GiB cache), the prompt's text (code 82.9, corpus 81.3),
+Engram's row reads (about 13 s of read wait in all), thread QoS.
+
+The cause: the main program's SDK. otool -l, LC_BUILD_VERSION:
+  ~/vllm-metal/python/cpython-3.12.12-macos-aarch64-none/bin/python3.12   minos 11.0, sdk 15.5
+  dsn_run, the C test, pyhost (built on the Mac)                          minos 27.2, sdk 27.2
+The same interpreter (libpython3.12.dylib) loaded by a main program linked against the current SDK runs the
+engine at full speed. What macOS changes for programs linked against the older SDK wasn't traced further.
+
+Fix: server/pyhost.c, which run-server.sh builds beside itself and starts in place of the venv's python.
+Under m5ctl (launchd), after the fix:
+  one 9,908-token request, cold cache: prefill 80.5 s, 123.1 tok/s (81.3 before), read wait 23.8 s
+  server/agent_check.ps1: 238 s (298 and 305 before); its 10,108-token round prefilled in 73.2 s, 138.1 tok/s
+  (124.2 and 124.8 s before); decoding 15.6-19.8 tok/s by round.
+{"event": "request", "time": "16:48:02", "finish": "stop", "prompt_tokens": 10632, "reused_tokens": 524, "prefill_s": 73.2, "prefill_tok_s": 138.1, "output_tokens": 75, "decode_s": 4.07, "decode_tok_s": 18.42, "expert_misses": 4137, "read_wait_s": 18.22, "engine": "dsnative"}
+{"event": "request", "time": "16:49:56", "finish": "stop", "prompt_tokens": 14083, "reused_tokens": 13154, "prefill_s": 14.29, "prefill_tok_s": 65.0, "output_tokens": 1183, "decode_s": 75.71, "decode_tok_s": 15.62, "expert_misses": 12367, "read_wait_s": 42.99, "engine": "dsnative"}
+
+Still open: launchd's priority. A server started by m5ctl's LaunchDaemon runs at priority 20 (a shell's
+processes run at 31). dsn_run on the session slice under "taskpolicy -c utility": prefill 49.8 s against 37.2,
+decoding 17.37 tok/s against 19.81, read wait up by a third. Asking for interactive QoS from inside the engine
+(pthread_set_qos_class_self_np on the calling thread and the read workers) left the threads at 20 under launchd,
+so it was dropped. ProcessType Interactive in the LaunchDaemon's plist would be the fix; not tried (needs sudo).
+
+Also: the same Python binary ran every reference-runtime (MLX) measurement in this project.
+Whether MLX's Metal work is slowed the same way wasn't measured.
+
+Incident: at 16:00 the Mac panicked (watchdog timeout) and restarted. A Qwen load through m5ctl (96 GiB) and a
+DeepSeek server restart (95 GiB cache) overlapped; m5ctl didn't refuse the second load. /tmp on the Mac was
+cleared, with the reference hash files kept there.

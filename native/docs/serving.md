@@ -12,6 +12,12 @@ How dsnative serves requests: TODO milestone 9. Terms are in [GLOSSARY.md](../..
 
 Starting from an empty sequence needed one engine addition, `dsn_engine_reset`. Prefilling a dump's prompt from empty agrees with the reference as well as starting from the reference's saved state does ([log](../logs/prefill-phaseA-20261110.txt)).
 
+## The host program
+
+Python runs from [server/pyhost.c](../../server/pyhost.c), a main program that `run-server.sh` builds on the Mac and starts in place of the venv's python. macOS decides some of Metal's behavior by the SDK the process's main program was linked against. The venv's python is a standalone build linked against SDK 15.5, and under it the same engine code prefilled at 83 tok/s where a program built on the Mac reached 133 ([log](../logs/serving-host-20261111.txt)). The interpreter and its packages are the same; only the main program differs.
+
+**Still open: launchd's priority.** A server started by m5ctl's LaunchDaemon runs at priority 20, a shell's processes at 31. Under that clamp `dsn_run` prefilled 34% slower and decoded 12% slower, with more read wait. A request from inside the engine didn't lift it. `ProcessType` `Interactive` in the LaunchDaemon's plist should; it needs sudo and isn't tried.
+
 ## What's missing
 
 - **Context: 131,072 tokens,** prompt and reply together (`dsn_context_limit`: `COMP_CAP` compressed rows per source layer, and the model has ratio-1 layers), the same as dsserve's prompt limit. dsserve refuses longer prompts with a 400 and stops replies there with `finish_reason: "length"`. The model itself is built for about 1M (65,536 positions × YaRN factor 16). Decoding slows with context, since the indexer scores every earlier compressed position: on the matrix units about +0.5 ms per token at 20K (0.13 ms for the scores, 0.32 for `index_select`), where the first kernel cost +2.4 ms ([log](../logs/index-mma-20261111.txt)).
