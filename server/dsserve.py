@@ -569,10 +569,16 @@ def main():
         from native_llm import NativeLLM
 
         mirror = a.native_mirror
-        if mirror and not (mirror.expanduser() / "experts").is_dir():
-            print(json.dumps({"event": "warning", "message": f"mirror {mirror} not found; reading every expert from the model's drive"}),
-                  flush=True)
-            mirror = None
+        if mirror:
+            # Reading a byte, not just finding the folder: macOS privacy controls (TCC) can let a
+            # process under a LaunchDaemon list an external drive but not open its files.
+            try:
+                with open(mirror.expanduser() / "experts" / "L00.bin", "rb") as f:
+                    f.read(1)
+            except OSError as e:
+                print(json.dumps({"event": "warning", "message": f"mirror {mirror} unreadable ({e.strerror}); "
+                                  "reading every expert from the model's drive"}), flush=True)
+                mirror = None
         t = time.perf_counter()
         llm = NativeLLM(a.model, a.native, a.cache_gb, a.native_nowait_mass, a.native_prefill_keep, mirror)
         print(json.dumps({"event": "loaded", "engine": "dsnative", "load_s": round(time.perf_counter() - t, 1), "cache_gb": a.cache_gb,

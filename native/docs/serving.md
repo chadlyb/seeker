@@ -40,12 +40,14 @@ m5ctl has three entries on port 8041, of which one runs at a time. Clients and m
 | Entry | What it runs |
 |---|---|
 | `deepseek-flash-mac` | The reference engine |
-| `deepseek-flash-native` | `run-server.sh --engine native --native ~/dsnative --cache-gb 95 --native-mirror /Volumes/TB5/dsv41-mac --max-prompt-tokens 131072`: exact decoding |
+| `deepseek-flash-native` | `run-server.sh --engine native --native ~/dsnative --cache-gb 95 --max-prompt-tokens 131072`: exact decoding |
 | `deepseek-flash-native-fast` | The same with `--native-nowait-mass 0.85`: faster and slightly lossy |
 
 Each native entry's `match` pattern ends at the end of its own command line, so m5ctl tells the two servers apart. Insert new options before the last one, so the patterns still match.
 
-`--native-mirror DIR` reads 30% of each expert record from a byte-identical copy of the experts on the TB5 drive (the mirror; [TODO.md](../TODO.md) item 7): about +9% on exact replies and +7% on no-wait replies in the session benchmark. If `DIR/experts` is missing, as when the drive is unplugged, dsserve logs a `warning` event and reads everything from the internal drive. The engine checks only the files' sizes, so a stale copy would give wrong outputs without an error: after the build's experts change, copy them again and check with `cmp`.
+`--native-mirror DIR` reads 30% of each expert record from a byte-identical copy of the experts on the TB5 drive (the mirror; [TODO.md](../TODO.md) item 7): about +9% on exact replies and +7% on no-wait replies in the session benchmark. If dsserve can't read `DIR/experts/L00.bin` (the drive unplugged, or access denied), it logs a `warning` event and reads everything from the internal drive.
+
+**Not yet on in m5ctl:** a server m5ctl starts runs under its LaunchDaemon, and macOS privacy controls (TCC) deny it the external drive: opening an expert file there fails with "Operation not permitted", though listing the folder works and the same read over SSH succeeds (2026-11-12). Turning it on needs the owner to grant that access in System Settings (Privacy & Security), then `--native-mirror /Volumes/TB5/dsv41-mac` after `--cache-gb 95` in both native entries (a copy with it is `~/.config/m5ctl/catalog.json.mirror-20261112`). The engine checks only the files' sizes, so a stale copy would give wrong outputs without an error: after the build's experts change, copy them again and check with `cmp`.
 
 `run-server.sh` refuses to start while another engine runs (a llama.cpp server, a dsnative tool, another dsserve) or llmster holds a model: two engines at once wired all memory and panicked the Mac. m5ctl checks its budget before it starts the script; the refusal covers a start by hand. `DSSERVE_ALLOW_OTHERS=1` skips it.
 
