@@ -45,6 +45,11 @@ typedef struct {
     int attn_mma;            // attention's core on the matrix units (nax.metal) when there, else attn_core: equal to rounding.
                              // dsn_run, dsn_gen and dsnative.h turn it on
     int prefill_ahead;       // prefill reads layer l + 1's experts while layer l computes, guessed by l + 1's router on l's rows
+    // The mirror (readq.h): a directory on a second drive holding a copy of experts/, or NULL for
+    // none. Each record's last mirror_share of bytes comes from it (0: 0.3), read by read_workers
+    // threads of its own.
+    const char *mirror_dir;
+    double mirror_share;
 } dsn_engine_opts;
 
 dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, char *err, size_t errlen);
@@ -148,7 +153,8 @@ typedef struct {
     uint64_t wait_hist[5], probe_dry_layers;  // probe_dry_layers: dry layers the probe ran
     double wait_hist_s[5];
     double read_s, gpu_wait_s, step_s;  // read_s: time waiting for reads (experts and Engram rows)
-    uint64_t read_bytes;   // expert bytes read from the drive, since the engine opened
+    uint64_t read_bytes;   // expert bytes read from the drives, since the engine opened
+    uint64_t mirror_bytes; // of them, bytes read from the mirror
     double drive_busy_s;   // time with at least one expert read in flight, since the engine opened
 } dsn_engine_stats;
 dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e);

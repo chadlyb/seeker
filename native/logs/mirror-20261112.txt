@@ -1,0 +1,104 @@
+The mirror: expert reads split across two drives, 2026-11-12. dsnative built in ~/dsnative-mirror on the Mac (readq with a queue per drive). The internal drive holds ~/models/dsv41-mac; the TB5 drive (Samsung 990 PRO 2 TB, USB4 v2 enclosure) holds a byte-identical copy of experts/ at /Volumes/TB5/dsv41-mac (cmp: 43 of 43 files the same). Each record's first 70% comes from the internal drive and the rest from the mirror, 8 workers per drive, 1 MiB chunks.
+
+long1200: dsn_run ~/models/dsv41-mac metal ~/dsnative-ref/long1200 --cache-gib 95 --replay 0 --probe-prefetch --spec-k 0 [--mirror /Volumes/TB5/dsv41-mac [--mirror-share S]]
+session: dsn_run ~/models/dsv41-mac metal ~/dsnative-ref/sess-tagrle --cache-gib 95 --replay 0 --from-scratch --session --probe-prefetch --spec-k 0 [--mirror ...]
+Hashes: every long1200 run below equals ~/dsnative-ref/runs/l12-exact.jsonl (0 of 1,200 differ); the two session runs equal each other (0 of 5,859 differ).
+
+Mislabeled runs. The loops ran under zsh, which passes an unquoted $X as one argument, and dsn_run ignores arguments it doesn't know. So:
+- base, base3, base4, o1, o2, o3base, o4, mirror2, s30b: the mirror option was passed through $X and ignored. All are base runs (15.5-15.7 tok/s).
+- s15, s20, s30c512, s20c256, s30x, s25, s10, s20r: --mirror was literal, but the share and chunk options came through $X and were ignored. All are the mirror at the default 0.3 with 1 MiB chunks (17.7-17.8 tok/s).
+- m20, m35, m30c512 ran under bash and are what they say. Their open events show the share in use. (The open event's mirror fields were added after the first runs.)
+
+-- base: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 76.22, "ms_per_token": 63.5, "tok_s": 15.74, "misses_per_token": 10.7, "read_wait_ms_per_token": 27.9, "gpu_wait_ms_per_token": 31.4, "spec_reads_per_token": 19.1, "spec_used_per_token": 14.8, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.84}
+{"event": "miss_causes", "inflight_per_token": 13.65, "probe_wrong_per_token": 2.56, "unprobed_per_token": 8.18, "wait_inflight_only_ms_per_token": 9.84, "wait_with_fresh_ms_per_token": 17.56}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [5.33, 8.15, 3.17, 0.60, 0.00], "ms_per_token": [2.64, 13.10, 8.70, 2.92, 0.04]}
+-- base3: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 76.44, "ms_per_token": 63.7, "tok_s": 15.70, "misses_per_token": 10.7, "read_wait_ms_per_token": 28.0, "gpu_wait_ms_per_token": 31.5, "spec_reads_per_token": 19.2, "spec_used_per_token": 14.9, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.83}
+{"event": "miss_causes", "inflight_per_token": 13.70, "probe_wrong_per_token": 2.55, "unprobed_per_token": 8.16, "wait_inflight_only_ms_per_token": 9.89, "wait_with_fresh_ms_per_token": 17.54}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [5.35, 8.17, 3.15, 0.60, 0.00], "ms_per_token": [2.65, 13.15, 8.66, 2.93, 0.03]}
+-- base4: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 77.65, "ms_per_token": 64.7, "tok_s": 15.45, "misses_per_token": 10.8, "read_wait_ms_per_token": 28.1, "gpu_wait_ms_per_token": 32.4, "spec_reads_per_token": 19.0, "spec_used_per_token": 14.7, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.76}
+{"event": "miss_causes", "inflight_per_token": 13.19, "probe_wrong_per_token": 2.52, "unprobed_per_token": 8.32, "wait_inflight_only_ms_per_token": 9.67, "wait_with_fresh_ms_per_token": 17.87}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [5.08, 8.26, 3.08, 0.62, 0.01], "ms_per_token": [2.52, 13.33, 8.59, 3.03, 0.08]}
+-- o1: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 76.78, "ms_per_token": 64.0, "tok_s": 15.63, "misses_per_token": 10.7, "read_wait_ms_per_token": 27.8, "gpu_wait_ms_per_token": 31.9, "spec_reads_per_token": 19.1, "spec_used_per_token": 14.8, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.82}
+{"event": "miss_causes", "inflight_per_token": 13.66, "probe_wrong_per_token": 2.55, "unprobed_per_token": 8.18, "wait_inflight_only_ms_per_token": 9.81, "wait_with_fresh_ms_per_token": 17.50}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [5.34, 8.21, 3.12, 0.58, 0.00], "ms_per_token": [2.65, 13.21, 8.61, 2.82, 0.02]}
+-- o2: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 76.34, "ms_per_token": 63.6, "tok_s": 15.72, "misses_per_token": 10.7, "read_wait_ms_per_token": 28.0, "gpu_wait_ms_per_token": 31.5, "spec_reads_per_token": 19.2, "spec_used_per_token": 14.9, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.85}
+{"event": "miss_causes", "inflight_per_token": 13.69, "probe_wrong_per_token": 2.55, "unprobed_per_token": 8.15, "wait_inflight_only_ms_per_token": 9.90, "wait_with_fresh_ms_per_token": 17.52}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [5.36, 8.20, 3.12, 0.60, 0.00], "ms_per_token": [2.65, 13.21, 8.61, 2.92, 0.03]}
+-- o3base: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 77.34, "ms_per_token": 64.5, "tok_s": 15.52, "misses_per_token": 10.8, "read_wait_ms_per_token": 28.0, "gpu_wait_ms_per_token": 32.3, "spec_reads_per_token": 19.0, "spec_used_per_token": 14.8, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.75}
+{"event": "miss_causes", "inflight_per_token": 13.27, "probe_wrong_per_token": 2.53, "unprobed_per_token": 8.29, "wait_inflight_only_ms_per_token": 9.69, "wait_with_fresh_ms_per_token": 17.76}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [5.13, 8.26, 3.07, 0.61, 0.00], "ms_per_token": [2.55, 13.34, 8.55, 2.98, 0.03]}
+-- o4: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 77.16, "ms_per_token": 64.3, "tok_s": 15.55, "misses_per_token": 10.8, "read_wait_ms_per_token": 27.9, "gpu_wait_ms_per_token": 32.3, "spec_reads_per_token": 19.1, "spec_used_per_token": 14.8, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.82}
+{"event": "miss_causes", "inflight_per_token": 13.50, "probe_wrong_per_token": 2.55, "unprobed_per_token": 8.21, "wait_inflight_only_ms_per_token": 9.72, "wait_with_fresh_ms_per_token": 17.60}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [5.27, 8.27, 3.06, 0.58, 0.00], "ms_per_token": [2.62, 13.33, 8.50, 2.84, 0.03]}
+-- mirror2: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 76.98, "ms_per_token": 64.2, "tok_s": 15.59, "misses_per_token": 10.8, "read_wait_ms_per_token": 28.1, "gpu_wait_ms_per_token": 31.9, "spec_reads_per_token": 19.1, "spec_used_per_token": 14.8, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.80}
+{"event": "miss_causes", "inflight_per_token": 13.44, "probe_wrong_per_token": 2.54, "unprobed_per_token": 8.23, "wait_inflight_only_ms_per_token": 9.77, "wait_with_fresh_ms_per_token": 17.71}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [5.19, 8.21, 3.13, 0.62, 0.00], "ms_per_token": [2.56, 13.20, 8.67, 3.02, 0.03]}
+-- s30b: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 76.16, "ms_per_token": 63.5, "tok_s": 15.76, "misses_per_token": 10.7, "read_wait_ms_per_token": 27.8, "gpu_wait_ms_per_token": 31.5, "spec_reads_per_token": 19.1, "spec_used_per_token": 14.9, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.82}
+{"event": "miss_causes", "inflight_per_token": 13.66, "probe_wrong_per_token": 2.55, "unprobed_per_token": 8.17, "wait_inflight_only_ms_per_token": 9.80, "wait_with_fresh_ms_per_token": 17.46}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [5.36, 8.21, 3.10, 0.58, 0.00], "ms_per_token": [2.66, 13.22, 8.55, 2.81, 0.02]}
+-- s15: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 67.83, "ms_per_token": 56.5, "tok_s": 17.69, "misses_per_token": 11.3, "read_wait_ms_per_token": 19.6, "gpu_wait_ms_per_token": 32.4, "spec_reads_per_token": 18.1, "spec_used_per_token": 14.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.46}
+{"event": "miss_causes", "inflight_per_token": 10.71, "probe_wrong_per_token": 2.45, "unprobed_per_token": 8.89, "wait_inflight_only_ms_per_token": 4.89, "wait_with_fresh_ms_per_token": 14.11}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.81, 8.43, 2.50, 0.14, 0.00], "ms_per_token": [1.48, 10.79, 6.02, 0.70, 0.02]}
+-- s20: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 67.58, "ms_per_token": 56.3, "tok_s": 17.76, "misses_per_token": 11.4, "read_wait_ms_per_token": 19.3, "gpu_wait_ms_per_token": 32.5, "spec_reads_per_token": 18.0, "spec_used_per_token": 14.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.44}
+{"event": "miss_causes", "inflight_per_token": 10.68, "probe_wrong_per_token": 2.46, "unprobed_per_token": 8.90, "wait_inflight_only_ms_per_token": 4.72, "wait_with_fresh_ms_per_token": 14.04}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.83, 8.47, 2.44, 0.12, 0.00], "ms_per_token": [1.46, 10.84, 5.85, 0.61, 0.01]}
+-- s30c512: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 67.67, "ms_per_token": 56.4, "tok_s": 17.73, "misses_per_token": 11.4, "read_wait_ms_per_token": 19.3, "gpu_wait_ms_per_token": 32.6, "spec_reads_per_token": 18.0, "spec_used_per_token": 14.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.43}
+{"event": "miss_causes", "inflight_per_token": 10.71, "probe_wrong_per_token": 2.45, "unprobed_per_token": 8.91, "wait_inflight_only_ms_per_token": 4.75, "wait_with_fresh_ms_per_token": 14.05}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.84, 8.46, 2.45, 0.13, 0.00], "ms_per_token": [1.47, 10.83, 5.86, 0.64, 0.01]}
+-- s20c256: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 67.81, "ms_per_token": 56.5, "tok_s": 17.70, "misses_per_token": 11.3, "read_wait_ms_per_token": 19.4, "gpu_wait_ms_per_token": 32.5, "spec_reads_per_token": 18.1, "spec_used_per_token": 14.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.44}
+{"event": "miss_causes", "inflight_per_token": 10.68, "probe_wrong_per_token": 2.45, "unprobed_per_token": 8.90, "wait_inflight_only_ms_per_token": 4.79, "wait_with_fresh_ms_per_token": 14.10}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.82, 8.43, 2.50, 0.12, 0.00], "ms_per_token": [1.46, 10.80, 6.04, 0.60, 0.00]}
+-- s30x: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 67.61, "ms_per_token": 56.3, "tok_s": 17.75, "misses_per_token": 11.4, "read_wait_ms_per_token": 19.3, "gpu_wait_ms_per_token": 32.5, "spec_reads_per_token": 18.0, "spec_used_per_token": 14.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.42}
+{"event": "miss_causes", "inflight_per_token": 10.66, "probe_wrong_per_token": 2.43, "unprobed_per_token": 8.92, "wait_inflight_only_ms_per_token": 4.78, "wait_with_fresh_ms_per_token": 14.00}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.82, 8.48, 2.45, 0.13, 0.00], "ms_per_token": [1.47, 10.83, 5.85, 0.63, 0.00]}
+-- s25: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 67.61, "ms_per_token": 56.3, "tok_s": 17.75, "misses_per_token": 11.3, "read_wait_ms_per_token": 19.2, "gpu_wait_ms_per_token": 32.6, "spec_reads_per_token": 18.1, "spec_used_per_token": 14.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.43}
+{"event": "miss_causes", "inflight_per_token": 10.70, "probe_wrong_per_token": 2.46, "unprobed_per_token": 8.87, "wait_inflight_only_ms_per_token": 4.74, "wait_with_fresh_ms_per_token": 13.98}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.86, 8.49, 2.43, 0.12, 0.00], "ms_per_token": [1.46, 10.86, 5.82, 0.58, 0.00]}
+-- s10: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 67.82, "ms_per_token": 56.5, "tok_s": 17.69, "misses_per_token": 11.3, "read_wait_ms_per_token": 19.5, "gpu_wait_ms_per_token": 32.5, "spec_reads_per_token": 18.1, "spec_used_per_token": 14.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.44}
+{"event": "miss_causes", "inflight_per_token": 10.70, "probe_wrong_per_token": 2.44, "unprobed_per_token": 8.89, "wait_inflight_only_ms_per_token": 4.88, "wait_with_fresh_ms_per_token": 14.07}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.81, 8.46, 2.47, 0.14, 0.00], "ms_per_token": [1.47, 10.85, 5.93, 0.69, 0.02]}
+-- s20r: {"event": "open", "seconds": 0.8, "cache_gib": 95}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 67.87, "ms_per_token": 56.6, "tok_s": 17.68, "misses_per_token": 11.4, "read_wait_ms_per_token": 19.5, "gpu_wait_ms_per_token": 32.5, "spec_reads_per_token": 18.0, "spec_used_per_token": 14.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.43}
+{"event": "miss_causes", "inflight_per_token": 10.69, "probe_wrong_per_token": 2.45, "unprobed_per_token": 8.93, "wait_inflight_only_ms_per_token": 4.83, "wait_with_fresh_ms_per_token": 14.12}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.80, 8.45, 2.50, 0.14, 0.00], "ms_per_token": [1.46, 10.83, 5.98, 0.68, 0.00]}
+-- m20: {"event": "open", "seconds": 0.8, "cache_gib": 95, "mirror": "/Volumes/TB5/dsv41-mac", "mirror_share": 0.20}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 69.87, "ms_per_token": 58.2, "tok_s": 17.18, "misses_per_token": 11.2, "read_wait_ms_per_token": 21.9, "gpu_wait_ms_per_token": 31.8, "spec_reads_per_token": 18.3, "spec_used_per_token": 14.3, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.92}
+{"event": "reads", "gb_read": 641.5, "gb_mirror": 133.4, "drive_busy_s": 40.19}
+{"event": "miss_causes", "inflight_per_token": 11.36, "probe_wrong_per_token": 2.48, "unprobed_per_token": 8.72, "wait_inflight_only_ms_per_token": 6.29, "wait_with_fresh_ms_per_token": 15.12}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.83, 8.55, 2.64, 0.15, 0.00], "ms_per_token": [1.93, 11.84, 6.87, 0.77, 0.00]}
+-- m35: {"event": "open", "seconds": 0.8, "cache_gib": 95, "mirror": "/Volumes/TB5/dsv41-mac", "mirror_share": 0.35}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 68.86, "ms_per_token": 57.4, "tok_s": 17.43, "misses_per_token": 11.4, "read_wait_ms_per_token": 20.7, "gpu_wait_ms_per_token": 32.0, "spec_reads_per_token": 18.1, "spec_used_per_token": 14.1, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.41}
+{"event": "reads", "gb_read": 650.3, "gb_mirror": 226.6, "drive_busy_s": 38.98}
+{"event": "miss_causes", "inflight_per_token": 10.99, "probe_wrong_per_token": 2.44, "unprobed_per_token": 8.91, "wait_inflight_only_ms_per_token": 6.04, "wait_with_fresh_ms_per_token": 14.16}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.63, 8.12, 3.04, 0.21, 0.00], "ms_per_token": [1.68, 10.13, 7.33, 1.06, 0.00]}
+-- m30c512: {"event": "open", "seconds": 0.8, "cache_gib": 95, "mirror": "/Volumes/TB5/dsv41-mac", "mirror_share": 0.30}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1133, "max_lse_diff": 112.4, "seconds": 67.37, "ms_per_token": 56.1, "tok_s": 17.81, "misses_per_token": 11.4, "read_wait_ms_per_token": 19.3, "gpu_wait_ms_per_token": 32.5, "spec_reads_per_token": 18.1, "spec_used_per_token": 14.2, "syncs_per_token": 41.0, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.24}
+{"event": "reads", "gb_read": 638.9, "gb_mirror": 195.4, "drive_busy_s": 36.94}
+{"event": "miss_causes", "inflight_per_token": 10.78, "probe_wrong_per_token": 2.42, "unprobed_per_token": 8.97, "wait_inflight_only_ms_per_token": 4.86, "wait_with_fresh_ms_per_token": 13.87}
+{"event": "read_waits", "bins_ms": ["<1", "1-2", "2-4", "4-8", ">=8"], "per_token": [4.79, 8.64, 2.41, 0.13, 0.00], "ms_per_token": [1.47, 10.88, 5.75, 0.63, 0.00]}
+-- session sbase
+{"event": "open", "seconds": 0.8, "cache_gib": 95, "mirror": "", "mirror_share": 0.00}
+{"event": "session", "prompt_tokens": 8252, "prefill_s": 126.1, "prefill_tok_s": 65.5, "reply_tokens": 5847, "decode_s": 299.3, "decode_tok_s": 19.53, "total_s": 425.4}
+{"event": "run", "steps": 5859, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 394.70, "ms_per_token": 67.4, "tok_s": 14.84, "misses_per_token": 13.3, "read_wait_ms_per_token": 20.8, "gpu_wait_ms_per_token": 42.5, "spec_reads_per_token": 9.1, "spec_used_per_token": 7.1, "syncs_per_token": 46.8, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.17}
+{"event": "reads", "gb_read": 2618.4, "gb_mirror": 0.0, "drive_busy_s": 199.36}
+-- session smirror
+{"event": "open", "seconds": 0.8, "cache_gib": 95, "mirror": "/Volumes/TB5/dsv41-mac", "mirror_share": 0.00}
+{"event": "session", "prompt_tokens": 8252, "prefill_s": 115.6, "prefill_tok_s": 71.4, "reply_tokens": 5847, "decode_s": 273.8, "decode_tok_s": 21.36, "total_s": 389.4}
+{"event": "run", "steps": 5859, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 362.24, "ms_per_token": 61.8, "tok_s": 16.17, "misses_per_token": 13.6, "read_wait_ms_per_token": 14.9, "gpu_wait_ms_per_token": 42.5, "spec_reads_per_token": 8.7, "spec_used_per_token": 6.8, "syncs_per_token": 46.8, "skipped_per_token": 0.00, "substituted_per_token": 0.00, "spec_dropped_per_token": 0.58}
+{"event": "reads", "gb_read": 2651.1, "gb_mirror": 801.9, "drive_busy_s": 154.23}

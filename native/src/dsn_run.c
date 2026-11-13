@@ -6,7 +6,7 @@
 //
 //     dsn_run MODEL_DIR METAL_DIR DUMP_DIR [--cache-gib 48] [--replay 20] [--flush 8] [--spec-k 3] [--fill 1000] [--batch 1] [--trim]
 //             [--nowait drop|renorm|substitute [--nowait-max 6] [--nowait-mass 0]] [--probe-route | --probe-prefetch | --probe-prefetch-late [--probe-depth 2] [--probe-always] [--probe-lite | --probe-full N]]
-//             [--read-workers 8] [--read-chunk-kib 1024 (-1: whole records)] [--read-fifo]
+//             [--read-workers 8] [--read-chunk-kib 1024 (-1: whole records)] [--read-fifo] [--mirror DIR [--mirror-share 0.3]]
 //             [--save-logits FILE] [--compare-logits FILE] [--dump-routes FILE] [--prefill N [--prefill-keep 140] [--prefill-fast] [--prefill-ahead]] [--from-scratch] [--session] [--attn-core] [--profile]
 //
 // Each step also prints the NLL of the text's next token. --save-logits writes every step's logits to
@@ -76,16 +76,16 @@ static double logsumexp(const float *x, int n, int *top) {
 
 // --session's report of one turn: its time, how much of it was waiting for reads and GPU busy;
 // its expert reads: demand misses, guesses started, used and dropped; and what the drive did:
-// GB read and the time it had a read in flight. st0: the engine's counters at the turn's start.
+// GB read (of it, from the mirror) and the time it had a read in flight. st0: the engine's counters at the turn's start.
 static void print_turn(dsn_engine *e, int prompt, int tokens, double seconds, double read0, double busy0, const dsn_engine_stats *st0) {
     const dsn_engine_stats st = dsn_engine_stats_get(e);
     printf("{\"event\": \"turn\", \"kind\": \"%s\", \"tokens\": %d, \"seconds\": %.2f, \"tok_s\": %.1f, \"read_wait_s\": %.2f, \"gpu_busy_s\": %.2f, "
-           "\"misses\": %llu, \"guesses\": %llu, \"guesses_used\": %llu, \"guesses_dropped\": %llu, \"gb_read\": %.1f, \"drive_busy_s\": %.2f}\n",
+           "\"misses\": %llu, \"guesses\": %llu, \"guesses_used\": %llu, \"guesses_dropped\": %llu, \"gb_read\": %.1f, \"drive_busy_s\": %.2f, \"gb_mirror\": %.1f}\n",
            prompt ? "prompt" : "reply", tokens, seconds, tokens / seconds, st.read_s - read0, dsn_gpu_busy_s(dsn_engine_gpu(e)) - busy0,
            (unsigned long long)(st.expert_misses - st0->expert_misses),
            (unsigned long long)(st.spec_reads - st0->spec_reads), (unsigned long long)(st.spec_used - st0->spec_used),
            (unsigned long long)(st.spec_dropped - st0->spec_dropped), (double)(st.read_bytes - st0->read_bytes) / 1e9,
-           st.drive_busy_s - st0->drive_busy_s);
+           st.drive_busy_s - st0->drive_busy_s, (double)(st.mirror_bytes - st0->mirror_bytes) / 1e9);
 }
 
 // --profile's table, per token over `tokens`: GPU time by kernel (label and kernel name), then
@@ -132,6 +132,8 @@ int main(int argc, char **argv) {
     double nowait_mass = 0;
     int max_tokens = 0, scratch_tokens = 0;
     int probe = 0, probe_depth = 2, probe_always = 0, probe_full = -1, prefill_fast = 0, prefill_ahead = 0, attn_mma = 1, read_workers = 0, read_chunk_kib = 0, read_fifo = 0;
+    const char *mirror_dir = NULL;
+    double mirror_share = 0;
     uint64_t trim_rng = 1;
     const char *save_path = NULL, *cmp_path = NULL, *routes_path = NULL;
     for (int i = 4; i < argc; i++) {
@@ -167,6 +169,8 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--read-workers")) read_workers = atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--read-chunk-kib")) read_chunk_kib = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--read-fifo")) read_fifo = 1;
+        else if (i + 1 < argc && !strcmp(argv[i], "--mirror")) mirror_dir = argv[++i];
+        else if (i + 1 < argc && !strcmp(argv[i], "--mirror-share")) mirror_share = atof(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--probe-depth")) probe_depth = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--probe-always")) probe_always = 1;
         else if (!strcmp(argv[i], "--probe-lite")) probe_full = 0;
@@ -180,14 +184,15 @@ int main(int argc, char **argv) {
         return 2;
     }
     char err[512] = {0};
-    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth, probe_always, probe_full, prefill_fast, attn_mma, prefill_ahead};
+    dsn_engine_opts o = {cache_gib, argv[2], flush, spec_k, fill, nowait, nowait_max, nowait_mass, probe, read_workers, read_chunk_kib, read_fifo, probe_depth, probe_always, probe_full, prefill_fast, attn_mma, prefill_ahead, mirror_dir, mirror_share};
     double t0 = now_s();
     dsn_engine *e = dsn_engine_open(argv[1], &o, err, sizeof err);
     if (!e) {
         fprintf(stderr, "open: %s\n", err);
         return 1;
     }
-    printf("{\"event\": \"open\", \"seconds\": %.1f, \"cache_gib\": %.0f}\n", now_s() - t0, cache_gib);
+    printf("{\"event\": \"open\", \"seconds\": %.1f, \"cache_gib\": %.0f, \"mirror\": \"%s\", \"mirror_share\": %.2f}\n", now_s() - t0,
+           cache_gib, mirror_dir ? mirror_dir : "", mirror_share);
     if (!from_scratch && dsn_engine_load_dump_state(e, dump, err, sizeof err)) {
         fprintf(stderr, "state: %s\n", err);
         return 1;
@@ -453,6 +458,8 @@ int main(int argc, char **argv) {
            steps, compared, agree, max_lse, run_s, run_s / steps * 1e3, steps / run_s, (double)st.expert_misses / steps, st.read_s / steps * 1e3,
            st.gpu_wait_s / steps * 1e3, (double)st.spec_reads / steps, (double)st.spec_used / steps, (double)st.gpu_syncs / steps,
            (double)st.expert_skipped / steps, (double)st.expert_substituted / steps, (double)st.spec_dropped / steps);
+    printf("{\"event\": \"reads\", \"gb_read\": %.1f, \"gb_mirror\": %.1f, \"drive_busy_s\": %.2f}\n", (double)st.read_bytes / 1e9,
+           (double)st.mirror_bytes / 1e9, st.drive_busy_s);
     printf("{\"event\": \"quality\", \"nll_steps\": %ld, \"nll_mean\": %.5f", nll_n, nll_n ? nll_sum / nll_n : 0);
     if (kl_n) printf(", \"kl_steps\": %ld, \"kl_mean\": %.6g, \"kl_max\": %.6g, \"top_agree_with_saved\": %d", kl_n, kl_sum / kl_n, kl_max, saved_agree);
     printf("}\n");

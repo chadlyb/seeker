@@ -7,15 +7,22 @@
 #include <time.h>
 #include <unistd.h>
 
-// One read per id. A queued read sits in its level's list until its last chunk is taken; busy
-// stays set until then and its chunks in flight have finished.
+// One read per id, in two parts: bytes [0, split) from the first drive and [split, len) from the
+// mirror. Each drive's workers take chunks only from their own part. A queued read sits in its
+// level's list until both parts' last chunks are taken; busy stays set until then and its chunks
+// in flight have finished.
 typedef struct {
-    int fd;
-    uint64_t off, len, issued;
+    int fd[2];
+    uint64_t off, pos[2], lim[2];  // each part's next byte and end, from the record's start
     char *dst;
     int inflight, level, linked;
     int prev, next;
 } rd;
+
+typedef struct {
+    struct dsn_readq *q;
+    int drive;
+} worker_arg;
 
 struct dsn_readq {
     pthread_mutex_t mu;
@@ -27,8 +34,9 @@ struct dsn_readq {
     _Atomic int failed;
     int head[2], tail[2];
     pthread_t *th;
-    // counters (dsn_readq_counters): bytes read, and the time with at least one chunk in flight
-    uint64_t bytes;
+    worker_arg args[2];
+    // counters (dsn_readq_counters): bytes read per drive, and the time with at least one chunk in flight
+    uint64_t bytes[2];
     int flying;
     double fly_t0, fly_s;
 };
@@ -57,22 +65,31 @@ static void append_rd(dsn_readq *q, int id, int level) {
     r->linked = 1;
 }
 
+// the first queued read, demand before guesses, with chunks left on drive d
+static int pick(dsn_readq *q, int d) {
+    for (int lv = 0; lv < 2; lv++)
+        for (int id = q->head[lv]; id >= 0; id = q->r[id].next)
+            if (q->r[id].pos[d] < q->r[id].lim[d]) return id;
+    return -1;
+}
+
 static void *worker(void *arg) {
-    dsn_readq *q = arg;
+    dsn_readq *q = ((worker_arg *)arg)->q;
+    const int d = ((worker_arg *)arg)->drive;
     pthread_mutex_lock(&q->mu);
     for (;;) {
-        const int id = q->head[READQ_DEMAND] >= 0 ? q->head[READQ_DEMAND] : q->head[READQ_GUESS];
+        const int id = pick(q, d);
         if (id < 0) {
             if (q->quit) break;
             pthread_cond_wait(&q->cv, &q->mu);
             continue;
         }
         rd *r = &q->r[id];
-        const uint64_t o = r->issued, n = r->len - o < q->chunk ? r->len - o : q->chunk;
-        r->issued += n;
+        const uint64_t o = r->pos[d], n = r->lim[d] - o < q->chunk ? r->lim[d] - o : q->chunk;
+        r->pos[d] += n;
         r->inflight++;
-        if (r->issued == r->len) unlink_rd(q, id);
-        const int fd = r->fd;
+        if (r->pos[0] == r->lim[0] && r->pos[1] == r->lim[1]) unlink_rd(q, id);
+        const int fd = r->fd[d];
         char *dst = r->dst + o;
         const uint64_t at = r->off + o;
         if (q->flying++ == 0) q->fly_t0 = mono_s();
@@ -88,7 +105,7 @@ static void *worker(void *arg) {
             done += (uint64_t)k;
         }
         pthread_mutex_lock(&q->mu);
-        q->bytes += done;
+        q->bytes[d] += done;
         if (--q->flying == 0) q->fly_s += mono_s() - q->fly_t0;
         if (--r->inflight == 0 && !r->linked) atomic_store(&q->busy[id], 0);
     }
@@ -96,26 +113,29 @@ static void *worker(void *arg) {
     return NULL;
 }
 
-dsn_readq *dsn_readq_open(int n_ids, int workers, uint64_t chunk, int fifo) {
+dsn_readq *dsn_readq_open(int n_ids, int workers, int mirror_workers, uint64_t chunk, int fifo) {
     dsn_readq *q = calloc(1, sizeof *q);
     if (!q) return NULL;
     pthread_mutex_init(&q->mu, NULL);
     pthread_cond_init(&q->cv, NULL);
-    q->n_ids = n_ids, q->n_workers = workers, q->chunk = chunk, q->fifo = fifo;
+    const int total = workers + (mirror_workers > 0 ? mirror_workers : 0);
+    q->n_ids = n_ids, q->chunk = chunk, q->fifo = fifo;
     q->head[0] = q->head[1] = q->tail[0] = q->tail[1] = -1;
+    q->args[0] = (worker_arg){q, 0}, q->args[1] = (worker_arg){q, 1};
     q->r = calloc((size_t)n_ids, sizeof *q->r);
     q->busy = calloc((size_t)n_ids, sizeof *q->busy);
-    q->th = calloc((size_t)workers, sizeof *q->th);
+    q->th = calloc((size_t)total, sizeof *q->th);
     if (!q->r || !q->busy || !q->th) {
         free(q->r), free((void *)q->busy), free(q->th), free(q);
         return NULL;
     }
-    for (int i = 0; i < workers; i++)
-        if (pthread_create(&q->th[i], NULL, worker, q)) {
+    for (int i = 0; i < total; i++)
+        if (pthread_create(&q->th[i], NULL, worker, &q->args[i < workers ? 0 : 1])) {
             q->n_workers = i;
             dsn_readq_close(q);
             return NULL;
         }
+    q->n_workers = total;
     return q;
 }
 
@@ -136,10 +156,13 @@ void dsn_readq_close(dsn_readq *q) {
     free(q);
 }
 
-void dsn_readq_start(dsn_readq *q, int id, int fd, uint64_t off, uint64_t len, void *dst, int level) {
+void dsn_readq_start(dsn_readq *q, int id, int fd, int mirror_fd, uint64_t off, uint64_t len, uint64_t split,
+                     void *dst, int level) {
+    if (mirror_fd < 0 || split > len) split = len;
     pthread_mutex_lock(&q->mu);
     rd *r = &q->r[id];
-    r->fd = fd, r->off = off, r->len = len, r->issued = 0, r->dst = dst, r->inflight = 0;
+    r->fd[0] = fd, r->fd[1] = mirror_fd, r->off = off, r->dst = dst, r->inflight = 0;
+    r->pos[0] = 0, r->lim[0] = split, r->pos[1] = split, r->lim[1] = len;
     atomic_store(&q->busy[id], 1);
     append_rd(q, id, q->fifo ? READQ_DEMAND : level);
     pthread_cond_broadcast(&q->cv);
@@ -166,7 +189,7 @@ int dsn_readq_cancel(dsn_readq *q, int id) {
     int dropped = 0;
     if (r->linked) {
         unlink_rd(q, id);
-        r->issued = r->len;
+        r->pos[0] = r->lim[0], r->pos[1] = r->lim[1];
         dropped = 1;
         if (!r->inflight) atomic_store(&q->busy[id], 0);
     }
@@ -176,9 +199,10 @@ int dsn_readq_cancel(dsn_readq *q, int id) {
 
 int dsn_readq_failed(dsn_readq *q) { return atomic_load(&q->failed); }
 
-void dsn_readq_counters(dsn_readq *q, uint64_t *bytes, double *busy_s) {
+void dsn_readq_counters(dsn_readq *q, uint64_t *bytes, uint64_t *mirror_bytes, double *busy_s) {
     pthread_mutex_lock(&q->mu);
-    *bytes = q->bytes;
+    *bytes = q->bytes[0] + q->bytes[1];
+    if (mirror_bytes) *mirror_bytes = q->bytes[1];
     *busy_s = q->fly_s + (q->flying ? mono_s() - q->fly_t0 : 0);
     pthread_mutex_unlock(&q->mu);
 }

@@ -5,11 +5,13 @@
 #include "readq.h"
 #include "resident.h"
 
+#include <fcntl.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -106,6 +108,10 @@ struct dsn_engine {
     uint64_t pin_tick;             // slots used at or after this tick belong to the layer being routed
     uint64_t *slot_guess;          // the tick a guess read this slot, until it is used; 0 otherwise
     dsn_readq *rq;                 // expert reads, one id per slot
+    // the mirror (dsn_engine_opts.mirror_dir): each layer's expert file on it, or -1, and the byte
+    // of a record where its part from the mirror starts
+    int mirror_fd[DSN_MAX_LAYERS];
+    uint64_t mirror_split[DSN_MAX_LAYERS];
     // guesses started and not yet judged: the slot and key of each, judged when the key's layer routes
     int32_t guess_slot[GUESS_MAX], guess_key[GUESS_MAX];
     int n_guess;
@@ -471,7 +477,8 @@ static int claim_slot(dsn_engine *e, int key) {
 // starts reading an expert's record into slot s, as a demand read or a guess (READQ_*)
 static void start_read(dsn_engine *e, int layer, int expert, int s, int level) {
     const dsn_expert_file *f = &e->bd.experts[layer];
-    dsn_readq_start(e->rq, s, f->fd, (uint64_t)expert * f->stride, f->stride, slot_ptr(e, s), level);
+    dsn_readq_start(e->rq, s, f->fd, e->mirror_fd[layer], (uint64_t)expert * f->stride, f->stride,
+                    e->mirror_split[layer], slot_ptr(e, s), level);
 }
 
 // waits until slot s's record is in memory; a guess still queued moves up to the demand reads
@@ -2492,6 +2499,7 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
         free(e);
         return NULL;
     }
+    for (int i = 0; i < DSN_MAX_LAYERS; i++) e->mirror_fd[i] = -1;
     const dsn_args *A = &e->bd.args;
     if (!(e->g = dsn_gpu_open(err, errlen))) goto fail;
     dsn_gpu_set_flush(e->g, o->flush_every);
@@ -2619,7 +2627,28 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
     {
         const int workers = o->read_workers > 0 ? o->read_workers : 8;
         const uint64_t chunk = o->read_chunk_kib < 0 ? e->slot_stride : (uint64_t)(o->read_chunk_kib > 0 ? o->read_chunk_kib : 1024) << 10;
-        e->rq = dsn_readq_open(e->n_slots, workers, chunk, o->read_fifo);
+        if (o->mirror_dir) {
+            const double share = o->mirror_share > 0 ? o->mirror_share : 0.3;
+            if (share >= 1) {
+                snprintf(err, errlen, "the mirror's share must be under 1");
+                goto fail;
+            }
+            for (int i = 0; i < A->n_layers; i++) {
+                const dsn_expert_file *f = &e->bd.experts[i];
+                char path[4096];
+                snprintf(path, sizeof path, "%s/experts/L%02d.bin", o->mirror_dir, i);
+                struct stat sb;
+                const int fd = open(path, O_RDONLY);
+                e->mirror_fd[i] = fd;
+                if (fd < 0 || fstat(fd, &sb) || (uint64_t)sb.st_size != f->stride * (uint64_t)f->count) {
+                    snprintf(err, errlen, "mirror %s: missing, or not the size of %s", path, f->path);
+                    goto fail;
+                }
+                fcntl(fd, F_NOCACHE, 1);
+                e->mirror_split[i] = (uint64_t)((1 - share) * (double)f->stride) & ~(uint64_t)16383;
+            }
+        }
+        e->rq = dsn_readq_open(e->n_slots, workers, o->mirror_dir ? workers : 0, chunk, o->read_fifo);
         if (!e->rq) {
             snprintf(err, errlen, "can't start the read queue");
             goto fail;
@@ -2671,6 +2700,8 @@ fail:
 void dsn_engine_close(dsn_engine *e) {
     if (!e) return;
     dsn_readq_close(e->rq);  // before the slab goes: it waits for reads still writing into it
+    for (int i = 0; i < DSN_MAX_LAYERS; i++)
+        if (e->mirror_fd[i] >= 0) close(e->mirror_fd[i]);
     free(e->slot_guess);
     for (int i = 0; i < DSN_MAX_LAYERS; i++) dsn_resident_free(&e->w[i]);
     dsn_resident_free(&e->gw);
@@ -2700,7 +2731,7 @@ void dsn_engine_keep_layer_outputs(dsn_engine *e, uint16_t *keep) { e->keep = ke
 void dsn_engine_keep_routes(dsn_engine *e, uint16_t *ids) { e->keep_routes = ids; }
 dsn_engine_stats dsn_engine_stats_get(const dsn_engine *e) {
     dsn_engine_stats st = e->st;
-    dsn_readq_counters(e->rq, &st.read_bytes, &st.drive_busy_s);
+    dsn_readq_counters(e->rq, &st.read_bytes, &st.mirror_bytes, &st.drive_busy_s);
     return st;
 }
 void dsn_engine_set_nowait(dsn_engine *e, int nowait, int nowait_max, double nowait_mass) {
