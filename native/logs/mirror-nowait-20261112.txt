@@ -1,0 +1,29 @@
+The mirror in the no-wait mode, 2026-11-12. Same build and mirror as mirror-20261112.txt, run under bash; each open event shows the mirror in use (mirror_share 0.00 means the default, 0.3).
+Settings as deepseek-flash-native-fast serves: --probe-prefetch --spec-k 0 --nowait renorm --nowait-mass 0.85 (nowait-max 6).
+long1200: dsn_run ~/models/dsv41-mac metal ~/dsnative-ref/long1200 --cache-gib 95 --replay 0 $NW [--mirror /Volumes/TB5/dsv41-mac] --compare-logits ~/dsnative-ref/runs/exact-long1200.f32
+session: dsn_run ~/models/dsv41-mac metal ~/dsnative-ref/sess-tagrle --cache-gib 95 --replay 0 --from-scratch --session $NW [--mirror /Volumes/TB5/dsv41-mac]
+No-wait output depends on read timing, so hashes differ between runs; quality is the KL from the exact logits (long1200) and the NLL of the text's tokens.
+
+== nw-l-base
+{"event": "open", "seconds": 0.8, "cache_gib": 95, "mirror": "", "mirror_share": 0.00}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1125, "max_lse_diff": 96.16, "seconds": 63.02, "ms_per_token": 52.5, "tok_s": 19.04, "misses_per_token": 16.2, "read_wait_ms_per_token": 18.6, "gpu_wait_ms_per_token": 29.7, "spec_reads_per_token": 12.3, "spec_used_per_token": 9.6, "syncs_per_token": 41.0, "skipped_per_token": 14.74, "substituted_per_token": 0.00, "spec_dropped_per_token": 2.47}
+{"event": "reads", "gb_read": 597.5, "gb_mirror": 0.0, "drive_busy_s": 44.55}
+{"event": "quality", "nll_steps": 1199, "nll_mean": 1.24232, "kl_steps": 1200, "kl_mean": 0.0373195, "kl_max": 2.50467, "top_agree_with_saved": 1123}
+== nw-l-mirror
+{"event": "open", "seconds": 0.8, "cache_gib": 95, "mirror": "/Volumes/TB5/dsv41-mac", "mirror_share": 0.00}
+{"event": "run", "steps": 1200, "compared": 1200, "top_agree": 1130, "max_lse_diff": 96.66, "seconds": 56.57, "ms_per_token": 47.1, "tok_s": 21.21, "misses_per_token": 16.4, "read_wait_ms_per_token": 12.3, "gpu_wait_ms_per_token": 30.3, "spec_reads_per_token": 12.1, "spec_used_per_token": 9.4, "syncs_per_token": 41.0, "skipped_per_token": 14.60, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.90}
+{"event": "reads", "gb_read": 614.5, "gb_mirror": 188.0, "drive_busy_s": 34.82}
+{"event": "quality", "nll_steps": 1199, "nll_mean": 1.22331, "kl_steps": 1200, "kl_mean": 0.0345373, "kl_max": 1.58049, "top_agree_with_saved": 1129}
+== nw-s-base
+{"event": "open", "seconds": 0.8, "cache_gib": 95, "mirror": "", "mirror_share": 0.00}
+{"event": "session", "prompt_tokens": 8252, "prefill_s": 125.6, "prefill_tok_s": 65.7, "reply_tokens": 5847, "decode_s": 250.9, "decode_tok_s": 23.30, "total_s": 376.6}
+{"event": "run", "steps": 5859, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 346.35, "ms_per_token": 59.1, "tok_s": 16.92, "misses_per_token": 15.9, "read_wait_ms_per_token": 14.1, "gpu_wait_ms_per_token": 41.3, "spec_reads_per_token": 5.9, "spec_used_per_token": 4.7, "syncs_per_token": 46.8, "skipped_per_token": 8.54, "substituted_per_token": 0.00, "spec_dropped_per_token": 1.09}
+{"event": "reads", "gb_read": 2544.4, "gb_mirror": 0.0, "drive_busy_s": 192.30}
+{"event": "quality", "nll_steps": 5858, "nll_mean": 0.22934}
+== nw-s-mirror
+{"event": "open", "seconds": 0.8, "cache_gib": 95, "mirror": "/Volumes/TB5/dsv41-mac", "mirror_share": 0.00}
+{"event": "session", "prompt_tokens": 8252, "prefill_s": 116.5, "prefill_tok_s": 70.9, "reply_tokens": 5847, "decode_s": 234.6, "decode_tok_s": 24.92, "total_s": 351.1}
+{"event": "run", "steps": 5859, "compared": 0, "top_agree": 0, "max_lse_diff": 0, "seconds": 322.58, "ms_per_token": 55.1, "tok_s": 18.16, "misses_per_token": 16.0, "read_wait_ms_per_token": 9.6, "gpu_wait_ms_per_token": 41.5, "spec_reads_per_token": 5.8, "spec_used_per_token": 4.6, "syncs_per_token": 46.8, "skipped_per_token": 8.45, "substituted_per_token": 0.00, "spec_dropped_per_token": 0.75}
+{"event": "reads", "gb_read": 2582.5, "gb_mirror": 782.3, "drive_busy_s": 148.59}
+{"event": "quality", "nll_steps": 5858, "nll_mean": 0.22991}
+
