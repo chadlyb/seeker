@@ -5,6 +5,7 @@
 #include "readq.h"
 #include "resident.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <math.h>
 #include <stdarg.h>
@@ -2640,8 +2641,12 @@ dsn_engine *dsn_engine_open(const char *model_dir, const dsn_engine_opts *o, cha
                 struct stat sb;
                 const int fd = open(path, O_RDONLY);
                 e->mirror_fd[i] = fd;
-                if (fd < 0 || fstat(fd, &sb) || (uint64_t)sb.st_size != f->stride * (uint64_t)f->count) {
-                    snprintf(err, errlen, "mirror %s: missing, or not the size of %s", path, f->path);
+                if (fd < 0 || fstat(fd, &sb)) {
+                    snprintf(err, errlen, "mirror %s: %s", path, strerror(errno));
+                    goto fail;
+                }
+                if ((uint64_t)sb.st_size != f->stride * (uint64_t)f->count) {
+                    snprintf(err, errlen, "mirror %s: not the size of %s", path, f->path);
                     goto fail;
                 }
                 fcntl(fd, F_NOCACHE, 1);
