@@ -557,6 +557,9 @@ def main():
                          "of the routing weight (0.85 is the mild setting); 0 waits for every read")
     ap.add_argument("--native-prefill-keep", type=int, default=0,
                     help="dsnative, lossy: bounded replay, the decoder layers on a prompt's last N tokens only (140); 0: every token")
+    ap.add_argument("--native-mirror", type=Path,
+                    help="dsnative: a folder on a second drive holding a byte-identical copy of the model's experts/; "
+                         "30%% of each expert read comes from it. Missing (the drive unplugged): runs without it")
     a = ap.parse_args()
     sys.path[:0] = [str(a.code), str(a.model)]  # the build folder holds DeepSeek's encoding.py
     import encoding as enc
@@ -565,10 +568,16 @@ def main():
         from deepinfer_mac.engine import EOS_ID, SamplingParams
         from native_llm import NativeLLM
 
+        mirror = a.native_mirror
+        if mirror and not (mirror.expanduser() / "experts").is_dir():
+            print(json.dumps({"event": "warning", "message": f"mirror {mirror} not found; reading every expert from the model's drive"}),
+                  flush=True)
+            mirror = None
         t = time.perf_counter()
-        llm = NativeLLM(a.model, a.native, a.cache_gb, a.native_nowait_mass, a.native_prefill_keep)
+        llm = NativeLLM(a.model, a.native, a.cache_gb, a.native_nowait_mass, a.native_prefill_keep, mirror)
         print(json.dumps({"event": "loaded", "engine": "dsnative", "load_s": round(time.perf_counter() - t, 1), "cache_gb": a.cache_gb,
-                          "nowait_mass": a.native_nowait_mass, "prefill_keep": a.native_prefill_keep}), flush=True)
+                          "nowait_mass": a.native_nowait_mass, "prefill_keep": a.native_prefill_keep,
+                          "mirror": str(mirror) if mirror else None}), flush=True)
         return llm, SamplingParams, EOS_ID
 
     def load():

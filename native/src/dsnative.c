@@ -3,10 +3,12 @@
 #include "dsnative.h"
 #include "engine.h"
 
-dsn_engine *dsn_open(const char *model_dir, const char *metal_dir, double cache_gib, char *err, size_t errlen) {
+dsn_engine *dsn_open(const char *model_dir, const char *metal_dir, double cache_gib, const char *mirror_dir, char *err,
+                     size_t errlen) {
     dsn_engine_opts o = {0};
     o.cache_gib = cache_gib;
     o.metal_dir = metal_dir;
+    o.mirror_dir = mirror_dir && *mirror_dir ? mirror_dir : NULL;
     o.flush_every = 8;
     o.spec_k = 0;
     o.fill_iters = 1000;

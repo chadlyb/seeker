@@ -14,8 +14,11 @@ typedef struct dsn_engine dsn_engine;
 typedef struct dsn_snapshot dsn_snapshot;
 
 // Opens the build in model_dir, with shaders from metal_dir and an expert cache of cache_gib.
-// The sequence starts empty. NULL on failure, with a message in err.
-dsn_engine *dsn_open(const char *model_dir, const char *metal_dir, double cache_gib, char *err, size_t errlen);
+// mirror_dir, if not NULL or empty, holds a byte-identical copy of the build's experts/ on a
+// second drive, which then serves 30% of each expert read (engine.h, mirror_dir). The sequence
+// starts empty. NULL on failure, with a message in err.
+dsn_engine *dsn_open(const char *model_dir, const char *metal_dir, double cache_gib, const char *mirror_dir, char *err,
+                     size_t errlen);
 void dsn_close(dsn_engine *e);
 
 int dsn_vocab_size(const dsn_engine *e);

@@ -20,16 +20,17 @@ import numpy as np
 
 
 class NativeLLM:
-    def __init__(self, model, native, cache_gb=95.0, nowait_mass=0.0, prefill_keep=0):
+    def __init__(self, model, native, cache_gb=95.0, nowait_mass=0.0, prefill_keep=0, mirror=None):
         """nowait_mass and prefill_keep turn on dsnative's optional, lossy speedups (dsn_set_lossy in
-        native/src/dsnative.h); 0 leaves each off."""
+        native/src/dsnative.h); 0 leaves each off. mirror: a folder on a second drive holding a
+        byte-identical copy of the model's experts/, to read part of each expert from; None: none."""
         from tokenizers import Tokenizer
 
         self.root = Path(model).expanduser()
         native = Path(native).expanduser()
         lib = self.lib = ctypes.CDLL(str(native / "build" / "libdsnative.dylib"))
         p, i, f, d, s = ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_float), ctypes.c_double, ctypes.c_char_p
-        lib.dsn_open.restype, lib.dsn_open.argtypes = p, [s, s, d, s, ctypes.c_size_t]
+        lib.dsn_open.restype, lib.dsn_open.argtypes = p, [s, s, d, s, s, ctypes.c_size_t]
         lib.dsn_vocab_size.restype, lib.dsn_vocab_size.argtypes = i, [p]
         lib.dsn_position.restype, lib.dsn_position.argtypes = i, [p]
         lib.dsn_context_limit.restype, lib.dsn_context_limit.argtypes = i, [p]
@@ -42,7 +43,8 @@ class NativeLLM:
         lib.dsn_snapshot_drop.restype, lib.dsn_snapshot_drop.argtypes = None, [p]
         lib.dsn_counters.restype, lib.dsn_counters.argtypes = None, [p, ctypes.POINTER(d), ctypes.POINTER(d), ctypes.POINTER(d)]
         self._err = ctypes.create_string_buffer(512)
-        self.h = lib.dsn_open(str(self.root).encode(), str(native / "metal").encode(), cache_gb, self._err, 512)
+        mirror_arg = str(Path(mirror).expanduser()).encode() if mirror else None
+        self.h = lib.dsn_open(str(self.root).encode(), str(native / "metal").encode(), cache_gb, mirror_arg, self._err, 512)
         if not self.h:
             raise RuntimeError("dsnative: " + self._err.value.decode())
         if nowait_mass or prefill_keep:
