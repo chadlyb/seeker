@@ -8,6 +8,8 @@ Reach 20–25 tok/s in real decode, with reads still real and no loss of quality
 
 ## Imminent
 
+- Before the next deploy, match the scripts' defaults. `deploy.sh` and `converter/stage.sh` reach the Mac through the SSH alias `mac`, or the alias in `DS_HOST`. `server/run-server.sh` finds `lms` through `LMS`, or on `PATH`. Under launchd `lms` isn't on `PATH`, so set `LMS` in m5ctl's environment, or the check for llmster's loaded models is skipped.
+
 - Check `DEEPINFER_SPEC_BATCH=1` in a real agent session. It is on by default after short tests only ([report](eval/results/custom-go/OVERNIGHT-2026-11-02.md#spec_batch-repeat)).
 - Raise the server's default `max_tokens` from 4096, or document it. Terminus-2 sends none, and each response that hits the limit is thrown away. The baseline Go runs lost 74.6 decode minutes this way, and the overnight runs 2.8–22.3 each.
 - Run each Go task several times per setting. One run per task at temperature 1.0 gave 3/5 to 5/5 with the same settings, so quality differences between settings can't show ([report](eval/results/custom-go/OVERNIGHT-2026-11-02.md)).

@@ -2,15 +2,56 @@
 
 The goal: run **DeepSeek V4.1 Flash** on **a Mac with 128 GB of unified memory** at a useful speed. The model is too big to sit in memory. The approach: keep only the small dense part resident, and stream the routed experts from the internal SSD on demand.
 
-A recent paper and its code show this working on a 24 GB MacBook Air. The plan is to **re-implement** the method for the Mac, with that code as a reference. The handoff plan is in [PLAN.md](PLAN.md).
+The paper that inspired this, and its code, show this working on a 24 GB MacBook Air. We rebuilt the method for the Mac, with that code as a reference, and then wrote our own engine. The original handoff plan is in [PLAN.md](PLAN.md).
+
+## Speed
+
+Measured on the Mac (M5 Max, 128 GB, 1 TB internal SSD), one request at a time. Two engines can serve the model: **dsnative**, our own, and the **reference runtime** from the paper that inspired this, with our speed patches.
+
+| Measure | dsnative | Reference runtime |
+|---|---|---|
+| **Decode**, replies in a real agent session | **19.5 tok/s** exact | about 15 tok/s with DSpark and our patches, about 10 without |
+| Decode, with options | 21.4 tok/s with a second-drive mirror. About 22–23 tok/s in the optional no-wait mode, at +0.1–0.4% NLL | |
+| Prefill, an agent session's prompt turns | 96 tok/s; 103–118 tok/s on large tool results | 81 tok/s |
+| A recorded agent session, end to end | **386 s** | 673 s |
+| First token, new prompt | about 15 s for a 1,700-token tool result, 52 s for 6,144 tokens from a cold cache | about 2 min for 32K tokens from a cold cache |
+| First token, follow-up turn | a few seconds: both reuse the matching prefix | about 2 s |
+| Context | 131,072 tokens | 131,072 tokens |
+
+- **For comparison:** the paper that inspired this decoded at 0.21–0.72 tok/s on its 24 GB MacBook Air.
+- **Target:** 20–25 tok/s with no loss of quality ([TODO.md](TODO.md#target)).
+- **Sources:** [native/TODO.md](native/TODO.md#a-realistic-session) for dsnative and the session, [PERFORMANCE.md](PERFORMANCE.md) for the reference runtime, and [RESULTS.md](RESULTS.md) for first-token times.
 
 ## Where it stands
 
-- **It runs, on the paper's own runtime,** reduced and sandboxed ([AUDIT.md](AUDIT.md)). Our own engine, [dsnative](native/README.md), now serves the same API, and it is the faster of the two.
-- **The build** keeps the original FP4 experts, losslessly: 398 GiB on the Mac's SSD, with a 90 GiB expert cache.
-- **Speed:** under the reference runtime, real agent sessions decode at about 15 tok/s, with DSpark speculative decoding and our speed patches on by default ([PERFORMANCE.md](PERFORMANCE.md#speed-patches)). Under dsnative, replies decode at 19.5 tok/s exact, or about 22–23 with its optional no-wait mode, and prompts prefill at about 96 tok/s. A recorded agent session takes 386 s against the reference's 673 ([native/TODO.md](native/TODO.md#a-realistic-session)). The target is 20–25 tok/s without loss of quality.
+- **Two engines serve the same API.** The reference runtime is reduced and sandboxed ([AUDIT.md](AUDIT.md)). Our own engine, [dsnative](native/README.md), is the faster of the two.
+- **The build** keeps the original FP4 experts, losslessly: 398 GiB on the Mac's SSD, with a 90–95 GiB expert cache.
 - **Coding:** 17/20 on our SWE-20 set, and all seven custom Go tasks passed at least once ([RESULTS.md](RESULTS.md), [Go runs](eval/results/custom-go/OVERNIGHT-2026-11-02.md)).
 - **Serving:** [dsserve](server/README.md) gives an OpenAI-compatible API on the Mac's loopback, used by agents in the eval VM through a relay on the PC.
+
+## What's original here
+
+Almost everything. The one exception is the reference runtime, which we run as a second engine with a few patches. Ours: about 19,000 lines of code (not counting logs or agent output), about 66,000 words of write-up, and the raw logs behind every figure.
+
+**New code**
+- **[dsnative](native/README.md)**, our own engine (about 11,300 lines of C, Objective-C and Metal, plus tests). It reads the same build as the reference runtime. Highlights:
+  - It queues whole layers on the GPU and syncs about once per layer. The reference runtime is limited by MLX's per-op overhead, not by the GPU.
+  - It routes provisionally two layers ahead, so expert reads start early.
+  - Attention runs on the matrix units.
+  - It prefills layer by layer, and the result is bit-identical to decoding one token at a time.
+  - It can mirror the experts on a second drive and split each read 70/30 across both drives. Together they read at 19.7 GB/s, against 14.0 for the internal drive alone.
+  - Every op is checked against the reference runtime. Top-token agreement sits at the reference's own noise floor.
+- **[dsserve](server/README.md)** (about 1,300 lines), the server. It speaks the OpenAI chat API, with tool calls, JSON grammars and prefix reuse. It can run either engine, and it runs inside a macOS sandbox.
+- **[A local converter](converter/README.md)** (about 1,000 lines). It makes no network calls, verifies the build against hashes, and can keep DeepSeek's FP4 experts exactly.
+- **Measurement and eval tools** (about 5,400 lines in `smoke/`, `tools/` and `eval/`). They profile decode, score output against a hosted provider, relay agents to the Mac and run the coding harness.
+
+**New findings** (details in [PAPER.md](PAPER.md), [PERFORMANCE.md](PERFORMANCE.md) and [native/](native/README.md))
+- **Lossless FP4 experts give the best quality, at no cost in speed.** Agreement with the hosted model rose from 92.2% to 97.6% on short prompts, and from 87.5% to 96.4% on 8K–32K prompts.
+- **Quality tests must use the same weights.** The paper that inspired this compared different model releases. We scored against fresh answers from the exact release we ran.
+- **Per-op overhead, not the SSD, held the reference runtime back.** That finding led to dsnative.
+- **The host process matters to Metal.** The same engine prefilled at 83 tok/s under the venv's Python, and at 133 under a main program built on the Mac. Under launchd, the servers also needed `ProcessType Interactive` to reach full speed.
+- **Agent coding results:** patch review found real defects that the hidden tests missed. One pass copied its fix from a package left in the benchmark image.
+- **Better scores didn't mean better code.** The FP4 build matched the hosted model more closely. Yet reviewers rated fewer of its patches mergeable, though one run can't separate that gap from chance.
 
 ## What's in this folder
 
@@ -30,18 +71,18 @@ A recent paper and its code show this working on a 24 GB MacBook Air. The plan i
 | [QUALITY.md](QUALITY.md) | Our build scored against official API output, and compared with ds4's Q2 and Q4 builds |
 | [native/](native/README.md) | dsnative, our own engine in C, Objective-C and Metal. It decodes, prefills, and serves through dsserve |
 | [converter/](converter/README.md) | Our local converter (Plan Phase 2). No network calls. The current 398 GiB build, with lossless FP4 experts, is on the Mac at `~/models/dsv41-mac` |
-| `paper/2610.36564v1.pdf`, `paper/2610.36564v1.html` | The paper, downloaded 2026-10-29 |
+| `paper/2610.36564v1.pdf`, `paper/2610.36564v1.html` | The paper that inspired this, downloaded 2026-10-29 |
 | `reference/DeepInfer-Mac-a4df33c552591f4562e9d584f4faff641697b58a.tar.gz` | The reference code at commit `a4df33c`, as GitHub's archive tarball |
 | `reference/src/DeepInfer-Mac-a4df33c…/` | The same tarball, extracted for reading. **Nothing in it has been run or installed.** |
 | `SHA256SUMS` | Hashes of the three downloads |
 
-## The paper
+## The paper that inspired this
 
 **"DeepInfer-Mac: Running a 750B-Class MoE on a 24 GB Laptop"**, Haorui Li, arXiv **2610.36564v1** (2026-10-27).
 - Abstract and HTML: https://arxiv.org/abs/2610.36564v1, https://arxiv.org/html/2610.36564v1
 - PDF: https://arxiv.org/pdf/2610.36564v1
 
-What it claims (from the paper's text and tables, as read on 2026-10-29):
+What it claims (from its text and tables, as read on 2026-10-29):
 - **Hardware:** MacBook Air M4, 10-core GPU, 24 GB, 1 TB SSD.
 - **Model:** DeepSeek V4.1 Flash. 748.5B text weights in 40 layers. Each layer has 384 routed experts, picks 6 of them per token, and adds a shared expert. A 196B-parameter **Engram** table is addressed by n-gram hashes of the tokens.
 - **Conversion:** a mixed low-bit build of **337.6 GiB** on SSD: routed experts 208.3 GiB, Engram 114.4 GiB. Experts use 2/3/4-bit affine quantization, group size 64, chosen per layer: mostly 3-bit, some layers 2-bit, layer 39 at 4-bit. The dense FP8 weights become MXFP8.
@@ -88,9 +129,9 @@ What it claims (from the paper's text and tables, as read on 2026-10-29):
   - This is the **-1017 release**, a minor update to V4.1 Flash with different weights. Shard 43's sha256 (`4ae12b94…`) matches `deepseek-ai/DeepSeek-V4.1-Flash-1017` at `1bae0e1088993b9b82de08f59de5be5a34e42170` (2026-10-17). The `old/` copy matches the original repo instead (`d762b688…`).
   - `N:\ai-models\notes.md` is wrong on this: it calls the weights the same and maps this folder to the original repo at `314113f8a7da`.
   - **Only that one shard has been hash-checked.** The rest match by size.
-- **Why the Mac should beat the paper:** with ~95 GB of the 112 GB budget left for the expert cache, about half of the 208 GiB of experts stay in memory, against ~2% on the Air.
+- **Why the Mac should beat the paper that inspired this:** with ~95 GB of the 112 GB budget left for the expert cache, about half of the 208 GiB of experts stay in memory, against ~2% on the Air.
   - A review agent's early estimate was 2–6 tok/s decode. Measured decode is about 10 tok/s plain, and about 15 tok/s with speculative decoding ([PERFORMANCE.md](PERFORMANCE.md)).
 
 ## Working on this repo
 
-Code runs on the Mac, which has no working git. So this PC holds the repo, and [deploy.sh](deploy.sh) copies the code across. `./deploy.sh --check` compares the two. [reference/](reference/) and [paper/](paper/) are untracked third-party downloads, pinned by `SHA256SUMS`. See [NOTICE](NOTICE) for credits, [TODO.md](TODO.md) for open work and [GLOSSARY.md](GLOSSARY.md) for terms.
+Code runs on the Mac, which has no working git. So this PC holds the repo, and [deploy.sh](deploy.sh) copies the code across. `./deploy.sh --check` compares the two. [reference/](reference/) and [paper/](paper/) are untracked third-party downloads, pinned by `SHA256SUMS`. The code and docs are licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) for credits, [TODO.md](TODO.md) for open work and [GLOSSARY.md](GLOSSARY.md) for terms.

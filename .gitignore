@@ -7,3 +7,6 @@ __pycache__/
 
 # dsnative build output
 native/build/
+
+# Host setup notes, kept local
+docs/setup/
